@@ -1,0 +1,131 @@
+import { describe, expect, it } from 'vitest'
+import { findRecipe } from '../src/domain/catalog'
+import { weekStarting } from '../src/domain/dates'
+import { finishCooking, recordPurchase, shoppingList, undoCooking } from '../src/domain/inventory'
+import { nutrientAmount, nutritionWeek, totalNutrient } from '../src/domain/nutrition'
+import { defaultState, getSlot, portions, saveSlot, type Lot, type State } from '../src/domain/state'
+import { availableRecipes, fillWeek, plannedRecipe } from '../src/planner/planner'
+
+const monday = '2026-11-23'
+const timestamp = '2026-11-23T10:00:00.000Z'
+const uuid = (index: number) => 'ed73930f-9120-4fe5-9ef2-' + String(index).padStart(12, '0')
+
+function dinner(state = defaultState()) {
+  return saveSlot(state, { ...getSlot(state, monday, 'dinner'), recipeId: 'natto-rice' })
+}
+
+function stock(state: State, foodId: Lot['foodId'], grams: Lot['grams'], index: number, expiry?: string): State {
+  return {
+    ...state, lots: [...state.lots, {
+      id: uuid(index), foodId, grams, expiry: expiry ? { date: expiry, kind: '消費期限' } : null,
+      measured: grams !== null, at: timestamp, location: '冷蔵', opened: null, source: 'manual',
+    }],
+  }
+}
+
+describe('食事予定と制約', () => {
+  it('外食、旅行、未確定、遅い帰宅、来客、弁当の分量を区別する', () => {
+    const state = defaultState()
+    const slot = getSlot(state, monday, 'dinner')
+    expect(portions(state, { ...slot, people: { m1: { status: 'out', servings: 1 } } }).total).toBe(1)
+    expect(portions(state, { ...slot, people: { m1: { status: 'out', servings: 1 }, m2: { status: 'out', servings: 1 } } }).total).toBe(0)
+    expect(portions(state, { ...slot, guests: 2, people: {
+      m1: { status: 'unsure', servings: 1.5 }, m2: { status: 'late', servings: 0.75 },
+    } })).toMatchObject({ total: 2.75, reserve: 1.5, late: true })
+    expect(portions(state, { ...getSlot(state, monday, 'bento'), people: {
+      m1: { status: 'travel', servings: 1 }, m2: { status: 'home', servings: 1 },
+    } }).total).toBe(1)
+    expect(weekStarting('2026-11-29')).toBe(monday)
+  })
+
+  it('固定された料理を保持し、除外と器具・時間制約を緩和しない', () => {
+    const state = dinner()
+    const slot = getSlot(state, monday, 'dinner')
+    const member = state.members[0]!
+    const fixed = saveSlot({ ...state, members: [{ ...member, allergens: ['大豆'] }, state.members[1]!] }, { ...slot, fixed: true })
+    const result = fillWeek(fixed, monday, monday)
+    expect(result.state).toEqual(fillWeek(fixed, monday, monday).state)
+    const kept = getSlot(result.state, monday, 'dinner')
+    expect(kept.recipeId).toBe('natto-rice')
+    expect(plannedRecipe(result.state, kept)).toBeUndefined()
+    expect(availableRecipes({ ...fixed, settings: { ...fixed.settings, weekdayMinutes: 1, tools: [] } }, kept)).toEqual([])
+  })
+})
+
+describe('在庫の取引', () => {
+  it('期限切れと不明を割り当てず、日をまたいで同じ在庫を二重利用しない', () => {
+    let state = dinner()
+    state = saveSlot(state, { ...getSlot(state, '2026-11-24', 'dinner'), recipeId: 'natto-rice' })
+    state = stock(stock(stock(state, 'rice', 100, 1, monday), 'rice', 500, 2, '2026-11-22'), 'rice', null, 3)
+    expect(shoppingList(state, monday, monday).find((item) => item.foodId === 'rice'))
+      .toMatchObject({ needed: 500, pack: 150, packs: 4, grams: 600, unknown: true })
+  })
+
+  it('購入後に献立を変更しても在庫を保持し、同じ購入を重複登録しない', () => {
+    const original = dinner()
+    expect(shoppingList(defaultState(), monday, monday)).toEqual([])
+    const state = recordPurchase(original, monday, monday, 'rice', 300, uuid(1), timestamp)
+    expect(recordPurchase(state, monday, monday, 'rice', 300, uuid(2), timestamp)).toBe(state)
+    const slot = getSlot(state, monday, 'dinner')
+    const changed = saveSlot(state, { ...slot, recipeId: 'tomato-tofu' })
+    expect(changed.lots).toEqual(state.lots)
+    expect(shoppingList(changed, monday, monday).some((item) => item.foodId === 'rice')).toBe(false)
+  })
+
+  it('少量の調味料を1 gに切り上げず、購入だけをパック単位に丸める', () => {
+    const original = defaultState()
+    const slot = getSlot(original, monday, 'dinner')
+    const state = saveSlot(original, {
+      ...slot, recipeId: 'tomato-tofu', people: { m1: { status: 'home', servings: 0.75 }, m2: { status: 'off', servings: 1 } },
+    })
+    const items = shoppingList(state, monday, monday)
+    expect(items.find((item) => item.foodId === 'salt')).toMatchObject({ needed: 0.75, grams: 100 })
+    const purchased = items.reduce((next, item, index) =>
+      recordPurchase(next, monday, monday, item.foodId, item.grams, uuid(index + 1), timestamp), state)
+    const cooked = finishCooking(purchased, getSlot(purchased, monday, 'dinner'), 'tomato-tofu', 0.75, monday, uuid(9), timestamp)
+    expect(cooked.lots.find((lot) => lot.foodId === 'salt')?.grams).toBe(99.25)
+  })
+
+  it('調理は在庫不足時に記録せず、再実行で減算せず、取消で元の量へ戻す', () => {
+    const original = dinner()
+    const slot = getSlot(original, monday, 'dinner')
+    expect(() => finishCooking(original, slot, 'natto-rice', 2, monday, uuid(1), timestamp)).toThrow('在庫不足')
+    const purchased = shoppingList(original, monday, monday).reduce((state, item, index) =>
+      recordPurchase(state, monday, monday, item.foodId, item.grams, uuid(index + 1), timestamp), original)
+    const cooked = finishCooking(purchased, getSlot(purchased, monday, 'dinner'), 'natto-rice', 2, monday, uuid(9), timestamp)
+    const cookedSlot = getSlot(cooked, monday, 'dinner')
+    expect(cooked.lots.find((lot) => lot.foodId === 'rice')?.grams).toBe(0)
+    expect(finishCooking(cooked, cookedSlot, 'natto-rice', 2, monday, uuid(10), timestamp)).toBe(cooked)
+    expect(undoCooking(cooked, cookedSlot, uuid(9)).lots).toEqual(purchased.lots)
+    expect(() => undoCooking(cooked, { ...cookedSlot, preparation: { ...cookedSlot.preparation!, eatenBy: ['m1'] } }, uuid(9)))
+      .toThrow('食事記録を取り消して')
+  })
+})
+
+describe('栄養', () => {
+  it('炊飯済みの米と可食部の量で計算し、微量・欠損を0にしない', () => {
+    expect(nutrientAmount('rice', 'kcal', 150)).toBe(234)
+    expect(nutrientAmount('tuna', 'protein', 70)).toBeCloseTo(11.2)
+    expect(nutrientAmount('rice', 'vitaminC', 150)).toBe(0)
+    expect(nutrientAmount('rice', 'zinc', 150)).toBeCloseTo(0.9)
+    expect(nutrientAmount('yogurt', 'iron', 100)).toBeNull()
+    const recipe = findRecipe('natto-rice')!
+    expect(totalNutrient([{ recipe, servings: 1.5 }], 'kcal').value)
+      .toBeCloseTo(totalNutrient([{ recipe, servings: 1 }], 'kcal').value! * 1.5)
+  })
+
+  it('予定と記録を分離し、外食を未記録として扱う', () => {
+    const initial = dinner()
+    const slot = getSlot(initial, monday, 'dinner')
+    const state = saveSlot(initial, { ...slot, people: { m2: { status: 'out', servings: 1 } } })
+    expect(nutritionWeek(state, monday, monday, state.members[1]!))
+      .toMatchObject({ actual: [], planned: [], due: 1, unrecorded: 1 })
+    expect(nutritionWeek(state, monday, monday, state.members[0]!))
+      .toMatchObject({ actual: [], planned: [{ servings: 1 }], due: 1, unrecorded: 1 })
+    const purchased = shoppingList(state, monday, monday).reduce((next, item, index) =>
+      recordPurchase(next, monday, monday, item.foodId, item.grams, uuid(index + 1), timestamp), state)
+    const cooked = finishCooking(purchased, getSlot(purchased, monday, 'dinner'), 'natto-rice', 1, monday, uuid(9), timestamp)
+    expect(nutritionWeek(cooked, monday, monday, state.members[1]!))
+      .toMatchObject({ actual: [], planned: [], due: 1, unrecorded: 1 })
+  })
+})

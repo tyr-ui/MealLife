@@ -1,0 +1,47 @@
+import { useState } from 'react'
+import { nutrients, nutrientLabels, nutritionWeek, totalNutrient, type Nutrient } from '../domain/nutrition'
+import type { ScreenProps } from './context'
+import { WeekNavigation } from './Plan'
+
+function totalCell(entries: Parameters<typeof totalNutrient>[0], key: Nutrient) {
+  if (!entries.length) return '—'
+  const { value, missing } = totalNutrient(entries, key)
+  if (value === null) return 'データなし'
+  const number = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 2 }).format(value)
+  return `${number} ${nutrientLabels[key][1]}${missing ? '（一部）' : ''}`
+}
+
+export function Nutrition({ state, week, today, shiftWeek }: ScreenProps & { shiftWeek: (days: number) => void }) {
+  const [person, setPerson] = useState('')
+  const members = state.members.filter((member) => member.active || state.slots.some((slot) =>
+    slot.date >= week && slot.date <= today && slot.preparation?.eatenBy.includes(member.id)))
+  const member = members.find((item) => item.id === person) ?? members[0]!
+  const summary = nutritionWeek(state, week, today, member)
+
+  return <>
+    <header className="screen-title"><h1>栄養</h1><p>メンバーごとの週間記録</p></header>
+    <section className="panel">
+      <WeekNavigation week={week} shiftWeek={shiftWeek} />
+      <label>メンバー<select value={member.id} onChange={(event) => setPerson(event.currentTarget.value)}>
+        {members.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+      </select></label>
+      <div className="coverage">
+        <div><strong>{summary.actual.length} / {summary.due}</strong><span>今日までの記録</span></div>
+        <div><strong>{summary.unrecorded}</strong><span>未記録の食事</span></div>
+        <div><strong>{summary.planned.length}</strong><span>予定の食事</span></div>
+      </div>
+      {summary.due > 0 && <p>記録カバー率 {Math.round(summary.actual.length * 100 / summary.due)}%</p>}
+      <p className="muted">記録と予定はどちらもレシピ分量からの推定です。未記録分や調理による変化は反映しません。</p>
+      <table>
+        <caption>週間の栄養量（概算）</caption>
+        <thead><tr><th scope="col">項目</th><th scope="col">記録</th><th scope="col">予定</th></tr></thead>
+        <tbody>{nutrients.map((key) => <tr key={key}>
+          <th scope="row">{nutrientLabels[key][0]}</th>
+          <td>{totalCell(summary.actual, key)}</td><td>{totalCell(summary.planned, key)}</td>
+        </tr>)}</tbody>
+      </table>
+      <p className="muted">「一部」は欠損や微量値を除いて算出した合計です。栄養目標の評価は準備中です。</p>
+      <p className="source">食品成分の出典 <a href="https://www.mext.go.jp/a_menu/syokuhinseibun/mext_00001.html">日本食品標準成分表（八訂）増補2023年</a>（2026年3月27日更新版の数値を抜粋・加工）</p>
+    </section>
+  </>
+}

@@ -1,0 +1,127 @@
+import { useState, type FormEvent } from 'react'
+import { allergens, foodIds, foods, tools, type FoodId } from '../domain/catalog'
+import { defaultState, memberIds, newMember, stateSchema, toggleAllergen } from '../domain/state'
+import { exportBackup, loadBackup } from '../import/backup'
+import type { ScreenProps } from './context'
+
+export function Settings({ state, today, commit, revision }: ScreenProps & { revision: number }) {
+  const [issue, setIssue] = useState('')
+  const [backupIssue, setBackupIssue] = useState('')
+  const activeCount = state.members.filter((member) => member.active).length
+
+  async function saveSettings(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setIssue('')
+    const form = new FormData(event.currentTarget)
+    const count = Number(form.get('count'))
+    const updatedMembers = memberIds.flatMap((id, index) => {
+      const previous = state.members.find((member) => member.id === id)
+      if (!previous && index >= count) return []
+      const member = previous ?? newMember(id, index)
+      return [{ ...member, name: String(form.get(id) ?? member.name), active: index < count }]
+    })
+    const options = {
+      weekdayMinutes: Number(form.get('weekday')),
+      weekendMinutes: Number(form.get('weekend')),
+      tools: tools.filter((tool) => form.has(tool)),
+      packs: Object.fromEntries(foodIds().flatMap((food) => form.get('pack-' + food) ? [[food, Number(form.get('pack-' + food))]] : [])),
+    }
+    const parsed = stateSchema.safeParse({ ...state, members: updatedMembers, settings: options })
+    if (!parsed.success) {
+      setIssue('名前は1〜24文字、人数・時間・パック量は表示の範囲で入力してください。')
+      return
+    }
+    await commit(() => ({ state: parsed.data }), revision)
+  }
+
+  function setFood(id: string, food: FoodId, excluded: boolean) {
+    void commit((latest) => ({
+      state: { ...latest, members: latest.members.map((member) => member.id !== id ? member : ({
+        ...member,
+        excludedFoods: [...member.excludedFoods.filter((item) => item !== food), ...(excluded ? [food] : [])],
+      })) },
+    }))
+  }
+
+  return <>
+    <header className="screen-title"><h1>設定</h1><p>世帯の食卓と端末内データ</p></header>
+    <section className="panel">
+      <h2>世帯と調理</h2>
+      <form className="stacked-form" key={JSON.stringify([state.settings, state.members.map(({ id, name, active }) => [id, name, active])])}
+        onSubmit={(event) => void saveSettings(event)}>
+        <label>人数<select name="count" defaultValue={activeCount}>{memberIds.map((id, index) => <option key={id}>{index + 1}</option>)}</select></label>
+        {state.members.filter((member) => member.active).map((member, index) =>
+          <label key={member.id}>メンバー{index + 1}の表示名<input name={member.id} required maxLength={24} defaultValue={member.name} /></label>)}
+        <div className="two-columns">
+          <label>平日（分）<input type="number" name="weekday" min="1" max="240" required defaultValue={state.settings.weekdayMinutes} /></label>
+          <label>休日（分）<input type="number" name="weekend" min="1" max="240" required defaultValue={state.settings.weekendMinutes} /></label>
+        </div>
+        <fieldset className="choices"><legend>使える器具</legend>
+          {tools.map((tool) => <label key={tool}><input type="checkbox" name={tool} defaultChecked={state.settings.tools.includes(tool)} />{tool}</label>)}
+        </fieldset>
+        <details>
+          <summary>購入パック量を変更</summary>
+          <p className="muted">可食部のgで入力すると、購入単位に反映されます。</p>
+          <div className="two-columns">{foodIds().map((food) => <label key={food}>{foods[food].name}（g）
+            <input type="number" name={'pack-' + food} min="1" max="1000000" step="1" placeholder={String(foods[food].pack)}
+              defaultValue={state.settings.packs[food]} />
+          </label>)}</div>
+        </details>
+        {issue && <p role="alert">{issue}</p>}
+        <button type="submit" className="primary">世帯設定を保存</button>
+      </form>
+    </section>
+    <section className="panel">
+      <h2>料理から除外する食材</h2>
+      <p className="muted">サンプルの材料名に基づいて候補を絞ります。市販品の原材料表示、製造時の混入、来客の条件は確認してください。この端末を使える人は設定を閲覧できます。</p>
+      {state.members.filter((member) => member.active).map((member) =>
+        <details key={member.id}><summary>{member.name}の除外設定</summary>
+          <fieldset className="choices">
+            <legend>アレルゲンの候補</legend>
+            {allergens.map((allergen) => <label key={allergen}>
+              <input type="checkbox" checked={member.allergens.includes(allergen)}
+                onChange={() => void commit((latest) => ({
+                  state: { ...latest, members: latest.members.map((item) => item.id === member.id ?
+                    { ...item, allergens: toggleAllergen(item.allergens, allergen) } : item) },
+                }))} />{allergen}
+            </label>)}
+          </fieldset>
+          <fieldset className="choices"><legend>個別の食材</legend>
+            {foodIds().map((food) => <label key={food}><input type="checkbox" checked={member.excludedFoods.includes(food)}
+              onChange={(event) => setFood(member.id, food, event.currentTarget.checked)} />{foods[food].name}</label>)}
+          </fieldset>
+        </details>)}
+    </section>
+    <section className="panel">
+      <h2>バックアップ</h2>
+      <p>予定、在庫、食事記録、設定をJSONに保存できます。復元すると、この端末のMealLifeデータが置き換わります。</p>
+      <button type="button" onClick={() => exportBackup(state, today)}>JSONを書き出す</button>
+      <label className="upload">JSONを読み込む
+        <input type="file" accept=".json,application/json" onChange={async (event) => {
+          const chosen = event.currentTarget.files?.[0]
+          event.currentTarget.value = ''
+          if (!chosen) return
+          setBackupIssue('')
+          try {
+            const restored = await loadBackup(chosen)
+            if (window.confirm(`現在のデータを置き換えますか？ 復元ファイルに予定が ${restored.slots.length} 件、在庫ロットが ${restored.lots.length} 件あります。`)) {
+              await commit(() => ({ state: restored, message: 'データを復元しました。' }), revision)
+            }
+          } catch (error) {
+            setBackupIssue(error instanceof Error ? error.message : '復元できませんでした。')
+          }
+        }} />
+      </label>
+      {backupIssue && <p role="alert">{backupIssue}</p>}
+      <button type="button" className="danger" onClick={() => {
+        if (window.confirm('この端末のMealLifeのデータを削除して初期化しますか？')) {
+          void commit(() => ({ state: defaultState(), message: '端末内データを初期化しました。' }), revision)
+        }
+      }}>この端末のデータを削除</button>
+    </section>
+    <section className="panel">
+      <h2>ローカル版の範囲</h2>
+      <p>データはこのブラウザに保存します。端末共有・価格比較・OCR・通知・栄養目標の算定は準備中です。</p>
+    </section>
+  </>
+}

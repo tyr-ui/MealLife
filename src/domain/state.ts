@@ -1,0 +1,186 @@
+import { z } from 'zod'
+import { allergens, findRecipe, foodIds, locations, meals, tools, type Allergen, type Meal } from './catalog'
+
+export const statuses = ['home', 'out', 'late', 'off', 'unsure', 'travel'] as const
+export const statusLabels: Record<typeof statuses[number], string> = {
+  home: '自宅', out: '外食', late: '遅い帰宅', off: '不要', unsure: '未確定', travel: '旅行',
+}
+
+const date = z.iso.date()
+const quantity = z.number().min(0).max(1_000_000).multipleOf(0.25)
+const id = z.uuid()
+const memberId = z.enum(['m1', 'm2', 'm3', 'm4', 'm5', 'm6'])
+export type MemberId = z.infer<typeof memberId>
+export const memberIds = memberId.options
+
+const duration = z.number().int().min(1).max(240)
+const portion = z.number().min(0.5).max(3).multipleOf(0.25)
+const attendance = z.strictObject({ status: z.enum(statuses), servings: portion })
+const recipeId = z.string().refine((value) => !!findRecipe(value), '未知のレシピ')
+const lotUsage = z.strictObject({ lotId: id, grams: quantity.min(0.25) })
+
+const memberSchema = z.strictObject({
+  id: memberId,
+  active: z.boolean(),
+  name: z.string().trim().min(1).max(24),
+  allergens: z.array(z.enum(allergens)).max(allergens.length),
+  excludedFoods: z.array(z.enum(foodIds())).max(foodIds().length),
+})
+
+const preparation = z.strictObject({
+  id,
+  at: z.iso.datetime(),
+  uses: z.array(lotUsage).min(1).max(4000),
+  people: z.partialRecord(memberId, portion),
+  eatenBy: z.array(memberId).max(6),
+})
+
+export const slotSchema = z.strictObject({
+  date,
+  meal: z.enum(meals),
+  people: z.partialRecord(memberId, attendance),
+  guests: z.number().int().min(0).max(8),
+  recipeId: recipeId.nullable(),
+  fixed: z.boolean(),
+  preparation: preparation.nullable(),
+})
+
+export const lotSchema = z.strictObject({
+  id,
+  foodId: z.enum(foodIds()),
+  grams: quantity.nullable(),
+  measured: z.boolean(),
+  location: z.enum(locations),
+  expiry: z.strictObject({ kind: z.enum(['消費期限', '賞味期限', '目安']), date }).nullable(),
+  opened: date.nullable(),
+  source: z.enum(['manual', 'purchase']),
+  at: z.iso.datetime(),
+})
+
+export const stateSchema = z.strictObject({
+  version: z.literal(1),
+  members: z.array(memberSchema).min(1).max(6),
+  settings: z.strictObject({
+    weekdayMinutes: duration,
+    weekendMinutes: duration,
+    tools: z.array(z.enum(tools)).max(tools.length),
+    packs: z.partialRecord(z.enum(foodIds()), quantity.int().min(1)),
+  }),
+  slots: z.array(slotSchema).max(30_000),
+  lots: z.array(lotSchema).max(20_000),
+}).superRefine((state, context) => {
+  function issue(message: string) {
+    context.addIssue({ code: 'custom', message })
+  }
+
+  const members = new Set(state.members.map((member) => member.id))
+  const lots = new Map(state.lots.map((lot) => [lot.id, lot]))
+  if (members.size !== state.members.length || !state.members.some((member) => member.active)) {
+    issue('メンバーの設定が無効です。')
+  }
+  if (lots.size !== state.lots.length || state.lots.some((lot) => lot.grams === null && lot.measured)) {
+    issue('在庫に重複または無効な数量があります。')
+  }
+
+  const slotIds = new Set<string>()
+  const cookIds = new Set<string>()
+  for (const slot of state.slots) {
+    const key = slot.date + ':' + slot.meal
+    if (slotIds.has(key) || Object.keys(slot.people).some((id) => !members.has(id as MemberId))) {
+      issue('食事予定に重複または無効なメンバーがあります。')
+    }
+    slotIds.add(key)
+    if (slot.fixed && !slot.recipeId) issue('固定する料理がありません。')
+    if (!slot.preparation) continue
+
+    const { id, uses, people, eatenBy } = slot.preparation
+    const recipe = findRecipe(slot.recipeId)
+    if (!recipe || !recipe.meals.includes(slot.meal) || cookIds.has(id)
+        || Object.keys(people).some((id) => !members.has(id as MemberId))
+        || eatenBy.some((id) => !people[id]) || new Set(eatenBy).size !== eatenBy.length) {
+      issue('調理記録が無効です。')
+    }
+    cookIds.add(id)
+    const expected = recipe ? recipeAmounts(recipe.grams, Object.values(people).reduce((total, amount) => total + amount, slot.guests)) : {}
+    const used: Record<string, number> = {}
+    for (const use of uses) {
+      const lot = lots.get(use.lotId)
+      if (!lot || lot.grams === null) {
+        issue('調理に使った在庫がありません。')
+        continue
+      }
+      used[lot.foodId] = (used[lot.foodId] ?? 0) + use.grams
+    }
+    if (new Set(uses.map((use) => use.lotId)).size !== uses.length ||
+      foodIds().some((food) => (used[food] ?? 0) !== (expected[food] ?? 0))) {
+      issue('調理量と在庫の記録が一致しません。')
+    }
+  }
+})
+
+export type State = z.infer<typeof stateSchema>
+export type Slot = z.infer<typeof slotSchema>
+export type Attendance = z.infer<typeof attendance>
+export type Lot = z.infer<typeof lotSchema>
+export type Member = z.infer<typeof memberSchema>
+
+export function newMember(id: MemberId, index: number, name = `メンバー${index + 1}`): Member {
+  return { id, name, active: true, allergens: [], excludedFoods: [] }
+}
+
+export function defaultState(): State {
+  return {
+    version: 1,
+    members: [newMember('m1', 0), newMember('m2', 1)],
+    settings: { weekdayMinutes: 20, weekendMinutes: 45, tools: [...tools], packs: {} },
+    slots: [],
+    lots: [],
+  }
+}
+
+export function getSlot(state: State, date: string, meal: Meal): Slot {
+  return state.slots.find((slot) => slot.date === date && slot.meal === meal)
+    ?? { date, meal, people: {}, guests: 0, recipeId: null, fixed: false, preparation: null }
+}
+
+export function saveSlot(state: State, slot: Slot): State {
+  return {
+    ...state,
+    slots: [...state.slots.filter((item) => item.date !== slot.date || item.meal !== slot.meal), slot],
+  }
+}
+
+export function getAttendance(slot: Slot, member: Member): Attendance {
+  return slot.people[member.id] ?? { status: slot.meal === 'dinner' ? 'home' : 'off', servings: 1 }
+}
+
+export function portions(state: State, slot: Slot) {
+  const people: Partial<Record<MemberId, number>> = {}
+  let reserve = 0
+  let late = false
+  if (slot.preparation) {
+    Object.assign(people, slot.preparation.people)
+  } else {
+    for (const member of state.members.filter((member) => member.active)) {
+      const plan = getAttendance(slot, member)
+      if (plan.status === 'home' || plan.status === 'late') people[member.id] = plan.servings
+      if (plan.status === 'late') late = true
+      if (plan.status === 'unsure') reserve += plan.servings
+    }
+  }
+  return {
+    people, reserve, late,
+    total: Object.values(people).reduce((sum, amount) => sum + amount, slot.guests),
+  }
+}
+
+export function recipeAmounts(grams: Partial<Record<ReturnType<typeof foodIds>[number], number>>, servings: number) {
+  return Object.fromEntries(foodIds().flatMap((food) => {
+    const amount = grams[food]
+    return amount && servings > 0 ? [[food, amount * servings]] : []
+  }))
+}
+
+export function toggleAllergen(allergens: Allergen[], allergen: Allergen) {
+  return allergens.includes(allergen) ? allergens.filter((item) => item !== allergen) : [...allergens, allergen]
+}
