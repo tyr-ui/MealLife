@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { compareBaskets, pricesWithHistory, quoteStore, type Offer, type Store } from '../src/domain/pricing'
+import { compareAdvancePurchase, compareBaskets, pricesWithHistory, quoteStore, type Offer, type Store } from '../src/domain/pricing'
 import type { Lot } from '../src/domain/state'
 
 const today = '2026-11-23'
@@ -60,4 +60,35 @@ it('購入履歴由来の価格を推定にし、販売不可の入力を尊重�
   }
   expect(pricesWithHistory([], [lot], today)).toMatchObject([{ packGrams: 120, price: 160, confirmed: false }])
   expect(pricesWithHistory([offer(3, inPerson, 'rice', 100, { available: false })], [lot], today)).toEqual([])
+})
+
+it('商品小計が3番目のパックでも送料無料とクーポンで安ければ残す', () => {
+  const offers = [
+    offer(3, delivery, 'rice', 150, { packGrams: 100 }),
+    offer(4, delivery, 'rice', 170, { packGrams: 105 }),
+    offer(5, delivery, 'rice', 200, { packGrams: 110 }),
+  ]
+  const store = { ...delivery, deliveryFee: 180, coupon: { yen: 35, minimum: 200, until: today } }
+  expect(compareBaskets([{ foodId: 'rice', needed: 100 }], [store], offers, today).options[0]?.shops[0])
+    .toMatchObject({ subtotal: 200, delivery: 0, coupon: 35 })
+})
+
+it('有効期限のない価格だけを確認日から14日で判定し直す', () => {
+  const old = offer(3, inPerson, 'rice', 100, { checkedOn: '2026-11-01' })
+  expect(compareBaskets([{ foodId: 'rice', needed: 100 }], [inPerson], [old], today).options[0]?.confidence)
+    .toBe('estimated')
+  expect(compareBaskets([{ foodId: 'rice', needed: 100 }], [inPerson], [{ ...old, until: today }], today).options[0]?.confidence)
+    .toBe('confirmed')
+})
+
+it('翌週の不足・保管量・商品期限と支払を満たす常備品だけを前倒しする', () => {
+  const store = { ...delivery, deliveryFee: 110, freeDeliveryAt: 200 }
+  const staple = offer(7, store, 'oats', 30, { packGrams: 60 })
+  const ordinary = compareBaskets([{ foodId: 'rice', needed: 100 }], [store], [offer(3, store, 'rice', 170)], today).options[0]!
+  const next = { foodId: 'oats' as const, needed: 100 }
+  expect(compareAdvancePurchase(ordinary, staple, next, 60, '2026-12-08', '2026-12-06', today))
+    .toMatchObject({ added: { grams: 60, packs: 1 }, cashSaved: 80 })
+  expect(compareAdvancePurchase(ordinary, staple, next, 60, '2026-12-01', '2026-12-06', today)).toBeUndefined()
+  expect(compareAdvancePurchase(ordinary, staple, next, 40, '2026-12-08', '2026-12-06', today)).toBeUndefined()
+  expect(compareAdvancePurchase(ordinary, staple, { ...next, needed: 40 }, 60, '2026-12-08', '2026-12-06', today)).toBeUndefined()
 })
