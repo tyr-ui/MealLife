@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { foodIds, foods, locations } from '../domain/catalog'
-import { formatDay } from '../domain/dates'
+import { addDays, formatDay } from '../domain/dates'
 import { recordPurchase, shoppingList } from '../domain/inventory'
 import { stockGrams, stockUnits, type StockUnit } from '../domain/units'
 import { lotSchema, type Lot } from '../domain/state'
@@ -30,7 +30,7 @@ export function Shopping({ state, commit, week, today, shiftWeek }: ScreenProps 
         }))}>購入済み</button>
       </li>)}</ul>
     </section>
-    <PriceComparison state={state} commit={commit} week={week} today={today} needs={items} />
+    <PriceComparison state={state} commit={commit} week={week} today={today} needs={items} future={shoppingList(state, addDays(week, 7), today)} />
     <PurchaseHistory state={state} commit={commit} week={week} />
   </>
 }

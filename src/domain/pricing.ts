@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { foodIds, type FoodId } from './catalog'
+import { addDays } from './dates'
 import type { Lot } from './state'
 import { isRecipeUrl } from './recipeLinks'
 
@@ -49,24 +50,75 @@ export function quoteStore(store: Store, lines: BasketLine[], today: string) {
   return { store, lines, subtotal, coupon, delivery, pointsUsed, earned, cash, burden, minutes: store.minutes }
 }
 
+type SearchPath = { lines: BasketLine[]; subtotals: number[]; used: number; estimated: boolean; excess: number }
+const maximumBasketPaths = 512
+
+function boundaryDistance(path: SearchPath, store: Store, index: number, today: string) {
+  const subtotal = path.subtotals[index] ?? 0
+  const targets = [
+    store.channel === 'delivery' ? store.minimum : 0,
+    store.channel === 'delivery' ? store.freeDeliveryAt ?? 0 : 0,
+    store.coupon && store.coupon.until >= today ? store.coupon.minimum : 0,
+  ].filter((value) => value > 0)
+  return targets.length ? Math.min(...targets.map((value) => Math.abs(subtotal - value))) : Infinity
+}
+
+function partialBurden(path: SearchPath, group: Store[], today: string) {
+  return group.reduce((sum, store, index) => {
+    if (!(path.used & (1 << index))) return sum
+    const lines = path.lines.filter((line) => line.offer.storeId === store.id)
+    const quote = quoteStore({ ...store, minimum: 0 }, lines, today)
+    const gap = store.channel === 'delivery' ? Math.max(0, store.minimum - (path.subtotals[index] ?? 0)) : 0
+    return sum + (quote?.burden ?? Infinity) + gap
+  }, 0)
+}
+
 function searchStoreGroup(needs: Need[], group: Store[], offers: Offer[], today: string) {
-  let paths: { lines: BasketLine[]; total: number; estimated: number; excess: number }[] =
-    [{ lines: [], total: 0, estimated: 0, excess: 0 }]
+  if (group.some((store) => store.channel === 'delivery' && !store.deliveryConfirmed)) return { truncated: false }
+  let truncated = false
+  let paths: SearchPath[] = [{ lines: [], subtotals: group.map(() => 0), used: 0, estimated: false, excess: 0 }]
   for (const need of needs) {
-    const choices = group.flatMap((store) => offers.filter((offer) => offer.storeId === store.id && offer.foodId === need.foodId)
+    const choices = group.flatMap((store, index) => offers.filter((offer) => offer.storeId === store.id && offer.foodId === need.foodId)
       .map((offer) => {
         const packs = Math.ceil(need.needed / offer.packGrams)
         const grams = packs * offer.packGrams
-        return { offer, packs, grams, excess: grams - need.needed, total: packs * offer.price }
-      }).sort((a, b) => Number(!a.offer.confirmed) - Number(!b.offer.confirmed) || a.total - b.total || a.excess - b.excess).slice(0, 2))
-    if (choices.length === 0) return undefined
-    paths = paths.flatMap((path) => choices.map((line) => ({
-      lines: [...path.lines, line],
-      total: path.total + line.total,
-      estimated: path.estimated + Number(!line.offer.confirmed),
-      excess: path.excess + line.excess,
-    }))).sort((a, b) => a.estimated - b.estimated || a.total - b.total || a.excess - b.excess)
-      .slice(0, 64)
+        return { index, line: { offer, packs, grams, excess: grams - need.needed, total: packs * offer.price } }
+      }))
+    if (choices.length === 0) return { truncated: false }
+    const candidates = new Map<string, SearchPath>()
+    for (const path of paths) {
+      for (const { index, line } of choices) {
+        const next: SearchPath = {
+          lines: [...path.lines, line],
+          subtotals: path.subtotals.map((subtotal, i) => subtotal + (i === index ? line.total : 0)),
+          used: path.used | (1 << index),
+          estimated: path.estimated || !line.offer.confirmed,
+          excess: path.excess + line.excess,
+        }
+        // Equal per-store subtotals have identical future fees, discounts, and points.
+        const key = [next.used, Number(next.estimated), ...next.subtotals].join(':')
+        const known = candidates.get(key)
+        if (!known || known.excess > next.excess) candidates.set(key, next)
+      }
+    }
+    paths = [...candidates.values()]
+    if (paths.length > maximumBasketPaths) {
+      truncated = true
+      const scored = paths.map((path) => ({ path, burden: partialBurden(path, group, today) }))
+        .sort((a, b) => Number(a.path.estimated) - Number(b.path.estimated) || a.burden - b.burden || a.path.excess - b.path.excess)
+      const kept = new Set<SearchPath>()
+      for (const [index, store] of group.entries()) {
+        const near = scored.map(({ path }) => ({ path, distance: boundaryDistance(path, store, index, today) }))
+          .filter(({ distance, path }) => Number.isFinite(distance) && Boolean(path.used & (1 << index)))
+          .sort((a, b) => a.distance - b.distance)
+        for (const { path } of near.slice(0, 64)) kept.add(path)
+      }
+      for (const { path } of scored) {
+        if (kept.size >= maximumBasketPaths) break
+        kept.add(path)
+      }
+      paths = [...kept]
+    }
   }
   const estimates = paths.flatMap(({ lines }) => {
     const quotes = group.map((store) => {
@@ -83,9 +135,10 @@ function searchStoreGroup(needs: Need[], group: Store[], offers: Offer[], today:
       minutes: shops.reduce((total, shop) => total + shop.minutes, 0),
     }]
   })
-  return estimates.sort((a, b) =>
+  const option = estimates.sort((a, b) =>
     Number(a.confidence === 'estimated') - Number(b.confidence === 'estimated') ||
     a.burden - b.burden || a.minutes - b.minutes || a.cash - b.cash)[0]
+  return { option, truncated }
 }
 
 function latestOffers(offers: Offer[], today: string) {
@@ -97,7 +150,9 @@ function latestOffers(offers: Offer[], today: string) {
 }
 
 export function availableOffers(offers: Offer[], today: string) {
+  const recent = addDays(today, -14)
   return latestOffers(offers, today).filter((offer) => offer.available && (!offer.until || today <= offer.until))
+    .map((offer) => offer.confirmed && !offer.until && offer.checkedOn < recent ? { ...offer, confirmed: false } : offer)
 }
 
 const dayJst = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' })
@@ -125,11 +180,35 @@ export function pricesWithHistory(offers: Offer[], lots: Lot[], today: string) {
 export function compareBaskets(needs: Need[], stores: Store[], offers: Offer[], today: string) {
   const live = availableOffers(offers, today)
   const groups = stores.flatMap((store, index) => [[store], ...stores.slice(index + 1).map((other) => [store, other])])
-  const options = needs.length ? groups.flatMap((group) => {
-    const option = searchStoreGroup(needs, group, live, today)
-    return option ? [option] : []
-  }).sort((a, b) => Number(a.confidence === 'estimated') - Number(b.confidence === 'estimated') ||
-    a.burden - b.burden || a.minutes - b.minutes || a.cash - b.cash) : []
+  const results = needs.length ? groups.map((group) => searchStoreGroup(needs, group, live, today)) : []
+  const options = results.flatMap(({ option }) => option ? [option] : []).sort((a, b) => Number(a.confidence === 'estimated') - Number(b.confidence === 'estimated') ||
+    a.burden - b.burden || a.minutes - b.minutes || a.cash - b.cash)
   const missing = needs.filter(({ foodId }) => !live.some((offer) => offer.foodId === foodId)).map(({ foodId }) => foodId)
-  return { options, missing }
+  return { options, missing, ...(results.some(({ truncated }) => truncated) ? { truncated: true } : {}) }
+}
+
+const shelfStaples = new Set<FoodId>(['rice', 'brownRice', 'oats', 'salt', 'sugar', 'starch', 'soy', 'vinegar', 'oil', 'canola', 'sesameOil', 'nori', 'seaweed'])
+
+export function isShelfStaple(food: FoodId) {
+  return shelfStaples.has(food)
+}
+
+export function compareAdvancePurchase(
+  plan: ReturnType<typeof compareBaskets>['options'][number],
+  offer: Offer, future: Need, storageGrams: number, productExpiry: string, plannedThrough: string, today: string,
+) {
+  const shop = plan.shops.find((item) => item.store.id === offer.storeId)
+  if (plan.confidence !== 'confirmed' || !shop || shop.store.channel !== 'delivery' || shop.delivery <= 0 ||
+      !offer.confirmed || !isShelfStaple(offer.foodId) || offer.foodId !== future.foodId ||
+      productExpiry < plannedThrough || storageGrams <= 0) return undefined
+  const surplus = plan.shops.flatMap((item) => item.lines)
+    .reduce((total, item) => total + (item.offer.foodId === future.foodId ? item.excess : 0), 0)
+  const capacity = Math.min(storageGrams, future.needed - surplus)
+  const packs = Math.ceil(((shop.store.freeDeliveryAt ?? Infinity) - shop.subtotal) / offer.price)
+  if (!Number.isFinite(packs) || packs <= 0 || packs * offer.packGrams > capacity) return undefined
+  const added = { offer, packs, grams: packs * offer.packGrams, excess: 0, total: packs * offer.price }
+  const updated = quoteStore(shop.store, [...shop.lines, added], today)
+  if (!updated || updated.delivery > 0 || updated.cash > shop.cash || updated.burden > shop.burden ||
+      (updated.cash === shop.cash && updated.burden === shop.burden)) return undefined
+  return { added, cashSaved: shop.cash - updated.cash, burdenSaved: shop.burden - updated.burden }
 }
