@@ -51,7 +51,7 @@ export function Home({ state, today, openPlan, openShopping }: Pick<ScreenProps,
   </>
 }
 
-export function Plan({ state, commit, today, week, date, meal, selectDate, selectMeal, shiftWeek }: ScreenProps & {
+export function Plan({ state, commit, today, week, cloudMember, date, meal, selectDate, selectMeal, shiftWeek }: ScreenProps & {
   date: string
   meal: Meal
   selectDate: (date: string) => void
@@ -290,9 +290,20 @@ export function Plan({ state, commit, today, week, date, meal, selectDate, selec
           const preparation = slot.preparation
           return <>
             <p><strong>調理済み</strong></p>
-            <fieldset className="choices">
-              <legend>食べた人が食事を記録</legend>
-              {members.filter((member) => preparation.people[member.id]).map((member) =>
+            {cloudMember && !preparation.locked && <div className="button-row">
+              <button type="button" onClick={() => {
+                if (!window.confirm('調理を確定すると在庫の自動取消ができなくなります。続けますか？')) return
+                void commit((latest) => {
+                  const current = getSlot(latest, date, meal)
+                  if (current.preparation?.id !== preparation.id) throw new Error('調理記録が更新されています。')
+                  return { state: saveSlot(latest, { ...current, preparation: { ...current.preparation, locked: true } }),
+                    message: '共有の調理記録を確定しました。' }
+                })
+              }}>調理を確定</button>
+            </div>}
+            {(!cloudMember || preparation.locked) && <fieldset className="choices">
+              <legend>{cloudMember ? '自分の食事記録' : '食べた人が食事を記録'}</legend>
+              {members.filter((member) => preparation.people[member.id] && (!cloudMember || member.id === cloudMember)).map((member) =>
                 <label key={member.id}><input type="checkbox" checked={preparation.eatenBy.includes(member.id)} onChange={(event) => {
                   const checked = event.currentTarget.checked
                   void commit((latest) => {
@@ -304,9 +315,10 @@ export function Plan({ state, commit, today, week, date, meal, selectDate, selec
                     return { state: saveSlot(latest, { ...current, preparation: { ...prep, eatenBy } }) }
                   })
                 }} />{member.name}</label>)}
-            </fieldset>
-            <p className="muted">調理を誤って記録し、使用分が手元にある場合に取り消せます。</p>
-            <button type="button" onClick={() => void commit((latest) => ({
+            </fieldset>}
+            <p className="muted">{preparation.locked ? '共有の調理記録は確定済みです。在庫量は冷蔵庫から補正できます。' :
+              '調理を誤って記録し、使用分が手元にある場合に取り消せます。'}</p>
+            <button type="button" disabled={preparation.locked} onClick={() => void commit((latest) => ({
               state: undoCooking(latest, getSlot(latest, date, meal), preparation.id),
               message: '調理を取り消し、使用分を在庫へ戻しました。',
             }))}>調理を取り消す</button>
@@ -315,7 +327,7 @@ export function Plan({ state, commit, today, week, date, meal, selectDate, selec
       </article>}
       {shoppingList(state, week, today).length > 0 && <p className="muted">週の不足食材は買い物タブで確認できます。</p>}
     </section>
-    <RecipeLibrary state={state} commit={commit} />
+    {!cloudMember && <RecipeLibrary state={state} commit={commit} />}
   </>
 }
 

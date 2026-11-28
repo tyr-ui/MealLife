@@ -6,7 +6,7 @@ import { scoreKeys, scoreWeights } from '../planner/score'
 import { MealPreferences } from './MealPreferences'
 import type { ScreenProps } from './context'
 
-export function Settings({ state, today, commit, revision }: ScreenProps & { revision: number }) {
+export function Settings({ state, today, commit, revision, cloudMember }: ScreenProps & { revision: number }) {
   const [issue, setIssue] = useState('')
   const [backupIssue, setBackupIssue] = useState('')
   const activeCount = state.members.filter((member) => member.active).length
@@ -15,7 +15,7 @@ export function Settings({ state, today, commit, revision }: ScreenProps & { rev
     event.preventDefault()
     setIssue('')
     const form = new FormData(event.currentTarget)
-    const count = Number(form.get('count'))
+    const count = cloudMember ? 2 : Number(form.get('count'))
     const updatedMembers = memberIds.flatMap((id, index) => {
       const previous = state.members.find((member) => member.id === id)
       if (!previous && index >= count) return []
@@ -62,9 +62,9 @@ export function Settings({ state, today, commit, revision }: ScreenProps & { rev
       <h2>世帯と調理</h2>
       <form className="stacked-form" key={JSON.stringify([state.settings, state.members.map(({ id, name, active }) => [id, name, active])])}
         onSubmit={(event) => void saveSettings(event)}>
-        <label>人数<select name="count" defaultValue={activeCount}>{memberIds.map((id, index) => <option key={id}>{index + 1}</option>)}</select></label>
+        <label>人数<select name="count" disabled={Boolean(cloudMember)} defaultValue={activeCount}>{memberIds.map((id, index) => <option key={id}>{index + 1}</option>)}</select></label>
         {state.members.filter((member) => member.active).map((member, index) =>
-          <label key={member.id}>メンバー{index + 1}の表示名<input name={member.id} required maxLength={24} defaultValue={member.name} /></label>)}
+          <label key={member.id}>メンバー{index + 1}の表示名<input name={member.id} required maxLength={24} disabled={Boolean(cloudMember && cloudMember !== member.id)} defaultValue={member.name} /></label>)}
         <div className="two-columns">
           <label>平日（分）<input type="number" name="weekday" min="1" max="240" required defaultValue={state.settings.weekdayMinutes} /></label>
           <label>休日（分）<input type="number" name="weekend" min="1" max="240" required defaultValue={state.settings.weekendMinutes} /></label>
@@ -99,11 +99,11 @@ export function Settings({ state, today, commit, revision }: ScreenProps & { rev
         <button type="submit" className="primary">世帯設定を保存</button>
       </form>
     </section>
-    <MealPreferences state={state} today={today} commit={commit} />
+    <MealPreferences state={state} today={today} commit={commit} cloudMember={cloudMember} />
     <section className="panel">
       <h2>料理から除外する食材</h2>
-      <p className="muted">サンプルの材料名に基づいて候補を絞ります。市販品の原材料表示、製造時の混入、来客の条件は確認してください。この端末を使える人は設定を閲覧できます。</p>
-      {state.members.filter((member) => member.active).map((member) =>
+      <p className="muted">サンプルの材料名に基づいて候補を絞ります。市販品の原材料表示、製造時の混入、来客の条件は確認してください。{cloudMember ? 'ここで選択した食事制約は世帯の相手に共有されます。' : 'この端末を使える人は設定を閲覧できます。'}</p>
+      {state.members.filter((member) => member.active && (!cloudMember || member.id === cloudMember)).map((member) =>
         <details key={member.id}><summary>{member.name}の除外設定</summary>
           <fieldset className="choices">
             <legend>アレルゲンの候補</legend>
@@ -123,8 +123,9 @@ export function Settings({ state, today, commit, revision }: ScreenProps & { rev
     </section>
     <section className="panel">
       <h2>バックアップ</h2>
-      <p>予定、在庫、食事記録、設定をJSONに保存できます。復元すると、この端末のMealLifeデータが置き換わります。</p>
+      <p>予定、在庫、食事記録、設定をJSONに保存できます。{cloudMember ? '共有データと自分の栄養情報を含みます。' : '復元すると、この端末のMealLifeデータが置き換わります。'}</p>
       <button type="button" onClick={() => exportBackup(state, today)}>JSONを書き出す</button>
+      {!cloudMember && <>
       <label className="upload">JSONを読み込む
         <input type="file" accept=".json,application/json" onChange={async (event) => {
           const chosen = event.currentTarget.files?.[0]
@@ -147,10 +148,11 @@ export function Settings({ state, today, commit, revision }: ScreenProps & { rev
           void commit(() => ({ state: defaultState(), message: '端末内データを初期化しました。' }), revision)
         }
       }}>この端末のデータを削除</button>
+      </>}
     </section>
-    <section className="panel">
+    {!cloudMember && <section className="panel">
       <h2>ローカル版の範囲</h2>
       <p>データはこのブラウザに保存します。端末共有・価格の自動取得・OCR・通知・栄養目標の自動算定は準備中です。</p>
-    </section>
+    </section>}
   </>
 }

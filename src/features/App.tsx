@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useHousehold } from '../data/useHousehold'
+import type { HouseholdMember } from '../data/sharedState'
 import type { Meal } from '../domain/catalog'
 import { addDays, todayJst, weekStarting } from '../domain/dates'
 import { Home, Plan } from './Plan'
@@ -17,8 +18,24 @@ const tabs = {
 type Tab = keyof typeof tabs
 const tabIds = Object.keys(tabs) as Tab[]
 
-export function App() {
-  const { saved, commit, busy, message, error } = useHousehold()
+interface AppOptions {
+  controller: ReturnType<typeof useHousehold>
+  cloudMember?: HouseholdMember
+  cloudConnected?: boolean
+  logout?: () => void
+  returnToBeta?: () => void
+}
+
+export function App(options: Partial<AppOptions>) {
+  return options.controller ? <AppInterface {...options} controller={options.controller} /> : <LocalApp />
+}
+
+function LocalApp() {
+  return <AppInterface controller={useHousehold()} />
+}
+
+function AppInterface({ controller, cloudMember, cloudConnected, logout, returnToBeta }: AppOptions) {
+  const { saved, commit, busy, message, error } = controller
   const [screen, setScreen] = useState<Tab | 'settings'>('home')
   const [today, setToday] = useState(todayJst)
   const [date, setDate] = useState(today)
@@ -57,7 +74,7 @@ export function App() {
 
   const week = weekStarting(date)
   const shiftWeek = (delta: number) => setDate((previous) => addDays(previous, delta))
-  const context = saved && { state: saved.state, commit, today, week }
+  const context = saved && { state: saved.state, commit, today, week, cloudMember }
   return <>
     <header className="app-header">
       <div className="app-header-inner">
@@ -67,14 +84,17 @@ export function App() {
       </div>
     </header>
     <main id="main" tabIndex={-1}>
-      {offline && <p className="notice" role="status">オフラインです。端末内で引き続き使えます。</p>}
+      {cloudMember && <div className="top-row"><p>世帯共有モード</p><button type="button" disabled={busy} onClick={logout}>ログアウト</button></div>}
+      {returnToBeta && <button type="button" onClick={returnToBeta}>世帯共有に戻る</button>}
+      {cloudMember && (offline || !cloudConnected) && <p className="notice" role="status">接続を待っています。共有データは閲覧でき、編集は接続後に行えます。</p>}
+      {offline && !cloudMember && <p className="notice" role="status">オフラインです。端末内で引き続き使えます。</p>}
       {workerFailed && <p className="notice" role="status">オフライン起動の準備に失敗しました。オンラインで再読み込みしてください。</p>}
       <div className="feedback">
         {error && <p className="notice error" role="alert">{error}</p>}
-        <div role="status">{busy ? '端末に保存中…' : message && <p className="notice success">{message}</p>}</div>
+        <div role="status">{busy ? (cloudMember ? '世帯に保存中…' : '端末に保存中…') : message && <p className="notice success">{message}</p>}</div>
       </div>
       {!context && !error && <p role="status">端末内データを読み込んでいます…</p>}
-      {context && <fieldset className="screen-content" disabled={busy}>
+      {context && <fieldset className="screen-content" disabled={busy || Boolean(cloudMember && (offline || !cloudConnected))}>
         {screen === 'home' && <Home {...context} openPlan={openPlan} openShopping={() => {
           setDate(today)
           navigate('shopping')

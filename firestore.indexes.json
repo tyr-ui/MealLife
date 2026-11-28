@@ -1,0 +1,7 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    { "collectionGroup": "plans", "fieldPath": "json", "indexes": [] },
+    { "collectionGroup": "private", "fieldPath": "json", "indexes": [] }
+  ]
+}

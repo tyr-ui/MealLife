@@ -35,6 +35,7 @@ const memberSchema = z.strictObject({
   active: z.boolean(),
   templates: z.array(templateSchema).max(1250).optional(),
   nutritionTargets: targetsSchema.optional(),
+  sharingReady: z.boolean().optional(),
   name: z.string().trim().min(1).max(24),
   allergens: z.array(z.enum(allergens)).max(allergens.length),
   excludedFoods: z.array(z.enum(foodIds())).max(foodIds().length),
@@ -47,6 +48,7 @@ const preparation = z.strictObject({
   people: z.partialRecord(memberId, portion),
   eatenBy: z.array(memberId).max(6),
   expected: z.array(memberId).max(6).optional(),
+  locked: z.boolean().optional(),
 })
 
 export const slotSchema = z.strictObject({

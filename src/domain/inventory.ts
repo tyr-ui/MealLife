@@ -79,6 +79,7 @@ export function finishCooking(state: State, slot: Slot, expectedRecipe: string, 
 export function undoCooking(state: State, slot: Slot, expectedId: string) {
   if (!slot.preparation) return state
   if (slot.preparation.id !== expectedId) throw new Error('調理記録が更新されています。')
+  if (slot.preparation.locked) throw new Error('共有の調理記録は確定済みです。在庫量は冷蔵庫から補正できます。')
   if (slot.preparation.eatenBy.length) throw new Error('食事記録を取り消してから調理を取り消してください。')
 
   const used = new Map(slot.preparation.uses.map((use) => [use.lotId, use]))

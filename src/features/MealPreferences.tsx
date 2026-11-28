@@ -6,12 +6,12 @@ import type { ScreenProps } from './context'
 
 const days = ['日曜', '月曜', '火曜', '水曜', '木曜', '金曜', '土曜']
 
-export function MealPreferences({ state, today, commit }: Pick<ScreenProps, 'state' | 'today' | 'commit'>) {
+export function MealPreferences({ state, today, commit, cloudMember }: Pick<ScreenProps, 'state' | 'today' | 'commit' | 'cloudMember'>) {
   const [person, setPerson] = useState('')
   const [day, setDay] = useState(1)
   const [meal, setMeal] = useState<Meal>('dinner')
   const [issue, setIssue] = useState('')
-  const members = state.members.filter((member) => member.active)
+  const members = state.members.filter((member) => member.active && (!cloudMember || member.id === cloudMember))
   const member = members.find((member) => member.id === person) ?? members[0]!
   const template = getTemplate(member, day, meal, today)
   const targets = member.nutritionTargets
