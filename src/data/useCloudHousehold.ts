@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { getDocFromServer, onSnapshot } from 'firebase/firestore'
 import { cloudReferences, updateCloudHousehold, type CloudSession } from './cloud'
-import { decodePersonal, decodeShared, joinShared } from './sharedState'
+import { decodePersonal, decodeShared, joinShared, sharedDocumentSchema } from './sharedState'
 import type { Commit } from './useHousehold'
 
 export function cloudError(error: unknown) {
@@ -17,7 +17,8 @@ export function cloudError(error: unknown) {
 }
 
 type Snapshot = { revision: number; json: string }
-type Remote = { shared: Snapshot | null; personal: Snapshot | null; connected: boolean }
+type SharedSnapshot = ReturnType<typeof sharedDocumentSchema.parse>
+type Remote = { shared: SharedSnapshot | null; personal: Snapshot | null; connected: boolean }
 
 export function useCloudHousehold(session: CloudSession) {
   const [snapshot, setSnapshot] = useState<Remote>()
@@ -28,23 +29,40 @@ export function useCloudHousehold(session: CloudSession) {
   useEffect(() => {
     const refs = cloudReferences(session)
     let active = true
-    let shared: Snapshot | null | undefined
+    let shared: SharedSnapshot | null | undefined
     let personal: Snapshot | null | undefined
+    let initialError = false
     const connected = { shared: false, personal: false }
     function apply() {
       if (active && shared !== undefined && personal !== undefined) {
         setSnapshot({ shared, personal, connected: connected.shared && connected.personal })
+        if (initialError) {
+          initialError = false
+          setErrors('')
+        }
       }
     }
     function fail(error: unknown) {
       if (!active) return
+      active = false
+      shared = undefined
+      personal = undefined
       setSnapshot(undefined)
       setErrors(cloudError(error))
+    }
+    function readShared(value: unknown) {
+      if (value === undefined) return null
+      const decoded = sharedDocumentSchema.safeParse(value)
+      if (!decoded.success) {
+        fail(new Error('共有データの形式が現在のアプリに対応していません。'))
+        return null
+      }
+      return decoded.data
     }
     void Promise.all([getDocFromServer(refs.shared), getDocFromServer(refs.personal)]).then(([plan, own]) => {
       if (!active || (shared !== undefined && personal !== undefined)) return
       if (shared === undefined) {
-        shared = (plan.data() as Snapshot | undefined) ?? null
+        shared = readShared(plan.data())
         connected.shared = true
       }
       if (personal === undefined) {
@@ -52,16 +70,21 @@ export function useCloudHousehold(session: CloudSession) {
         connected.personal = true
       }
       apply()
-    }).catch((error: unknown) => { if (shared === undefined || personal === undefined) fail(error) })
+    }).catch((error: unknown) => {
+      if (active && (shared === undefined || personal === undefined)) {
+        initialError = true
+        setErrors(cloudError(error))
+      }
+    })
     const options = { includeMetadataChanges: true }
     const stopShared = onSnapshot(refs.shared, options, (value) => {
       connected.shared = !value.metadata.fromCache
-      if (connected.shared) shared = (value.data() as Snapshot | undefined) ?? null
+      if (active && connected.shared) shared = readShared(value.data())
       apply()
     }, fail)
     const stopPersonal = onSnapshot(refs.personal, options, (value) => {
       connected.personal = !value.metadata.fromCache
-      if (connected.personal) personal = (value.data() as Snapshot | undefined) ?? null
+      if (active && connected.personal) personal = (value.data() as Snapshot | undefined) ?? null
       apply()
     }, fail)
     return () => { active = false; stopShared(); stopPersonal() }
@@ -71,7 +94,7 @@ export function useCloudHousehold(session: CloudSession) {
   let invalid = ''
   try {
     if (snapshot?.shared) {
-      const shared = decodeShared(snapshot.shared.json)
+      const shared = decodeShared(snapshot.shared)
       const personal = decodePersonal(snapshot.personal?.json)
       saved = { state: joinShared(shared, personal, session.member), revision: snapshot.shared.revision }
     }

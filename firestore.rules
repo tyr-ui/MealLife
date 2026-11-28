@@ -1,5 +1,5 @@
 // households/{id}: immutable ownerUid and partnerUid, set by a project administrator.
-// plans/active: revision and JSON of household plans, supplies, and explicitly shared preferences.
+// plans/active: revision, household plan JSON, and separately owned member settings.
 // private/{uid}: revision and JSON of nutrition targets and that user's meal confirmations.
 // No collection queries, client membership edits, or document deletions are needed.
 rules_version = '2';
@@ -18,12 +18,18 @@ service cloud.firestore {
     function isOwner(household) {
       return signedIn() && membership(household).ownerUid == request.auth.uid;
     }
-    function validEnvelope(limit) {
-      return request.resource.data.keys().hasAll(['revision', 'json']) &&
-        request.resource.data.keys().hasOnly(['revision', 'json']) &&
-        request.resource.data.revision is int && request.resource.data.revision > 0 && request.resource.data.revision <= 2147483647 &&
-        request.resource.data.json is string && request.resource.data.json.size() >= 2 && request.resource.data.json.size() <= limit &&
-        request.resource.data.json.matches('^\\{.*\\}$');
+    function validJson(value, limit) {
+      return value is string && value.size() >= 2 && value.size() <= limit && value.matches('^\\{.*\\}$');
+    }
+    function validEnvelope(fields, limit) {
+      let data = request.resource.data;
+      return data.keys().hasAll(fields) && data.keys().hasOnly(fields) &&
+        data.revision is int && data.revision > 0 && data.revision <= 2147483647 && validJson(data.json, limit);
+    }
+    function validPlan() {
+      let data = request.resource.data;
+      return validEnvelope(['revision', 'json', 'm1', 'm2'], 750000) && validJson(data.m1, 60000) &&
+        (data.m2 == null || validJson(data.m2, 60000));
     }
     match /households/{household} {
       allow get: if signedIn() && (resource.data.ownerUid == request.auth.uid ||
@@ -31,16 +37,19 @@ service cloud.firestore {
       // Household membership is provisioned in the Firebase console by the project administrator.
       match /plans/active {
         allow get: if isMember(household);
-        allow create: if isOwner(household) && validEnvelope(750000) && request.resource.data.revision == 1;
-        allow update: if isMember(household) && validEnvelope(750000) &&
-          request.resource.data.revision == resource.data.revision + 1;
+        allow create: if isOwner(household) && validPlan() && request.resource.data.revision == 1 &&
+          request.resource.data.m2 == null;
+        allow update: if isMember(household) && validPlan() &&
+          request.resource.data.revision == resource.data.revision + 1 &&
+          (isOwner(household) ? request.resource.data.m2 == resource.data.m2 :
+            request.resource.data.m1 == resource.data.m1);
       }
       match /private/{uid} {
         allow get: if isMember(household) && request.auth.uid == uid;
         allow create: if isMember(household) && request.auth.uid == uid &&
-          validEnvelope(150000) && request.resource.data.revision == 1;
+          validEnvelope(['revision', 'json'], 150000) && request.resource.data.revision == 1;
         allow update: if isMember(household) && request.auth.uid == uid &&
-          validEnvelope(150000) && request.resource.data.revision == resource.data.revision + 1;
+          validEnvelope(['revision', 'json'], 150000) && request.resource.data.revision == resource.data.revision + 1;
       }
     }
   }
