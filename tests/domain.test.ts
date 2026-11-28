@@ -129,3 +129,51 @@ describe('栄養', () => {
       .toMatchObject({ actual: [], planned: [], due: 1, unrecorded: 1 })
   })
 })
+
+describe('初期版の回帰テスト', () => {
+  it('週をまたぐ在庫割当と同じパック数の古い見積を区別する', () => {
+    const following = '2026-11-30'
+    const original = dinner()
+    const twoWeeks = saveSlot(original, { ...getSlot(original, following, 'dinner'), recipeId: 'natto-rice' })
+    const quoted = stock(twoWeeks, 'rice', 100, 1)
+    const next = shoppingList(quoted, following, monday).find((item) => item.foodId === 'rice')!
+    expect(next).toMatchObject({ needed: 500, previous: 200, grams: 600 })
+    const changed = stock(quoted, 'rice', 25, 2)
+    expect(() => recordPurchase(changed, following, monday, 'rice', next.grams, uuid(3), timestamp, next.needed)).toThrow('不足量が変わりました')
+    const bought = recordPurchase(quoted, following, monday, 'rice', next.grams, uuid(3), timestamp, next.needed)
+    expect(shoppingList(bought, following, monday).find((item) => item.foodId === 'rice')).toBeUndefined()
+    expect(shoppingList(bought, monday, monday).find((item) => item.foodId === 'rice')).toBeUndefined()
+  })
+
+  it('人数が同じでも参加者が変わった古い調理操作を拒否する', () => {
+    const original = dinner()
+    const slot = { ...getSlot(original, monday, 'dinner'), people: { m1: { status: 'out' as const, servings: 1 } } }
+    expect(() => finishCooking(original, slot, 'natto-rice', 1, monday, uuid(9), timestamp, { m1: 1 })).toThrow('献立や分量が変わりました')
+  })
+
+  it('来客が確認された料理だけを仕入れと調理に含める', () => {
+    const state = dinner()
+    const slot = { ...getSlot(state, monday, 'dinner'), guests: 1 }
+    expect(plannedRecipe(state, slot)).toBeUndefined()
+    expect(() => finishCooking(state, slot, 'natto-rice', 3, monday, uuid(9), timestamp)).toThrow('献立や分量')
+    expect(plannedRecipe(state, { ...slot, guestsApprovedFor: 'natto-rice' })?.id).toBe('natto-rice')
+  })
+
+  it('在庫補正後の調理取消を止め、過去の対象人数は世帯変更で書き換えない', () => {
+    const original = dinner()
+    const purchased = shoppingList(original, monday, monday).reduce((next, item, index) =>
+      recordPurchase(next, monday, monday, item.foodId, item.grams, uuid(index + 1), timestamp), original)
+    const cooked = finishCooking(purchased, getSlot(purchased, monday, 'dinner'), 'natto-rice', 2, monday, uuid(9), timestamp)
+    const changed = {
+      ...cooked,
+      members: cooked.members.map((member) => member.id === 'm2' ? { ...member, active: false } : member),
+      settings: { ...cooked.settings, roster: [
+        { from: '0001-01-01', people: ['m1', 'm2'] as const },
+        { from: '2026-11-25', people: ['m1'] as const },
+      ].map((entry) => ({ ...entry, people: [...entry.people] })) },
+      lots: cooked.lots.map((lot) => lot.foodId === 'rice' ? { ...lot, grams: 300, countId: uuid(10) } : lot),
+    }
+    expect(() => undoCooking(changed, getSlot(changed, monday, 'dinner'), uuid(9))).toThrow('在庫量が補正')
+    expect(nutritionWeek(changed, monday, '2026-11-25', changed.members[1]!).due).toBe(2)
+  })
+})

@@ -1,7 +1,7 @@
 import composition from '../../data/food-composition.json'
 import { foodIds, foods, meals, type FoodId, type Recipe } from './catalog'
 import { weekDates } from './dates'
-import { getAttendance, getSlot, portions, type Member, type State } from './state'
+import { getAttendance, getSlot, membersOn, portions, type Member, type State } from './state'
 import { plannedRecipe } from '../planner/planner'
 
 export const nutrientLabels = {
@@ -48,7 +48,9 @@ export function nutritionWeek(state: State, start: string, today: string, member
       const slot = getSlot(state, date, meal)
       const recipe = plannedRecipe(state, slot)
       const servings = portions(state, slot).people[member.id]
-      if (date <= today && (servings || (member.active && getAttendance(slot, member).status !== 'off'))) {
+      const expected = slot.preparation?.expected?.includes(member.id) ??
+        (membersOn(state, date).some(({ id }) => id === member.id) && getAttendance(slot, member).status !== 'off')
+      if (date <= today && (servings || expected)) {
         due++
         if (recipe && servings && slot.preparation?.eatenBy.includes(member.id)) actual.push({ recipe, servings })
         else unrecorded++

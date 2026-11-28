@@ -1,7 +1,7 @@
 import { findRecipe, foodIds, foods, meals, mealLabels, type Meal } from '../domain/catalog'
 import { addDays, formatDay, weekDates } from '../domain/dates'
 import { finishCooking, shoppingList, undoCooking } from '../domain/inventory'
-import { getAttendance, getSlot, portions, recipeAmounts, saveSlot, statusLabels, statuses, type Slot, type State } from '../domain/state'
+import { getAttendance, getSlot, membersOn, portions, recipeAmounts, saveSlot, statusLabels, statuses, type Slot, type State } from '../domain/state'
 import { availableRecipes, constraints, fillWeek, plannedRecipe, propose } from '../planner/planner'
 import type { ScreenProps } from './context'
 
@@ -60,16 +60,19 @@ export function Plan({ state, commit, today, week, date, meal, selectDate, selec
   const slot = getSlot(state, date, meal)
   const recipe = findRecipe(slot.recipeId)
   const candidates = availableRecipes(state, slot)
-  const { total, reserve, late } = portions(state, slot)
+  const { total, reserve, late, people } = portions(state, slot)
   const reasons = recipe && !slot.preparation ? constraints(state, slot, recipe) : []
-  const members = state.members.filter((member) => member.active || slot.preparation?.people[member.id])
+  const members = slot.preparation ? state.members.filter((member) => slot.preparation?.people[member.id]) : membersOn(state, date)
   const slotLabel = mealLabels[meal]
 
   function changePlan(edit: (previous: Slot, latest: State) => Slot) {
     return commit((latest) => {
       const previous = getSlot(latest, date, meal)
+      if (date < today) throw new Error('過去の予定は変更できません。')
       if (previous.preparation) throw new Error('調理を取り消してから予定を変更してください。')
-      return { state: saveSlot(latest, edit(previous, latest)) }
+      const updated = edit(previous, latest)
+      if (updated.guests !== previous.guests || updated.recipeId !== previous.recipeId) updated.guestsApprovedFor = undefined
+      return { state: saveSlot(latest, updated) }
     })
   }
 
@@ -127,7 +130,8 @@ export function Plan({ state, commit, today, week, date, meal, selectDate, selec
           aria-pressed={item === meal}>{mealLabels[item]}</button>)}
       </div>
       <h2>{formatDay(date, true)}の{slotLabel}</h2>
-      {slot.preparation ? <p className="muted">調理済みの予定を変更するには調理を取り消してください。</p> : <>
+      {slot.preparation || date < today ? <p className="muted">{slot.preparation ?
+        '調理済みの予定を変更するには調理を取り消してください。' : '過去の食事予定です。'}</p> : <>
         {members.map((member) => {
           const attendance = getAttendance(slot, member)
           const selectable = ['home', 'late', 'unsure'].includes(attendance.status)
@@ -173,7 +177,7 @@ export function Plan({ state, commit, today, week, date, meal, selectDate, selec
     </section>
     <section className="panel">
       <h2>料理</h2>
-      {!slot.preparation && <>
+      {!slot.preparation && date >= today && <>
         <label>サンプルレシピ
           <select value={slot.recipeId ?? ''} onChange={(event) => choose(event.currentTarget.value || null)} disabled={slot.fixed || !total}>
             <option value="">料理を選ぶ</option>
@@ -208,9 +212,20 @@ export function Plan({ state, commit, today, week, date, meal, selectDate, selec
           <ol>{recipe.steps.map((step) => <li key={step}>{step}</li>)}</ol>
           <p className="muted">サンプルレシピ。商品の原材料表示、加熱・保存方法を確認してください。</p>
         </details>
-        {!slot.preparation && date === today && !reasons.length && <button type="button" className="primary"
+        {slot.guests > 0 && !slot.preparation && date >= today && !reasons.length &&
+          <label className="check"><input type="checkbox" checked={slot.guestsApprovedFor === recipe.id}
+            onChange={(event) => {
+              const checked = event.currentTarget.checked
+              void changePlan((previous) => {
+                if (previous.recipeId !== recipe.id || previous.guests !== slot.guests) {
+                  throw new Error('来客の人数または料理が変わりました。')
+                }
+                return { ...previous, guestsApprovedFor: checked ? recipe.id : undefined }
+              })
+            }} />来客全員に食事制限を確認し、この料理の材料・調理条件を確認した</label>}
+        {!slot.preparation && date === today && !reasons.length && (!slot.guests || slot.guestsApprovedFor === recipe.id) && <button type="button" className="primary"
           onClick={() => void commit((latest) => ({
-            state: finishCooking(latest, getSlot(latest, date, meal), recipe.id, total, today, crypto.randomUUID(), new Date().toISOString()),
+            state: finishCooking(latest, getSlot(latest, date, meal), recipe.id, total, today, crypto.randomUUID(), new Date().toISOString(), people),
             message: '調理済みとして記録しました。',
           }))}>調理完了・在庫を減らす</button>}
         {slot.preparation && (() => {
@@ -232,6 +247,7 @@ export function Plan({ state, commit, today, week, date, meal, selectDate, selec
                   })
                 }} />{member.name}</label>)}
             </fieldset>
+            <p className="muted">調理を誤って記録し、使用分が手元にある場合に取り消せます。</p>
             <button type="button" onClick={() => void commit((latest) => ({
               state: undoCooking(latest, getSlot(latest, date, meal), preparation.id),
               message: '調理を取り消し、使用分を在庫へ戻しました。',

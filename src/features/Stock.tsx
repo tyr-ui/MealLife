@@ -18,11 +18,11 @@ export function Shopping({ state, commit, week, today, shiftWeek }: ScreenProps 
       {items.length === 0 && <p>この週の献立に不足食材はありません。</p>}
       <ul className="clean-list">{items.map((item) => <li className="summary-row" key={item.foodId}>
         <div><span className="eyebrow">{foods[item.foodId].aisle}</span><strong>{foods[item.foodId].name}</strong>
-          <p>不足 {item.needed} g ／ {item.pack} g × {item.packs} パック</p>
+          <p>不足 {item.needed} g{item.previous > 0 && `（前の週の不足 ${item.previous} g を含む）`} ／ {item.pack} g × {item.packs} パック</p>
           {item.unknown && <p className="notice">数量不明の在庫あり。購入前に確認してください。</p>}
         </div>
         <button type="button" aria-label={foods[item.foodId].name + 'を購入済みにする'} onClick={() => void commit((latest) => ({
-          state: recordPurchase(latest, week, today, item.foodId, item.grams, crypto.randomUUID(), new Date().toISOString()),
+          state: recordPurchase(latest, week, today, item.foodId, item.grams, crypto.randomUUID(), new Date().toISOString(), item.needed),
           message: '購入分を概算の在庫として登録しました。',
         }))}>購入済み</button>
       </li>)}</ul>
@@ -56,6 +56,8 @@ function LotForm({ initial, commit, done }: { initial?: Lot; commit: ScreenProps
       expiry: rawExpiry ? { date: rawExpiry, kind: fields.get('kind') } : null,
       opened: fields.get('opened') || null,
       source: initial?.source ?? 'manual',
+      countId: initial && initial.grams !== (rawGrams ? Number(rawGrams) : null)
+        ? crypto.randomUUID() : initial?.countId,
       at: initial?.at ?? new Date().toISOString(),
     })
     if (!lot.success) {

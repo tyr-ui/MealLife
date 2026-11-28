@@ -17,7 +17,7 @@ const duration = z.number().int().min(1).max(240)
 const portion = z.number().min(0.5).max(3).multipleOf(0.25)
 const attendance = z.strictObject({ status: z.enum(statuses), servings: portion })
 const recipeId = z.string().refine((value) => !!findRecipe(value), '未知のレシピ')
-const lotUsage = z.strictObject({ lotId: id, grams: quantity.min(0.25) })
+const lotUsage = z.strictObject({ lotId: id, grams: quantity.min(0.25), countId: id.optional() })
 
 const memberSchema = z.strictObject({
   id: memberId,
@@ -33,6 +33,7 @@ const preparation = z.strictObject({
   uses: z.array(lotUsage).min(1).max(4000),
   people: z.partialRecord(memberId, portion),
   eatenBy: z.array(memberId).max(6),
+  expected: z.array(memberId).max(6).optional(),
 })
 
 export const slotSchema = z.strictObject({
@@ -40,6 +41,7 @@ export const slotSchema = z.strictObject({
   meal: z.enum(meals),
   people: z.partialRecord(memberId, attendance),
   guests: z.number().int().min(0).max(8),
+  guestsApprovedFor: recipeId.optional(),
   recipeId: recipeId.nullable(),
   fixed: z.boolean(),
   preparation: preparation.nullable(),
@@ -54,6 +56,7 @@ export const lotSchema = z.strictObject({
   expiry: z.strictObject({ kind: z.enum(['消費期限', '賞味期限', '目安']), date }).nullable(),
   opened: date.nullable(),
   source: z.enum(['manual', 'purchase']),
+  countId: id.optional(),
   at: z.iso.datetime(),
 })
 
@@ -64,6 +67,7 @@ export const stateSchema = z.strictObject({
     weekdayMinutes: duration,
     weekendMinutes: duration,
     tools: z.array(z.enum(tools)).max(tools.length),
+    roster: z.array(z.strictObject({ from: date, people: z.array(memberId).min(1).max(6) })).max(7300).optional(),
     packs: z.partialRecord(z.enum(foodIds()), quantity.int().min(1)),
   }),
   slots: z.array(slotSchema).max(30_000),
@@ -82,6 +86,14 @@ export const stateSchema = z.strictObject({
     issue('在庫に重複または無効な数量があります。')
   }
 
+  const roster = state.settings.roster ?? []
+  for (const [index, entry] of roster.entries()) {
+    if ((index > 0 && entry.from <= roster[index - 1]!.from) ||
+        new Set(entry.people).size !== entry.people.length || entry.people.some((id) => !members.has(id))) {
+      issue('世帯の変更履歴が無効です。')
+    }
+  }
+
   const slotIds = new Set<string>()
   const cookIds = new Set<string>()
   for (const slot of state.slots) {
@@ -90,13 +102,18 @@ export const stateSchema = z.strictObject({
       issue('食事予定に重複または無効なメンバーがあります。')
     }
     slotIds.add(key)
+    if (slot.guestsApprovedFor && (!slot.guests || slot.guestsApprovedFor !== slot.recipeId)) {
+      issue('来客分の確認が無効です。')
+    }
     if (slot.fixed && !slot.recipeId) issue('固定する料理がありません。')
     if (!slot.preparation) continue
 
-    const { id, uses, people, eatenBy } = slot.preparation
+    const { id, uses, people, eatenBy, expected: expectedPeople } = slot.preparation
     const recipe = findRecipe(slot.recipeId)
     if (!recipe || !recipe.meals.includes(slot.meal) || cookIds.has(id)
         || Object.keys(people).some((id) => !members.has(id as MemberId))
+        || (expectedPeople && (new Set(expectedPeople).size !== expectedPeople.length ||
+          expectedPeople.some((id) => !members.has(id)) || Object.keys(people).some((id) => !expectedPeople.includes(id as MemberId))))
         || eatenBy.some((id) => !people[id]) || new Set(eatenBy).size !== eatenBy.length) {
       issue('調理記録が無効です。')
     }
@@ -154,6 +171,11 @@ export function getAttendance(slot: Slot, member: Member): Attendance {
   return slot.people[member.id] ?? { status: slot.meal === 'dinner' ? 'home' : 'off', servings: 1 }
 }
 
+export function membersOn(state: State, date: string) {
+  const roster = state.settings.roster?.filter((entry) => entry.from <= date).at(-1)
+  return state.members.filter((member) => roster ? roster.people.includes(member.id) : member.active)
+}
+
 export function portions(state: State, slot: Slot) {
   const people: Partial<Record<MemberId, number>> = {}
   let reserve = 0
@@ -161,7 +183,7 @@ export function portions(state: State, slot: Slot) {
   if (slot.preparation) {
     Object.assign(people, slot.preparation.people)
   } else {
-    for (const member of state.members.filter((member) => member.active)) {
+    for (const member of membersOn(state, slot.date)) {
       const plan = getAttendance(slot, member)
       if (plan.status === 'home' || plan.status === 'late') people[member.id] = plan.servings
       if (plan.status === 'late') late = true

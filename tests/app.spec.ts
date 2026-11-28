@@ -120,3 +120,18 @@ test('初回オンライン起動後はオフラインで再読込と保存が�
   await expect(page.getByRole('heading', { name: '今日の食卓' })).toBeVisible()
   await expect(page.getByText('料理は未選択')).toHaveCount(0)
 })
+
+test('来客の材料確認後だけ購入の対象になり、人数変更で再確認する', async ({ page }) => {
+  await page.getByRole('button', { name: '献立を開く' }).click()
+  await page.getByLabel('来客の追加分').selectOption('1')
+  await page.getByLabel('サンプルレシピ').selectOption('natto-rice')
+  const approval = page.getByRole('checkbox', { name: /来客全員に/ })
+  await expect(approval).toBeVisible()
+  await expect(page.getByRole('button', { name: /調理完了/ })).toHaveCount(0)
+  await approval.click()
+  await expect(page.getByRole('button', { name: /調理完了/ })).toBeVisible()
+  await page.getByLabel('来客の追加分').selectOption('2')
+  await expect(approval).not.toBeChecked()
+  await page.getByRole('button', { name: '買い物', exact: true }).click()
+  await expect(page.getByRole('button', { name: /を購入済みにする/ })).toHaveCount(0)
+})

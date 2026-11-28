@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { addDays } from '../domain/dates'
+import { membersOn } from '../domain/state'
 import { nutrients, nutrientLabels, nutritionWeek, totalNutrient, type Nutrient } from '../domain/nutrition'
 import type { ScreenProps } from './context'
 import { WeekNavigation } from './Plan'
@@ -13,8 +15,10 @@ function totalCell(entries: Parameters<typeof totalNutrient>[0], key: Nutrient) 
 
 export function Nutrition({ state, week, today, shiftWeek }: ScreenProps & { shiftWeek: (days: number) => void }) {
   const [person, setPerson] = useState('')
-  const members = state.members.filter((member) => member.active || state.slots.some((slot) =>
-    slot.date >= week && slot.date <= today && slot.preparation?.eatenBy.includes(member.id)))
+  const period = [week, addDays(week, 6), ...(state.settings.roster ?? []).map(({ from }) => from)
+    .filter((from) => from >= week && from <= addDays(week, 6))]
+  const members = state.members.filter((member) => period.some((day) => membersOn(state, day).includes(member)) ||
+    state.slots.some((slot) => slot.date >= week && slot.date <= addDays(week, 6) && slot.preparation?.expected?.includes(member.id)))
   const member = members.find((item) => item.id === person) ?? members[0]!
   const summary = nutritionWeek(state, week, today, member)
 

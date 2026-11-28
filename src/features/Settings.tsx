@@ -20,7 +20,16 @@ export function Settings({ state, today, commit, revision }: ScreenProps & { rev
       const member = previous ?? newMember(id, index)
       return [{ ...member, name: String(form.get(id) ?? member.name), active: index < count }]
     })
+    const ids = updatedMembers.filter((member) => member.active).map(({ id }) => id)
+    const prior = state.settings.roster ?? [{
+      from: '0001-01-01',
+      people: state.members.filter((member) => member.active).map(({ id }) => id),
+    }]
+    const roster = count === activeCount ? state.settings.roster : [
+      ...prior.filter((entry) => entry.from < today), { from: today, people: ids },
+    ]
     const options = {
+      roster,
       weekdayMinutes: Number(form.get('weekday')),
       weekendMinutes: Number(form.get('weekend')),
       tools: tools.filter((tool) => form.has(tool)),

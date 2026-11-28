@@ -69,5 +69,6 @@ export function fillWeek(state: State, start: string, today: string) {
 
 export function plannedRecipe(state: State, slot: Slot) {
   const recipe = findRecipe(slot.recipeId)
-  return recipe && (slot.preparation || constraints(state, slot, recipe).length === 0) ? recipe : undefined
+  return recipe && (slot.preparation ||
+    (constraints(state, slot, recipe).length === 0 && (!slot.guests || slot.guestsApprovedFor === recipe.id))) ? recipe : undefined
 }
