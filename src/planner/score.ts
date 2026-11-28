@@ -8,6 +8,7 @@ import { targetDeviation, targetNutrients } from '../domain/targets'
 
 export const scoreKeys = ['nutrition', 'price', 'preference', 'stock', 'time', 'variety'] as const
 export const scoreWeights = { nutrition: 30, price: 20, preference: 15, stock: 15, time: 15, variety: 5 }
+export const comparisonTolerance = 1e-8
 
 export function scoreContext(state: State, slot: Slot, planned: { slot: Slot; recipe: Recipe }[], today: string) {
   const start = weekStarting(slot.date)
@@ -26,7 +27,7 @@ export function scoreContext(state: State, slot: Slot, planned: { slot: Slot; re
     const rate = 100 * offer.price / offer.packGrams
     marketRates[offer.foodId] = Math.min(rate, marketRates[offer.foodId] ?? Infinity)
   }
-  return { week, pool, marketRates, servings: portions(state, slot), deadline: addDays(slot.date, 3) }
+  return { week, pool, marketRates, servings: portions(state, slot), deadline: addDays(slot.date, 3), today }
 }
 
 export function scoreRecipe(state: State, slot: Slot, recipe: Recipe, context: ReturnType<typeof scoreContext>) {
@@ -52,28 +53,37 @@ export function scoreRecipe(state: State, slot: Slot, recipe: Recipe, context: R
     else if (price !== undefined) cost += price * use.missing / 100
   }
   const nutrition: number[] = []
-  const candidateDay = new Set<string>([slot.date])
+  let dailyExcess = 0
+  let dailyMissing = 0
   for (const member of state.members) {
     const servings = context.servings.people[member.id]
     if (!servings || !member.nutritionTargets) continue
-    const dates = new Set(candidateDay)
-    const entries = context.week.flatMap(({ slot, recipe }) => {
-      const quantity = portions(state, slot).people[member.id]
-      if (!quantity || (slot.preparation && !slot.preparation.eatenBy.includes(member.id))) return []
-      dates.add(slot.date)
-      return [{ recipe, servings: quantity }]
+    const dates = new Set([slot.date])
+    const entries = context.week.flatMap(({ slot: other, recipe }) => {
+      const quantity = portions(state, other).people[member.id]
+      if (!quantity || (other.date < context.today && !other.preparation?.eatenBy.includes(member.id))) return []
+      dates.add(other.date)
+      return [{ recipe, servings: quantity, date: other.date }]
     })
+    const sameDay = entries.filter((entry) => entry.date === slot.date)
     for (const nutrient of targetNutrients) {
       const target = member.nutritionTargets[nutrient]
       if (!target) continue
       const previous = totalNutrient(entries, nutrient)
       const extra = totalNutrient([{ recipe: menu, servings }], nutrient)
+      if ('max' in target) {
+        dailyMissing += extra.missing
+        if (extra.value !== null) {
+          const known = totalNutrient(sameDay, nutrient).value ?? 0
+          const before = Math.max(0, known / target.max - 1)
+          const after = Math.max(0, (known + extra.value) / target.max - 1)
+          dailyExcess += after - before
+        }
+      }
       if (extra.value === null || extra.missing || previous.missing) continue
       const before = previous.value ?? 0
       const gain = targetDeviation(target, before, dates.size) - targetDeviation(target, before + extra.value, dates.size)
-      // Compare marginal changes against the same week's recorded and planned meals.
-      const dailyPenalty = 'max' in target ? Math.max(0, extra.value / target.max - 1) : 0
-      nutrition.push(Math.max(0, Math.min(1, 0.5 + gain * dates.size / 2 - dailyPenalty)))
+      nutrition.push(Math.max(0, Math.min(1, 0.5 + gain * dates.size / 2)))
     }
   }
   const repeats = context.week.filter((item) => item.recipe.id === recipe.id).length
@@ -89,5 +99,7 @@ export function scoreRecipe(state: State, slot: Slot, recipe: Recipe, context: R
     stock: (coverage * 0.65 + perishables * 0.35) / Math.max(1, ingredientIds.length),
     time: Math.max(0, 1 - menu.minutes / 60),
     variety: 1 / (1 + repeats + 0.4 * similar),
+    dailyExcess,
+    dailyMissing,
   }
 }

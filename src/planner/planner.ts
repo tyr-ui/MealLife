@@ -1,6 +1,6 @@
 import { allergenFoods, combineMenu, componentCategories, findRecipe, foodIds, meals, primaryRecipe, recipes, type FoodId, type Recipe } from '../domain/catalog'
 import { evaluateWeek, improvesWeek } from './weekly'
-import { scoreContext, scoreKeys, scoreRecipe, scoreWeights } from './score'
+import { comparisonTolerance, scoreContext, scoreKeys, scoreRecipe, scoreWeights } from './score'
 import { addDays, weekDates, weekStarting } from '../domain/dates'
 import { getSlot, portions, saveSlot, type Slot, type State } from '../domain/state'
 
@@ -48,9 +48,12 @@ export function propose(state: State, slot: Slot, alternate = false, today = slo
     })
   const context = scoreContext(state, slot, planned, today)
   const candidatesWithScores = candidates.map((recipe) => ({ recipe, stats: scoreRecipe(state, slot, recipe, context) }))
-  const costsComparable = candidatesWithScores.every(({ stats }) => stats.cost !== null)
-  const maxCost = Math.max(1, ...candidatesWithScores.map(({ stats }) => stats.cost ?? 0))
-  const ranked = candidatesWithScores.map(({ recipe, stats }) => {
+    .filter(({ stats }) => stats.dailyExcess <= comparisonTolerance)
+  const minMissing = Math.min(...candidatesWithScores.map(({ stats }) => stats.dailyMissing))
+  const comparable = candidatesWithScores.filter(({ stats }) => stats.dailyMissing === minMissing)
+  const costsComparable = comparable.every(({ stats }) => stats.cost !== null)
+  const maxCost = Math.max(1, ...comparable.map(({ stats }) => stats.cost ?? 0))
+  const ranked = comparable.map(({ recipe, stats }) => {
     const metrics = { ...stats, price: costsComparable ? 1 - (stats.cost ?? 0) / maxCost : 0 }
     return {
       recipe,
@@ -69,16 +72,16 @@ function withComponents(state: State, slot: Slot, recipe: Recipe, today: string)
     return recipe ? [{ slot: item, recipe }] : []
   })
   const context = scoreContext(state, slot, others, today)
-  const score = (candidate: Slot) => {
-    const stats = scoreRecipe(state, candidate, recipe, context)
-    return stats.nutrition * 2 + stats.stock + stats.time / 2
-  }
+  const dailyMissing = scoreRecipe(state, selected, recipe, context).dailyMissing
   // Add the staple first, then select a side and soup that fit the same constraints.
   const categories = ['staple', ...componentCategories.filter((category) => category !== 'staple')]
   for (const category of categories) {
     const options = recipes.filter((dish) => dish.category === category).flatMap((dish) => {
       const candidate = { ...selected, componentIds: [...selected.componentIds ?? [], dish.id] }
-      return constraints(state, candidate, recipe).length === 0 ? [{ candidate, points: score(candidate) }] : []
+      if (constraints(state, candidate, recipe).length) return []
+      const stats = scoreRecipe(state, candidate, recipe, context)
+      if (stats.dailyExcess > comparisonTolerance || stats.dailyMissing > dailyMissing) return []
+      return [{ candidate, points: stats.nutrition * 2 + stats.stock + stats.time / 2 }]
     }).sort((first, second) => second.points - first.points)
     if (options[0]) selected = options[0].candidate
   }

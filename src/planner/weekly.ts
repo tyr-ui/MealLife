@@ -5,7 +5,7 @@ import { addDays, weekDates } from '../domain/dates'
 import { pricesWithHistory } from '../domain/pricing'
 import { portions, recipeAmounts, type Slot, type State } from '../domain/state'
 import { targetDeviation, targetNutrients } from '../domain/targets'
-import { scoreWeights } from './score'
+import { comparisonTolerance, scoreWeights } from './score'
 
 export type WeekEntry = { slot: Slot; recipe: Recipe }
 
@@ -53,12 +53,12 @@ export function evaluateWeek(state: State, entries: WeekEntry[], start: string, 
   let dailyExcess = 0
   let measurements = 0
   let unknownMeasurements = 0
+  const dailyLimits: Record<string, { excess: number; missing: number }> = {}
   for (const member of state.members) {
     if (!member.nutritionTargets) continue
     const meals = pastAndPlanned.flatMap(({ slot, recipe }) => {
       const servings = portions(state, slot).people[member.id]
       if (!servings || (slot.date < today && !slot.preparation?.eatenBy.includes(member.id))) return []
-      if (slot.preparation && slot.date <= today && !slot.preparation.eatenBy.includes(member.id)) return []
       return [{ recipe, servings, date: slot.date }]
     })
     if (!meals.length) continue
@@ -76,7 +76,9 @@ export function evaluateWeek(state: State, entries: WeekEntry[], start: string, 
       for (const date of weekDates(start)) {
         const amount = totalNutrient(meals.filter((meal) => meal.date === date), key)
         // Even the known subtotal may already exceed the upper bound.
-        if (amount.value !== null) dailyExcess += Math.max(0, amount.value / target.max - 1)
+        const excess = amount.value === null ? 0 : Math.max(0, amount.value / target.max - 1)
+        dailyLimits[`${member.id}/${date}/${key}`] = { excess, missing: amount.missing }
+        dailyExcess += excess
       }
     }
   }
@@ -96,13 +98,17 @@ export function evaluateWeek(state: State, entries: WeekEntry[], start: string, 
     weights.time * minutes / (60 * totalMeals) +
     weights.preference * favorites / totalMeals +
     weights.variety * repetitions.size / totalMeals
-  return { points, cost, dailyExcess, unknownMeasurements, weights }
+  return { points, cost, dailyExcess, dailyLimits, unknownMeasurements, weights }
 }
 
 export function improvesWeek(candidate: ReturnType<typeof evaluateWeek>, current: ReturnType<typeof evaluateWeek>) {
-  // Never exchange an increase in the known daily excess for a lower price.
-  if (candidate.unknownMeasurements > current.unknownMeasurements || candidate.dailyExcess > current.dailyExcess + 1e-8) return false
+  if (candidate.unknownMeasurements > current.unknownMeasurements) return false
+  // An improvement elsewhere cannot compensate for worsening a specific daily limit.
+  if (Object.entries(candidate.dailyLimits).some(([key, next]) => {
+    const previous = current.dailyLimits[key]
+    return next.excess > (previous?.excess ?? 0) + comparisonTolerance || next.missing > (previous?.missing ?? 0)
+  })) return false
   const costBenefit = candidate.cost === null || current.cost === null ? 0 :
     current.weights.price * (current.cost - candidate.cost) / Math.max(1, current.cost, candidate.cost)
-  return candidate.points - current.points + costBenefit > 1e-8
+  return candidate.points - current.points + costBenefit > comparisonTolerance
 }

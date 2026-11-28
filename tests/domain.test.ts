@@ -4,7 +4,7 @@ import { evaluateWeek, improvesWeek } from '../src/planner/weekly'
 import { stockGrams } from '../src/domain/units'
 import { targetDeviation, targetsSchema } from '../src/domain/targets'
 import { findRecipe, foodIds, recipes, safetyNotes, type FoodId } from "../src/domain/catalog"
-import { weekStarting } from '../src/domain/dates'
+import { addDays, weekStarting } from '../src/domain/dates'
 import { finishCooking, recordPurchase, shoppingList, undoCooking } from '../src/domain/inventory'
 import { nutrientAmount, nutritionWeek, totalNutrient } from '../src/domain/nutrition'
 import { defaultState, getAttendance, getSlot, portions, saveSlot, stateSchema, type Lot, type State } from '../src/domain/state'
@@ -289,8 +289,46 @@ describe('組み合わせ生成と週間評価', () => {
     expect(result.dailyExcess).toBeGreaterThan(0)
     const alerts = nutritionWeek(state, monday, monday, state.members[0]!).dailyLimitAlerts
     expect(alerts).toMatchObject([{ date: monday, nutrient: 'salt', limit: 1.1 }])
-    expect(improvesWeek({ ...result, cost: 0, dailyExcess: result.dailyExcess + 0.1 }, { ...result, cost: 1000 })).toBe(false)
     expect(improvesWeek({ ...result, cost: 0, unknownMeasurements: 1 }, { ...result, cost: null })).toBe(false)
+  })
+
+  it('同じ日の予定を足した上で、個別には上限内の料理でも超過する組み合わせを提案しない', () => {
+    const state = defaultState()
+    const salmon = findRecipe('salmon-shio')!
+    const servingSalt = totalNutrient([{ recipe: salmon, servings: 1 }], 'salt').value!
+    const cap = servingSalt * 1.5
+    state.members[0]!.nutritionTargets = { salt: { kind: 'max', max: cap } }
+    state.settings.plannerWeights = { nutrition: 0, price: 0, stock: 0, time: 0, variety: 0, preference: 100 }
+    state.recipePreferences = { [salmon.id]: { favorite: true, rating: 5 } }
+    const lunch = {
+      ...getSlot(state, monday, 'lunch'), recipeId: salmon.id,
+      people: { m1: { status: 'home' as const, servings: 1 } },
+    }
+    const slot = getSlot(state, monday, 'dinner')
+    expect(propose(state, slot)?.id).toBe(salmon.id)
+    const planned = saveSlot(state, lunch)
+    const alternative = propose(planned, slot)
+    expect(alternative).toBeDefined()
+    expect(alternative?.id).not.toBe(salmon.id)
+    const filled = fillWeek(planned, monday, monday).state
+    expect(getSlot(filled, monday, 'dinner').recipeId).toBe(alternative?.id)
+    expect(nutritionWeek(filled, monday, monday, state.members[0]!).dailyLimitAlerts).toEqual([])
+  })
+
+  it('週間の超過と費用が減っても、他の日の上限を新たに超える変更を拒否する', () => {
+    const state = defaultState()
+    const recipe = findRecipe('salmon-shio')!
+    const servingSalt = totalNutrient([{ recipe, servings: 1 }], 'salt').value!
+    state.members[0]!.nutritionTargets = { salt: { kind: 'max', max: servingSalt / 2 } }
+    const tuesday = addDays(monday, 1)
+    const entry = (date: string, meal: 'lunch' | 'dinner') => ({ recipe, slot: {
+      ...getSlot(state, date, meal), recipeId: recipe.id,
+      people: { m1: { status: 'home' as const, servings: 1 } },
+    } })
+    const current = evaluateWeek(state, [entry(monday, 'lunch'), entry(monday, 'dinner')], monday, monday)
+    const candidate = evaluateWeek(state, [entry(tuesday, 'dinner')], monday, monday)
+    expect(candidate.dailyExcess).toBeLessThan(current.dailyExcess)
+    expect(improvesWeek({ ...candidate, points: current.points + 1, cost: 0 }, { ...current, cost: 1000 })).toBe(false)
   })
 })
 
