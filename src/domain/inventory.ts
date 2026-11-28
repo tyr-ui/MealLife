@@ -44,6 +44,7 @@ export function recordPurchase(state: State, start: string, today: string, foodI
   return { ...state, lots: [...state.lots, {
     id, foodId, grams: item.grams, measured: false,
     location: foods[foodId].location, expiry: null, opened: null, source: 'purchase' as const, at,
+    purchase: { grams: item.grams, spent: null, storeId: null },
   }] }
 }
 

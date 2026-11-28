@@ -2,6 +2,7 @@ import { allocate, inventoryPool } from '../domain/allocation'
 import { combineMenu, findRecipe, foodIds, type Recipe } from '../domain/catalog'
 import { totalNutrient } from '../domain/composition'
 import { addDays, weekStarting } from '../domain/dates'
+import { pricesWithHistory } from '../domain/pricing'
 import { portions, recipeAmounts, type Slot, type State } from '../domain/state'
 import { targetDeviation, targetNutrients } from '../domain/targets'
 
@@ -20,7 +21,12 @@ export function scoreContext(state: State, slot: Slot, planned: { slot: Slot; re
       if (amounts[food]) allocate(pool, food, amounts[food], item.slot.date)
     }
   }
-  return { week, pool, servings: portions(state, slot), deadline: addDays(slot.date, 3) }
+  const marketRates: Partial<Record<ReturnType<typeof foodIds>[number], number>> = {}
+  for (const offer of pricesWithHistory(state.priceOffers ?? [], state.lots, today)) {
+    const rate = 100 * offer.price / offer.packGrams
+    marketRates[offer.foodId] = Math.min(rate, marketRates[offer.foodId] ?? Infinity)
+  }
+  return { week, pool, marketRates, servings: portions(state, slot), deadline: addDays(slot.date, 3) }
 }
 
 export function scoreRecipe(state: State, slot: Slot, recipe: Recipe, context: ReturnType<typeof scoreContext>) {
@@ -41,7 +47,7 @@ export function scoreRecipe(state: State, slot: Slot, recipe: Recipe, context: R
       const expiry = pool.find(({ lot }) => lot.id === item.lotId)?.lot.expiry
       if (expiry && expiry.date <= context.deadline) perishables += item.grams / amount
     }
-    const price = state.settings.estimatedPrices?.[id]
+    const price = state.settings.estimatedPrices?.[id] ?? context.marketRates[id]
     if (use.missing && price === undefined) costsKnown = false
     else if (price !== undefined) cost += price * use.missing / 100
   }
