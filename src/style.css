@@ -130,3 +130,4 @@ input[type="checkbox"] { width: 1.22em; height: 1.22em; margin: 0; accent-color:
 
 .recipe-image { display: block; max-width: min(100%, 12rem); max-height: 10rem; object-fit: contain; border-radius: .5rem; margin-bottom: .35rem; }
 .template-reset { grid-column: 1 / -1; justify-self: end; font-size: .85rem; }
+.comparison { padding-block: .65rem; border-top: 1px solid var(--line); }

@@ -1,15 +1,17 @@
 import { useState, type FormEvent } from 'react'
 import { foodIds, foods, locations } from '../domain/catalog'
-import { formatDay } from '../domain/dates'
+import { addDays, formatDay } from '../domain/dates'
 import { recordPurchase, shoppingList } from '../domain/inventory'
 import { stockGrams, stockUnits, type StockUnit } from '../domain/units'
 import { lotSchema, type Lot } from '../domain/state'
 import type { ScreenProps } from './context'
+import { PriceComparison } from './PriceComparison'
+import { PurchaseHistory } from './PurchaseHistory'
 import { WeekNavigation } from './Plan'
 
 export function Shopping({ state, commit, week, today, shiftWeek }: ScreenProps & { shiftWeek: (days: number) => void }) {
   const items = shoppingList(state, week, today)
-  const purchases = state.lots.filter((lot) => lot.source === 'purchase').sort((a, b) => b.at.localeCompare(a.at)).slice(0, 10)
+
   return <>
     <header className="screen-title"><h1>買い物</h1><p>週の献立と在庫から、不足分を確認</p></header>
     <section className="panel">
@@ -28,13 +30,8 @@ export function Shopping({ state, commit, week, today, shiftWeek }: ScreenProps 
         }))}>購入済み</button>
       </li>)}</ul>
     </section>
-    <section className="panel">
-      <h2>最近の購入</h2>
-      {purchases.length ? <ul>{purchases.map((lot) => <li key={lot.id}>
-        {new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric' }).format(new Date(lot.at))}
-        {' '}{foods[lot.foodId].name}
-      </li>)}</ul> : <p className="muted">購入の記録はまだありません。</p>}
-    </section>
+    <PriceComparison state={state} commit={commit} week={week} today={today} needs={items} future={shoppingList(state, addDays(week, 7), today)} />
+    <PurchaseHistory state={state} commit={commit} week={week} />
   </>
 }
 
@@ -65,6 +62,7 @@ function LotForm({ initial, commit, done }: { initial?: Lot; commit: ScreenProps
       expiry: rawExpiry ? { date: rawExpiry, kind: fields.get('kind') } : null,
       opened: fields.get('opened') || null,
       source: initial?.source ?? 'manual',
+      purchase: initial?.purchase,
       measurement: conversion?.measurement ?? (grams === initial?.grams ? initial?.measurement : undefined),
       countId: initial && initial.grams !== grams
         ? crypto.randomUUID() : initial?.countId,

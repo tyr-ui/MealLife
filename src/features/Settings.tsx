@@ -150,7 +150,7 @@ export function Settings({ state, today, commit, revision }: ScreenProps & { rev
     </section>
     <section className="panel">
       <h2>ローカル版の範囲</h2>
-      <p>データはこのブラウザに保存します。端末共有・価格比較・OCR・通知・栄養目標の自動算定は準備中です。</p>
+      <p>データはこのブラウザに保存します。端末共有・価格の自動取得・OCR・通知・栄養目標の自動算定は準備中です。</p>
     </section>
   </>
 }

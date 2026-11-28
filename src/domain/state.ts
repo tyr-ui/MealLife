@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { offerSchema, storeSchema, yen } from './pricing'
 import { stockMeasurement } from './units'
 import { targetsSchema } from './targets'
 import { recipeLinkSchema } from './recipeLinks'
@@ -69,6 +70,11 @@ export const lotSchema = z.strictObject({
   expiry: z.strictObject({ kind: z.enum(['消費期限', '賞味期限', '目安']), date }).nullable(),
   opened: date.nullable(),
   source: z.enum(['manual', 'purchase']),
+  purchase: z.strictObject({
+    grams: quantity.min(0.25),
+    spent: yen.nullable(),
+    storeId: id.nullable(),
+  }).optional(),
   countId: id.optional(),
   measurement: stockMeasurement.optional(),
   at: z.iso.datetime(),
@@ -87,6 +93,8 @@ export const stateSchema = z.strictObject({
     estimatedPrices: z.partialRecord(z.enum(foodIds()), z.number().int().min(0).max(1_000_000)).optional(),
     packs: z.partialRecord(z.enum(foodIds()), quantity.int().min(1)),
   }),
+  stores: z.array(storeSchema).max(10).optional(),
+  priceOffers: z.array(offerSchema).max(600).optional(),
   recipeLinks: z.array(recipeLinkSchema).max(30).optional(),
   recipePreferences: z.record(recipeId, z.strictObject({
     favorite: z.boolean(),
@@ -121,6 +129,15 @@ export const stateSchema = z.strictObject({
         new Set(entry.people).size !== entry.people.length || entry.people.some((id) => !members.has(id))) {
       issue('世帯の変更履歴が無効です。')
     }
+  }
+
+  const stores = new Set((state.stores ?? []).map(({ id }) => id))
+  const offers = state.priceOffers ?? []
+  if (stores.size !== (state.stores?.length ?? 0) || new Set(offers.map(({ id }) => id)).size !== offers.length ||
+      new Set(offers.map((offer) => [offer.storeId, offer.foodId, offer.packGrams, offer.checkedOn].join(':'))).size !== offers.length ||
+      offers.some((offer) => !stores.has(offer.storeId)) ||
+      state.lots.some((lot) => lot.purchase && (lot.source !== 'purchase' || (lot.purchase.storeId && !stores.has(lot.purchase.storeId))))) {
+    issue('店舗・価格または購入履歴に無効な参照があります。')
   }
 
   const links = state.recipeLinks ?? []
