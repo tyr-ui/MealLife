@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { foodIds, foods, locations } from '../domain/catalog'
 import { formatDay } from '../domain/dates'
 import { recordPurchase, shoppingList } from '../domain/inventory'
+import { stockGrams, stockUnits, type StockUnit } from '../domain/units'
 import { lotSchema, type Lot } from '../domain/state'
 import type { ScreenProps } from './context'
 import { WeekNavigation } from './Plan'
@@ -41,6 +42,7 @@ function LotForm({ initial, commit, done }: { initial?: Lot; commit: ScreenProps
   const [issue, setIssue] = useState('')
   const [foodId, setFood] = useState(initial?.foodId ?? 'rice')
   const [location, setLocation] = useState<string>(initial?.location ?? foods[foodId].location)
+  const [unit, setUnit] = useState<StockUnit>('g')
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -48,15 +50,23 @@ function LotForm({ initial, commit, done }: { initial?: Lot; commit: ScreenProps
     const fields = new FormData(event.currentTarget)
     const rawGrams = String(fields.get('grams') ?? '').trim()
     const rawExpiry = fields.get('expiry')
+    let conversion: ReturnType<typeof stockGrams> | undefined
+    try {
+      if (rawGrams) conversion = stockGrams(foodId, Number(rawGrams), unit, Number(fields.get('gramsPerUnit')))
+    } catch (error) {
+      return setIssue(error instanceof Error ? error.message : '数量の換算を確認してください。')
+    }
+    const grams = conversion?.grams ?? null
     const lot = lotSchema.safeParse({
       id: initial?.id ?? crypto.randomUUID(),
-      foodId, grams: rawGrams ? Number(rawGrams) : null,
-      measured: Boolean(rawGrams) && fields.get('measured') === 'on',
+      foodId, grams,
+      measured: Boolean(rawGrams) && unit === 'g' && fields.get('measured') === 'on',
       location,
       expiry: rawExpiry ? { date: rawExpiry, kind: fields.get('kind') } : null,
       opened: fields.get('opened') || null,
       source: initial?.source ?? 'manual',
-      countId: initial && initial.grams !== (rawGrams ? Number(rawGrams) : null)
+      measurement: conversion?.measurement ?? (grams === initial?.grams ? initial?.measurement : undefined),
+      countId: initial && initial.grams !== grams
         ? crypto.randomUUID() : initial?.countId,
       at: initial?.at ?? new Date().toISOString(),
     })
@@ -84,7 +94,14 @@ function LotForm({ initial, commit, done }: { initial?: Lot; commit: ScreenProps
       if (next) { setFood(next); setLocation(foods[next].location) }
     }}>{foodIds().map((food) => <option key={food} value={food}>{foods[food].name}</option>)}</select></label>
     <p className="muted">{foods[foodId].basis}。数量が分からない場合は空欄にします。</p>
-    <label>正味の数量（g）<input type="number" name="grams" min="0" max="1000000" step="0.25" inputMode="decimal" defaultValue={initial?.grams ?? ''} /></label>
+    <label>数量の単位<select value={unit} onChange={(event) => {
+      const next = stockUnits.find((value) => value === event.currentTarget.value)
+      if (next) setUnit(next)
+    }}>{stockUnits.map((value) => <option key={value}>{value}</option>)}</select></label>
+    <label>正味の数量（{unit}）<input key={unit} type="number" name="grams" min="0" max="1000000"
+      step={unit === 'g' ? '0.25' : 'any'} inputMode="decimal" defaultValue={unit === 'g' ? initial?.grams ?? '' : ''} /></label>
+    {unit === 'ml' && foodId === 'oil' ? <p className="muted">オリーブ油100 mlを91 gとして換算します（文部科学省成分表）。</p> :
+      unit !== 'g' && <label>1 {unit}当たりの可食部（g）<input type="number" name="gramsPerUnit" min="0.01" max="1000000" step="any" inputMode="decimal" /></label>}
     <label className="check"><input type="checkbox" name="measured" defaultChecked={initial?.measured} /> 実測した量</label>
     <label>保存場所<select value={location} onChange={(event) => setLocation(event.currentTarget.value)}>
       {locations.map((place) => <option key={place}>{place}</option>)}
@@ -125,6 +142,26 @@ export function Stock({ state, commit, today }: ScreenProps) {
           <strong>{foods[lot.foodId].name}</strong>
           <p>{lot.grams === null ? '数量不明' : `${lot.grams} g（${lot.measured ? '実測' : '概算'}）`}</p>
           <p>{lot.expiry ? `${lot.expiry.kind} ${formatDay(lot.expiry.date)}` : '期限未入力'}{lot.opened && ' ／ 開封 ' + formatDay(lot.opened)}</p>
+          {lot.measurement && <p>登録時 {lot.measurement.amount} {lot.measurement.unit}（{lot.measurement.gramsPerUnit} g/{lot.measurement.unit}）</p>}
+          <details>
+            <summary>在庫の目安を変更</summary>
+            <p className="muted">1パックを基準に概算します。</p>
+            <div className="button-row">{[
+              { name: '十分', fraction: 1 }, { name: '半分', fraction: 0.5 },
+              { name: '少ない', fraction: 0.25 }, { name: 'なし', fraction: 0 },
+              { name: '不明', fraction: null },
+            ].map(({ name, fraction }) => <button key={name} type="button" onClick={() => void commit((latest) => {
+              const current = latest.lots.find(({ id }) => id === lot.id)
+              if (JSON.stringify(current) !== JSON.stringify(lot)) throw new Error('在庫が更新されました。')
+              const pack = latest.settings.packs[lot.foodId] ?? foods[lot.foodId].pack
+              const grams = fraction === null ? null : pack * fraction
+              if (grams === null && latest.slots.some((slot) => slot.preparation?.uses.some(({ lotId }) => lotId === lot.id))) {
+                throw new Error('調理の履歴がある在庫には数量を入力してください。')
+              }
+              return { state: { ...latest, lots: latest.lots.map((item) => item.id !== lot.id ? item :
+                { ...item, grams, measured: false, measurement: undefined, countId: crypto.randomUUID() }) } }
+            })}>{name}</button>)}</div>
+          </details>
           {lot.expiry && lot.expiry.date < today && <p className="notice">表示日を経過</p>}
           {lot.expiry?.date === today && <p className="notice">表示日は今日</p>}
         </div>

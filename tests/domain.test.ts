@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import { stockGrams } from '../src/domain/units'
+import { targetDeviation, targetsSchema } from '../src/domain/targets'
 import { findRecipe, foodIds, recipes, safetyNotes, type FoodId } from "../src/domain/catalog"
 import { weekStarting } from '../src/domain/dates'
 import { finishCooking, recordPurchase, shoppingList, undoCooking } from '../src/domain/inventory'
 import { nutrientAmount, nutritionWeek, totalNutrient } from '../src/domain/nutrition'
-import { defaultState, getSlot, portions, saveSlot, stateSchema, type Lot, type State } from '../src/domain/state'
-import { availableRecipes, fillWeek, plannedRecipe } from '../src/planner/planner'
+import { defaultState, getAttendance, getSlot, portions, saveSlot, stateSchema, type Lot, type State } from '../src/domain/state'
+import { availableRecipes, fillWeek, plannedRecipe, propose } from '../src/planner/planner'
 
 const monday = '2026-11-23'
 const timestamp = '2026-11-23T10:00:00.000Z'
@@ -214,5 +216,41 @@ describe('家庭料理カタログと組み合わせ', () => {
     expect(cooked.lots.find(({ foodId }) => foodId === 'rice')?.grams).toBe(0)
     const excluded = { ...plan, members: [{ ...plan.members[0]!, allergens: ['ごま' as const] }, plan.members[1]!] }
     expect(plannedRecipe(excluded, { ...slot, componentIds: ['nori-rice'] })).toBeUndefined()
+  })
+})
+
+describe('週間献立の実用設定', () => {
+  it('曜日テンプレートは適用日と食事区分が一致し、日付個別の予定を優先する', () => {
+    const state = defaultState()
+    const member = { ...state.members[0]!, templates: [
+      { from: monday, day: 1, meal: 'dinner' as const, plan: { status: 'out' as const, servings: 1 } },
+    ] }
+    expect(getAttendance(getSlot(state, '2026-11-16', 'dinner'), member).status).toBe('home')
+    expect(getAttendance(getSlot(state, monday, 'dinner'), member).status).toBe('out')
+    expect(getAttendance({ ...getSlot(state, monday, 'dinner'), people: { m1: { status: 'late', servings: 1.5 } } }, member))
+      .toEqual({ status: 'late', servings: 1.5 })
+  })
+
+  it('単位換算を根拠付きで行い、換算根拠がない単位を拒否する', () => {
+    expect(stockGrams('oil', 100, 'ml')).toMatchObject({ grams: 91, measurement: { source: 'mext' } })
+    expect(stockGrams('egg', 3, '個', 50)).toMatchObject({ grams: 150 })
+    expect(() => stockGrams('egg', 3, '個')).toThrow('1単位当たり')
+    expect(() => stockGrams('oil', 0.01, 'ml')).toThrow('小さすぎます')
+  })
+
+  it('登録した栄養の上限と目標範囲を区別する', () => {
+    expect(targetDeviation({ kind: 'max', max: 5 }, 12, 2)).toBeCloseTo(0.2)
+    expect(targetDeviation({ kind: 'range', min: 10, max: 20 }, 15)).toBe(0)
+    expect(targetsSchema.safeParse({ salt: { kind: 'range', min: 7, max: 6 } }).success).toBe(false)
+  })
+
+  it('使い切り候補を優先し、除外設定が在庫や好みより先に適用される', () => {
+    const state = defaultState()
+    state.lots = stock(stock(state, 'salmon', 240, 1, monday), 'canola', 12, 2, monday).lots
+    state.lots = stock(state, 'salt', 4, 3, monday).lots
+    const slot = getSlot(state, monday, 'dinner')
+    expect(propose(state, slot)?.id).toBe('salmon-shio')
+    state.members[0]!.allergens = ['魚']
+    expect(propose(state, slot)?.id).not.toBe('salmon-shio')
   })
 })

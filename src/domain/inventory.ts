@@ -1,29 +1,8 @@
+import { allocate, inventoryPool } from './allocation'
 import { foodIds, foods, meals, type FoodId } from './catalog'
 import { addDays } from './dates'
-import { getAttendance, membersOn, portions, recipeAmounts, saveSlot, type Lot, type Slot, type State } from './state'
+import { getAttendance, membersOn, portions, recipeAmounts, saveSlot, type Slot, type State } from './state'
 import { plannedRecipe } from '../planner/planner'
-
-function inventoryPool(lots: Lot[]) {
-  return lots.filter((lot) => lot.grams !== null && lot.grams > 0)
-    .sort((a, b) => (a.expiry?.date ?? '9999').localeCompare(b.expiry?.date ?? '9999') ||
-      a.at.localeCompare(b.at) || a.id.localeCompare(b.id))
-    .map((lot) => ({ lot, remaining: lot.grams ?? 0 }))
-}
-
-function allocate(pool: ReturnType<typeof inventoryPool>, foodId: FoodId, amount: number, date: string) {
-  let missing = amount
-  const uses: { lotId: string; grams: number; countId?: string }[] = []
-  for (const item of pool) {
-    if (!missing) break
-    if (item.lot.foodId !== foodId || (item.lot.expiry && item.lot.expiry.date < date)) continue
-    const grams = Math.min(item.remaining, missing)
-    if (!grams) continue
-    item.remaining -= grams
-    missing -= grams
-    uses.push({ lotId: item.lot.id, grams, countId: item.lot.countId })
-  }
-  return { missing, uses }
-}
 
 export function shoppingList(state: State, start: string, today: string) {
   const pool = inventoryPool(state.lots)
