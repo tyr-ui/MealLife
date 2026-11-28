@@ -2,7 +2,12 @@ import { createRoot } from 'react-dom/client'
 import { App } from './features/App'
 import './style.css'
 
-createRoot(document.getElementById('root')!).render(<App />)
+const root = createRoot(document.getElementById('root')!)
+if (import.meta.env.VITE_FIREBASE_PROJECT_ID) {
+  void import('./features/CloudApp').then(({ CloudApp }) => root.render(<CloudApp />))
+} else {
+  root.render(<App />)
+}
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {

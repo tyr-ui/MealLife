@@ -1,0 +1,41 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+    function membership(household) {
+      return get(/databases/$(database)/documents/households/$(household)).data;
+    }
+    function isMember(household) {
+      return signedIn() && (membership(household).ownerUid == request.auth.uid ||
+        membership(household).partnerUid == request.auth.uid);
+    }
+    function isOwner(household) {
+      return signedIn() && membership(household).ownerUid == request.auth.uid;
+    }
+    function envelope(limit) {
+      return request.resource.data.keys().hasOnly(['revision', 'json']) &&
+        request.resource.data.revision is int && request.resource.data.revision >= 0 &&
+        request.resource.data.json is string && request.resource.data.json.size() <= limit;
+    }
+    match /households/{household} {
+      allow get: if signedIn() && (resource.data.ownerUid == request.auth.uid ||
+        resource.data.partnerUid == request.auth.uid);
+      // Household membership is provisioned in the Firebase console by the project administrator.
+      match /plans/active {
+        allow get: if isMember(household);
+        allow create: if isOwner(household) && envelope(750000) && request.resource.data.revision == 1;
+        allow update: if isMember(household) && envelope(750000) &&
+          request.resource.data.revision == resource.data.revision + 1;
+      }
+      match /private/{uid} {
+        allow get: if isMember(household) && request.auth.uid == uid;
+        allow create: if isMember(household) && request.auth.uid == uid &&
+          envelope(150000) && request.resource.data.revision == 1;
+        allow update: if isMember(household) && request.auth.uid == uid &&
+          envelope(150000) && request.resource.data.revision == resource.data.revision + 1;
+      }
+    }
+  }
+}
