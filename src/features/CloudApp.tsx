@@ -88,7 +88,7 @@ function CloudHousehold({ session, local, logout }: { session: CloudSession; loc
   const member = cloud.saved?.state.members.find(({ id }) => id === session.member)
 
   async function initialize(source?: State) {
-    const text = source ? 'この端末から献立・在庫・購入等の世帯データをコピーします。個人の栄養目標と食事記録はログイン中の本人分だけを保存します。'
+    const text = source ? '献立・在庫・購入等の世帯データをコピーし、ログイン中の本人の栄養目標と食事記録を本人用に保存します。表示名・食事制約・曜日別の予定は各自で設定し直してください。'
       : '空の世帯データを新規作成します。'
     if (!window.confirm(text + ' 続けますか？')) return
     setCreating(true)

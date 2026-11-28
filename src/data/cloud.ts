@@ -3,11 +3,10 @@ import { browserPopupRedirectResolver, browserSessionPersistence, connectAuthEmu
 import {
   connectFirestoreEmulator, doc, getDocFromServer, initializeFirestore, memoryLocalCache, runTransaction, type Firestore,
 } from 'firebase/firestore'
-import { decodePersonal, decodeShared, dataJson, joinShared, migrationState, splitSharedState, type HouseholdMember } from './sharedState'
+import { decodePersonal, decodeShared, dataJson, encodeShared, joinShared, migrationState, sharedDocumentSchema, splitSharedState, type HouseholdMember } from './sharedState'
 import { stateSchema, type State } from '../domain/state'
 import type { Update } from './local'
 
-const sharedLimit = 750_000
 const personalLimit = 150_000
 
 export function openCloud() {
@@ -59,30 +58,33 @@ export function cloudReferences(session: CloudSession) {
   }
 }
 
-export function createCloudHousehold(session: CloudSession, local?: State) {
+export async function createCloudHousehold(session: CloudSession, local?: State) {
   const refs = cloudReferences(session)
   const { shared, personal } = migrationState(local, session.member)
+  await getDocFromServer(refs.shared)
   return runTransaction(session.db, async (transaction) => {
     const existing = await transaction.get(refs.shared)
     if (existing.exists()) throw new Error('世帯データはすでに作成されています。')
     // A missing personal document is created only if there are personal settings or history.
-    transaction.set(refs.shared, { revision: 1, json: dataJson(shared, sharedLimit) })
+    transaction.set(refs.shared, { revision: 1, ...encodeShared(shared, session.member) })
     if (personal.targets || personal.eaten.length) {
       transaction.set(refs.personal, { revision: 1, json: dataJson(personal, personalLimit) })
     }
   })
 }
 
-export function updateCloudHousehold(session: CloudSession, expected: { shared: number; personal: number }, update: Update) {
+export async function updateCloudHousehold(session: CloudSession, expected: { shared: number; personal: number }, update: Update) {
   const refs = cloudReferences(session)
+  // Transactions can contact Firestore separately from the snapshot stream.
+  await getDocFromServer(refs.shared)
   return runTransaction(session.db, async (transaction) => {
     const [sharedDoc, personalDoc] = await Promise.all([transaction.get(refs.shared), transaction.get(refs.personal)])
-    const publicData = sharedDoc.data()
+    const publicData = sharedDoc.exists() ? sharedDocumentSchema.parse(sharedDoc.data()) : undefined
     const privateData = personalDoc.data()
     if (!publicData || publicData.revision !== expected.shared || (privateData?.revision ?? 0) !== expected.personal) {
       throw new Error('別の端末で更新されました。最新の内容を確認してやり直してください。')
     }
-    const shared = decodeShared(publicData.json)
+    const shared = decodeShared(publicData)
     const personal = decodePersonal(privateData?.json)
     const current = joinShared(shared, personal, session.member)
     const result = update(current)
@@ -93,9 +95,12 @@ export function updateCloudHousehold(session: CloudSession, expected: { shared: 
       JSON.stringify(member) !== JSON.stringify(shared.members.find((old) => old.id === member.id)))) {
       throw new Error('他のメンバーの食事制約や設定は変更できません。')
     }
-    const sharedJson = dataJson(split.shared, sharedLimit)
+    const sharedPayload = encodeShared(split.shared, session.member, publicData)
     const privateJson = dataJson(split.personal, personalLimit)
-    if (sharedJson !== dataJson(shared, sharedLimit)) transaction.set(refs.shared, { revision: expected.shared + 1, json: sharedJson })
+    const original = encodeShared(shared, session.member, publicData)
+    if (sharedPayload.json !== original.json || sharedPayload.m1 !== original.m1 || sharedPayload.m2 !== original.m2) {
+      transaction.set(refs.shared, { revision: expected.shared + 1, ...sharedPayload })
+    }
     if (privateJson !== dataJson(personal, personalLimit)) transaction.set(refs.personal, { revision: expected.personal + 1, json: privateJson })
     return result.message
   }, { maxAttempts: 3 })
