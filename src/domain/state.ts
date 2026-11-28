@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { allergens, findRecipe, foodIds, locations, meals, tools, type Allergen, type Meal } from './catalog'
+import { recipeLinkSchema } from './recipeLinks'
+import { allergens, combineMenu, componentCategories, findRecipe, foodIds, locations, meals, tools, type Allergen, type Meal } from './catalog'
 
 export const statuses = ['home', 'out', 'late', 'off', 'unsure', 'travel'] as const
 export const statusLabels: Record<typeof statuses[number], string> = {
@@ -42,6 +43,7 @@ export const slotSchema = z.strictObject({
   people: z.partialRecord(memberId, attendance),
   guests: z.number().int().min(0).max(8),
   guestsApprovedFor: recipeId.optional(),
+  componentIds: z.array(recipeId).max(3).optional(),
   recipeId: recipeId.nullable(),
   fixed: z.boolean(),
   preparation: preparation.nullable(),
@@ -70,6 +72,11 @@ export const stateSchema = z.strictObject({
     roster: z.array(z.strictObject({ from: date, people: z.array(memberId).min(1).max(6) })).max(7300).optional(),
     packs: z.partialRecord(z.enum(foodIds()), quantity.int().min(1)),
   }),
+  recipeLinks: z.array(recipeLinkSchema).max(30).optional(),
+  recipePreferences: z.record(recipeId, z.strictObject({
+    favorite: z.boolean(),
+    rating: z.number().int().min(1).max(5).nullable(),
+  })).optional(),
   slots: z.array(slotSchema).max(30_000),
   lots: z.array(lotSchema).max(20_000),
 }).superRefine((state, context) => {
@@ -94,6 +101,11 @@ export const stateSchema = z.strictObject({
     }
   }
 
+  const links = state.recipeLinks ?? []
+  if (new Set(links.map(({ id }) => id)).size !== links.length || new Set(links.map(({ url }) => new URL(url).href)).size !== links.length) {
+    issue('レシピの参照先に重複があります。')
+  }
+
   const slotIds = new Set<string>()
   const cookIds = new Set<string>()
   for (const slot of state.slots) {
@@ -105,11 +117,17 @@ export const stateSchema = z.strictObject({
     if (slot.guestsApprovedFor && (!slot.guests || slot.guestsApprovedFor !== slot.recipeId)) {
       issue('来客分の確認が無効です。')
     }
+    const components = (slot.componentIds ?? []).map((id) => findRecipe(id)?.category)
+    if (components.length && (!slot.recipeId || new Set(components).size !== components.length ||
+        components.some((category) => !category || !componentCategories.some((value) => value === category)))) {
+      issue('副菜・汁物・主食の組み合わせが無効です。')
+    }
     if (slot.fixed && !slot.recipeId) issue('固定する料理がありません。')
     if (!slot.preparation) continue
 
     const { id, uses, people, eatenBy, expected: expectedPeople } = slot.preparation
-    const recipe = findRecipe(slot.recipeId)
+    const primary = findRecipe(slot.recipeId)
+    const recipe = primary && combineMenu(primary, slot.componentIds)
     if (!recipe || !recipe.meals.includes(slot.meal) || cookIds.has(id)
         || Object.keys(people).some((id) => !members.has(id as MemberId))
         || (expectedPeople && (new Set(expectedPeople).size !== expectedPeople.length ||

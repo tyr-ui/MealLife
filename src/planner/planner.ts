@@ -1,8 +1,9 @@
-import { allergenFoods, findRecipe, foodIds, meals, recipes, type FoodId, type Recipe } from '../domain/catalog'
+import { allergenFoods, combineMenu, findRecipe, foodIds, meals, primaryRecipe, recipes, type FoodId, type Recipe } from '../domain/catalog'
 import { addDays, weekDates } from '../domain/dates'
 import { getSlot, portions, saveSlot, type Slot, type State } from '../domain/state'
 
-export function constraints(state: State, slot: Slot, recipe: Recipe) {
+export function constraints(state: State, slot: Slot, primary: Recipe) {
+  const recipe = combineMenu(primary, slot.componentIds)
   const limit = new Date(slot.date + 'T00:00:00Z').getUTCDay() % 6 === 0
     ? state.settings.weekendMinutes : state.settings.weekdayMinutes
   const { people, total } = portions(state, slot)
@@ -24,7 +25,7 @@ export function constraints(state: State, slot: Slot, recipe: Recipe) {
 }
 
 export function availableRecipes(state: State, slot: Slot) {
-  return recipes.filter((recipe) => constraints(state, slot, recipe).length === 0)
+  return recipes.filter((recipe) => primaryRecipe(recipe) && constraints(state, slot, recipe).length === 0)
 }
 
 function seededOrder(seed: string) {
@@ -41,8 +42,9 @@ export function propose(state: State, slot: Slot, alternate = false) {
   const ranked = candidates.map((recipe) => ({
     recipe,
     repeats: recent.filter((item) => item.recipeId === recipe.id).length,
+    preference: (state.recipePreferences?.[recipe.id]?.favorite ? 5 : 0) + (state.recipePreferences?.[recipe.id]?.rating ?? 0),
     order: seededOrder(slot.date + slot.meal + recipe.id),
-  })).sort((a, b) => a.repeats - b.repeats || a.order - b.order)
+  })).sort((a, b) => a.repeats - b.repeats || b.preference - a.preference || a.order - b.order)
   return ranked[0]?.recipe
 }
 
@@ -70,5 +72,6 @@ export function fillWeek(state: State, start: string, today: string) {
 export function plannedRecipe(state: State, slot: Slot) {
   const recipe = findRecipe(slot.recipeId)
   return recipe && (slot.preparation ||
-    (constraints(state, slot, recipe).length === 0 && (!slot.guests || slot.guestsApprovedFor === recipe.id))) ? recipe : undefined
+    (constraints(state, slot, recipe).length === 0 && (!slot.guests || slot.guestsApprovedFor === recipe.id)))
+    ? combineMenu(recipe, slot.componentIds) : undefined
 }

@@ -53,6 +53,168 @@
       }
     }
   },
+  "01026": {
+    "name": "こむぎ　［パン類］　角形食パン　食パン",
+    "refusePercent": 0,
+    "per100g": {
+      "kcal": {
+        "value": 248,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 8.9,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": 4.1,
+        "qualifier": "table"
+      },
+      "carb": {
+        "value": 46.4,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 4.2,
+        "qualifier": "table"
+      },
+      "salt": {
+        "value": 1.2,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": 22,
+        "qualifier": "table"
+      },
+      "magnesium": {
+        "value": 18,
+        "qualifier": "table"
+      },
+      "iron": {
+        "value": 0.5,
+        "qualifier": "table"
+      },
+      "zinc": {
+        "value": 0.5,
+        "qualifier": "table"
+      },
+      "vitaminA": {
+        "value": null,
+        "qualifier": "trace"
+      },
+      "vitaminC": {
+        "value": 0.0,
+        "qualifier": "table"
+      }
+    }
+  },
+  "01039": {
+    "name": "こむぎ　［うどん・そうめん類］　うどん　ゆで",
+    "refusePercent": 0,
+    "per100g": {
+      "kcal": {
+        "value": 95,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 2.6,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": 0.4,
+        "qualifier": "table"
+      },
+      "carb": {
+        "value": 21.6,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 1.3,
+        "qualifier": "estimated"
+      },
+      "salt": {
+        "value": 0.3,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": 6,
+        "qualifier": "table"
+      },
+      "magnesium": {
+        "value": 6,
+        "qualifier": "table"
+      },
+      "iron": {
+        "value": 0.2,
+        "qualifier": "table"
+      },
+      "zinc": {
+        "value": 0.1,
+        "qualifier": "table"
+      },
+      "vitaminA": {
+        "value": 0.0,
+        "qualifier": "estimated"
+      },
+      "vitaminC": {
+        "value": 0.0,
+        "qualifier": "estimated"
+      }
+    }
+  },
+  "01085": {
+    "name": "こめ　［水稲めし］　玄米",
+    "refusePercent": 0,
+    "per100g": {
+      "kcal": {
+        "value": 152,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 2.8,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": 1.0,
+        "qualifier": "table"
+      },
+      "carb": {
+        "value": 35.6,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 1.4,
+        "qualifier": "table"
+      },
+      "salt": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": 7,
+        "qualifier": "table"
+      },
+      "magnesium": {
+        "value": 49,
+        "qualifier": "table"
+      },
+      "iron": {
+        "value": 0.6,
+        "qualifier": "table"
+      },
+      "zinc": {
+        "value": 0.8,
+        "qualifier": "table"
+      },
+      "vitaminA": {
+        "value": 0.0,
+        "qualifier": "estimated"
+      },
+      "vitaminC": {
+        "value": 0.0,
+        "qualifier": "estimated"
+      }
+    }
+  },
   "01088": {
     "name": "こめ　［水稲めし］　精白米　うるち米",
     "refusePercent": 0,
@@ -107,6 +269,222 @@
       }
     }
   },
+  "02017": {
+    "name": "＜いも類＞　じゃがいも　塊茎　皮なし　生",
+    "refusePercent": 10,
+    "per100g": {
+      "kcal": {
+        "value": 59,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 1.8,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": 0.1,
+        "qualifier": "table"
+      },
+      "carb": {
+        "value": 17.3,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 8.9,
+        "qualifier": "table"
+      },
+      "salt": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": 4,
+        "qualifier": "table"
+      },
+      "magnesium": {
+        "value": 19,
+        "qualifier": "table"
+      },
+      "iron": {
+        "value": 0.4,
+        "qualifier": "table"
+      },
+      "zinc": {
+        "value": 0.2,
+        "qualifier": "table"
+      },
+      "vitaminA": {
+        "value": null,
+        "qualifier": "trace"
+      },
+      "vitaminC": {
+        "value": 28,
+        "qualifier": "table"
+      }
+    }
+  },
+  "02034": {
+    "name": "＜でん粉・でん粉製品＞　（でん粉類）　じゃがいもでん粉",
+    "refusePercent": 0,
+    "per100g": {
+      "kcal": {
+        "value": 338,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 0.1,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": 0.1,
+        "qualifier": "table"
+      },
+      "carb": {
+        "value": 81.6,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 0.0,
+        "qualifier": "estimated"
+      },
+      "salt": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": 10,
+        "qualifier": "table"
+      },
+      "magnesium": {
+        "value": 6,
+        "qualifier": "table"
+      },
+      "iron": {
+        "value": 0.6,
+        "qualifier": "table"
+      },
+      "zinc": {
+        "value": null,
+        "qualifier": "trace"
+      },
+      "vitaminA": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "vitaminC": {
+        "value": 0.0,
+        "qualifier": "table"
+      }
+    }
+  },
+  "03003": {
+    "name": "（砂糖類）　車糖　上白糖",
+    "refusePercent": 0,
+    "per100g": {
+      "kcal": {
+        "value": 391,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 0.0,
+        "qualifier": "estimated"
+      },
+      "fat": {
+        "value": 0.0,
+        "qualifier": "estimated"
+      },
+      "carb": {
+        "value": 99.3,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 0.0,
+        "qualifier": "estimated"
+      },
+      "salt": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": 1,
+        "qualifier": "table"
+      },
+      "magnesium": {
+        "value": null,
+        "qualifier": "trace"
+      },
+      "iron": {
+        "value": null,
+        "qualifier": "trace"
+      },
+      "zinc": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "vitaminA": {
+        "value": 0.0,
+        "qualifier": "estimated"
+      },
+      "vitaminC": {
+        "value": 0.0,
+        "qualifier": "estimated"
+      }
+    }
+  },
+  "04032": {
+    "name": "だいず　［豆腐・油揚げ類］　木綿豆腐",
+    "refusePercent": 0,
+    "per100g": {
+      "kcal": {
+        "value": 73,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 7.0,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": 4.9,
+        "qualifier": "table"
+      },
+      "carb": {
+        "value": 1.5,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 1.1,
+        "qualifier": "table"
+      },
+      "salt": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": 93,
+        "qualifier": "table"
+      },
+      "magnesium": {
+        "value": 57,
+        "qualifier": "table"
+      },
+      "iron": {
+        "value": 1.5,
+        "qualifier": "table"
+      },
+      "zinc": {
+        "value": 0.6,
+        "qualifier": "table"
+      },
+      "vitaminA": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "vitaminC": {
+        "value": 0.0,
+        "qualifier": "table"
+      }
+    }
+  },
   "04033": {
     "name": "だいず　［豆腐・油揚げ類］　絹ごし豆腐",
     "refusePercent": 0,
@@ -154,6 +532,60 @@
       "vitaminA": {
         "value": 0.0,
         "qualifier": "table"
+      },
+      "vitaminC": {
+        "value": 0.0,
+        "qualifier": "table"
+      }
+    }
+  },
+  "04040": {
+    "name": "だいず　［豆腐・油揚げ類］　油揚げ　生",
+    "refusePercent": 0,
+    "per100g": {
+      "kcal": {
+        "value": 377,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 23.4,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": 34.4,
+        "qualifier": "table"
+      },
+      "carb": {
+        "value": 0.4,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 1.3,
+        "qualifier": "table"
+      },
+      "salt": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": 310,
+        "qualifier": "table"
+      },
+      "magnesium": {
+        "value": 150,
+        "qualifier": "table"
+      },
+      "iron": {
+        "value": 3.2,
+        "qualifier": "table"
+      },
+      "zinc": {
+        "value": 2.5,
+        "qualifier": "table"
+      },
+      "vitaminA": {
+        "value": 0.0,
+        "qualifier": "estimated"
       },
       "vitaminC": {
         "value": 0.0,
@@ -212,6 +644,114 @@
       "vitaminC": {
         "value": null,
         "qualifier": "trace"
+      }
+    }
+  },
+  "05018": {
+    "name": "ごま　いり",
+    "refusePercent": 0,
+    "per100g": {
+      "kcal": {
+        "value": 605,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 20.3,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": 54.2,
+        "qualifier": "table"
+      },
+      "carb": {
+        "value": 18.5,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 12.6,
+        "qualifier": "table"
+      },
+      "salt": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": 1200,
+        "qualifier": "table"
+      },
+      "magnesium": {
+        "value": 360,
+        "qualifier": "table"
+      },
+      "iron": {
+        "value": 9.9,
+        "qualifier": "table"
+      },
+      "zinc": {
+        "value": 5.9,
+        "qualifier": "table"
+      },
+      "vitaminA": {
+        "value": 1,
+        "qualifier": "table"
+      },
+      "vitaminC": {
+        "value": null,
+        "qualifier": "trace"
+      }
+    }
+  },
+  "06050": {
+    "name": "（かぼちゃ類）　西洋かぼちゃ　果実　冷凍",
+    "refusePercent": 0,
+    "per100g": {
+      "kcal": {
+        "value": 75,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 2.2,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": 0.3,
+        "qualifier": "table"
+      },
+      "carb": {
+        "value": 18.5,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 4.2,
+        "qualifier": "table"
+      },
+      "salt": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": 25,
+        "qualifier": "table"
+      },
+      "magnesium": {
+        "value": 26,
+        "qualifier": "table"
+      },
+      "iron": {
+        "value": 0.5,
+        "qualifier": "table"
+      },
+      "zinc": {
+        "value": 0.6,
+        "qualifier": "table"
+      },
+      "vitaminA": {
+        "value": 310,
+        "qualifier": "table"
+      },
+      "vitaminC": {
+        "value": 34,
+        "qualifier": "table"
       }
     }
   },
@@ -323,6 +863,276 @@
       }
     }
   },
+  "06086": {
+    "name": "こまつな　葉　生",
+    "refusePercent": 15,
+    "per100g": {
+      "kcal": {
+        "value": 13,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 1.5,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": 0.2,
+        "qualifier": "table"
+      },
+      "carb": {
+        "value": 2.4,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 1.9,
+        "qualifier": "table"
+      },
+      "salt": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": 170,
+        "qualifier": "table"
+      },
+      "magnesium": {
+        "value": 12,
+        "qualifier": "table"
+      },
+      "iron": {
+        "value": 2.8,
+        "qualifier": "table"
+      },
+      "zinc": {
+        "value": 0.2,
+        "qualifier": "table"
+      },
+      "vitaminA": {
+        "value": 260,
+        "qualifier": "table"
+      },
+      "vitaminC": {
+        "value": 39,
+        "qualifier": "table"
+      }
+    }
+  },
+  "06103": {
+    "name": "（しょうが類）　しょうが　根茎　皮なし　生",
+    "refusePercent": 20,
+    "per100g": {
+      "kcal": {
+        "value": 28,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 0.9,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": 0.3,
+        "qualifier": "table"
+      },
+      "carb": {
+        "value": 6.6,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 2.1,
+        "qualifier": "table"
+      },
+      "salt": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": 12,
+        "qualifier": "table"
+      },
+      "magnesium": {
+        "value": 27,
+        "qualifier": "table"
+      },
+      "iron": {
+        "value": 0.5,
+        "qualifier": "table"
+      },
+      "zinc": {
+        "value": 0.1,
+        "qualifier": "table"
+      },
+      "vitaminA": {
+        "value": null,
+        "qualifier": "trace"
+      },
+      "vitaminC": {
+        "value": 2,
+        "qualifier": "table"
+      }
+    }
+  },
+  "06134": {
+    "name": "（だいこん類）　だいこん　根　皮なし　生",
+    "refusePercent": 15,
+    "per100g": {
+      "kcal": {
+        "value": 15,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 0.4,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": 0.1,
+        "qualifier": "table"
+      },
+      "carb": {
+        "value": 4.1,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 1.3,
+        "qualifier": "table"
+      },
+      "salt": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": 23,
+        "qualifier": "table"
+      },
+      "magnesium": {
+        "value": 10,
+        "qualifier": "table"
+      },
+      "iron": {
+        "value": 0.2,
+        "qualifier": "table"
+      },
+      "zinc": {
+        "value": 0.1,
+        "qualifier": "table"
+      },
+      "vitaminA": {
+        "value": 0.0,
+        "qualifier": "estimated"
+      },
+      "vitaminC": {
+        "value": 11,
+        "qualifier": "table"
+      }
+    }
+  },
+  "06153": {
+    "name": "（たまねぎ類）　たまねぎ　りん茎　生",
+    "refusePercent": 6,
+    "per100g": {
+      "kcal": {
+        "value": 33,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 1.0,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": 0.1,
+        "qualifier": "table"
+      },
+      "carb": {
+        "value": 8.4,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 1.5,
+        "qualifier": "table"
+      },
+      "salt": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": 17,
+        "qualifier": "table"
+      },
+      "magnesium": {
+        "value": 9,
+        "qualifier": "table"
+      },
+      "iron": {
+        "value": 0.3,
+        "qualifier": "table"
+      },
+      "zinc": {
+        "value": 0.2,
+        "qualifier": "table"
+      },
+      "vitaminA": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "vitaminC": {
+        "value": 7,
+        "qualifier": "table"
+      }
+    }
+  },
+  "06178": {
+    "name": "（とうもろこし類）　スイートコーン　未熟種子　カーネル　冷凍",
+    "refusePercent": 0,
+    "per100g": {
+      "kcal": {
+        "value": 91,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 2.9,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": 1.3,
+        "qualifier": "table"
+      },
+      "carb": {
+        "value": 19.8,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 4.8,
+        "qualifier": "table"
+      },
+      "salt": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": 3,
+        "qualifier": "table"
+      },
+      "magnesium": {
+        "value": 23,
+        "qualifier": "table"
+      },
+      "iron": {
+        "value": 0.3,
+        "qualifier": "table"
+      },
+      "zinc": {
+        "value": 0.5,
+        "qualifier": "table"
+      },
+      "vitaminA": {
+        "value": 6,
+        "qualifier": "table"
+      },
+      "vitaminC": {
+        "value": 4,
+        "qualifier": "table"
+      }
+    }
+  },
   "06182": {
     "name": "（トマト類）　赤色トマト　果実　生",
     "refusePercent": 3,
@@ -373,6 +1183,60 @@
       },
       "vitaminC": {
         "value": 15,
+        "qualifier": "table"
+      }
+    }
+  },
+  "06191": {
+    "name": "（なす類）　なす　果実　生",
+    "refusePercent": 10,
+    "per100g": {
+      "kcal": {
+        "value": 18,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 1.1,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": 0.1,
+        "qualifier": "table"
+      },
+      "carb": {
+        "value": 5.1,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 2.2,
+        "qualifier": "table"
+      },
+      "salt": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": 18,
+        "qualifier": "table"
+      },
+      "magnesium": {
+        "value": 17,
+        "qualifier": "table"
+      },
+      "iron": {
+        "value": 0.3,
+        "qualifier": "table"
+      },
+      "zinc": {
+        "value": 0.2,
+        "qualifier": "table"
+      },
+      "vitaminA": {
+        "value": 8,
+        "qualifier": "table"
+      },
+      "vitaminC": {
+        "value": 4,
         "qualifier": "table"
       }
     }
@@ -431,6 +1295,168 @@
       }
     }
   },
+  "06245": {
+    "name": "（ピーマン類）　青ピーマン　果実　生",
+    "refusePercent": 15,
+    "per100g": {
+      "kcal": {
+        "value": 20,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 0.9,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": 0.2,
+        "qualifier": "table"
+      },
+      "carb": {
+        "value": 5.1,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 2.3,
+        "qualifier": "table"
+      },
+      "salt": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": 11,
+        "qualifier": "table"
+      },
+      "magnesium": {
+        "value": 11,
+        "qualifier": "table"
+      },
+      "iron": {
+        "value": 0.4,
+        "qualifier": "table"
+      },
+      "zinc": {
+        "value": 0.2,
+        "qualifier": "table"
+      },
+      "vitaminA": {
+        "value": 33,
+        "qualifier": "table"
+      },
+      "vitaminC": {
+        "value": 76,
+        "qualifier": "table"
+      }
+    }
+  },
+  "06263": {
+    "name": "ブロッコリー　花序　生",
+    "refusePercent": 35,
+    "per100g": {
+      "kcal": {
+        "value": 37,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 5.4,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": 0.6,
+        "qualifier": "table"
+      },
+      "carb": {
+        "value": 6.6,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 5.1,
+        "qualifier": "table"
+      },
+      "salt": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": 50,
+        "qualifier": "table"
+      },
+      "magnesium": {
+        "value": 29,
+        "qualifier": "table"
+      },
+      "iron": {
+        "value": 1.3,
+        "qualifier": "table"
+      },
+      "zinc": {
+        "value": 0.8,
+        "qualifier": "table"
+      },
+      "vitaminA": {
+        "value": 75,
+        "qualifier": "table"
+      },
+      "vitaminC": {
+        "value": 140,
+        "qualifier": "table"
+      }
+    }
+  },
+  "06269": {
+    "name": "ほうれんそう　葉　冷凍",
+    "refusePercent": 0,
+    "per100g": {
+      "kcal": {
+        "value": 22,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 2.9,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": 0.3,
+        "qualifier": "table"
+      },
+      "carb": {
+        "value": 3.4,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 3.3,
+        "qualifier": "table"
+      },
+      "salt": {
+        "value": 0.3,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": 87,
+        "qualifier": "table"
+      },
+      "magnesium": {
+        "value": 51,
+        "qualifier": "table"
+      },
+      "iron": {
+        "value": 1.2,
+        "qualifier": "table"
+      },
+      "zinc": {
+        "value": 0.5,
+        "qualifier": "table"
+      },
+      "vitaminA": {
+        "value": 390,
+        "qualifier": "table"
+      },
+      "vitaminC": {
+        "value": 19,
+        "qualifier": "table"
+      }
+    }
+  },
   "07107": {
     "name": "バナナ　生",
     "refusePercent": 40,
@@ -485,6 +1511,330 @@
       }
     }
   },
+  "08016": {
+    "name": "（しめじ類）　ぶなしめじ　生",
+    "refusePercent": 10,
+    "per100g": {
+      "kcal": {
+        "value": 26,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 2.7,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": 0.5,
+        "qualifier": "table"
+      },
+      "carb": {
+        "value": 4.8,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 3.0,
+        "qualifier": "table"
+      },
+      "salt": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": 1,
+        "qualifier": "table"
+      },
+      "magnesium": {
+        "value": 11,
+        "qualifier": "table"
+      },
+      "iron": {
+        "value": 0.5,
+        "qualifier": "table"
+      },
+      "zinc": {
+        "value": 0.5,
+        "qualifier": "table"
+      },
+      "vitaminA": {
+        "value": 0.0,
+        "qualifier": "estimated"
+      },
+      "vitaminC": {
+        "value": 0.0,
+        "qualifier": "table"
+      }
+    }
+  },
+  "09004": {
+    "name": "あまのり　焼きのり",
+    "refusePercent": 0,
+    "per100g": {
+      "kcal": {
+        "value": 297,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 41.4,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": 3.7,
+        "qualifier": "table"
+      },
+      "carb": {
+        "value": 44.3,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 36.0,
+        "qualifier": "table"
+      },
+      "salt": {
+        "value": 1.3,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": 280,
+        "qualifier": "table"
+      },
+      "magnesium": {
+        "value": 300,
+        "qualifier": "table"
+      },
+      "iron": {
+        "value": 11.0,
+        "qualifier": "table"
+      },
+      "zinc": {
+        "value": 3.6,
+        "qualifier": "table"
+      },
+      "vitaminA": {
+        "value": 2300,
+        "qualifier": "table"
+      },
+      "vitaminC": {
+        "value": 210,
+        "qualifier": "table"
+      }
+    }
+  },
+  "09044": {
+    "name": "わかめ　カットわかめ　乾",
+    "refusePercent": 0,
+    "per100g": {
+      "kcal": {
+        "value": 186,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 17.9,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": 4.0,
+        "qualifier": "table"
+      },
+      "carb": {
+        "value": 42.1,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 39.2,
+        "qualifier": "table"
+      },
+      "salt": {
+        "value": 23.5,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": 870,
+        "qualifier": "table"
+      },
+      "magnesium": {
+        "value": 460,
+        "qualifier": "table"
+      },
+      "iron": {
+        "value": 6.5,
+        "qualifier": "table"
+      },
+      "zinc": {
+        "value": 2.8,
+        "qualifier": "table"
+      },
+      "vitaminA": {
+        "value": 190,
+        "qualifier": "table"
+      },
+      "vitaminC": {
+        "value": 0.0,
+        "qualifier": "table"
+      }
+    }
+  },
+  "10134": {
+    "name": "＜魚類＞　（さけ・ます類）　しろさけ　生",
+    "refusePercent": 0,
+    "per100g": {
+      "kcal": {
+        "value": 124,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 22.3,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": 4.1,
+        "qualifier": "table"
+      },
+      "carb": {
+        "value": 0.1,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 0.0,
+        "qualifier": "estimated"
+      },
+      "salt": {
+        "value": 0.2,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": 14,
+        "qualifier": "table"
+      },
+      "magnesium": {
+        "value": 28,
+        "qualifier": "table"
+      },
+      "iron": {
+        "value": 0.5,
+        "qualifier": "table"
+      },
+      "zinc": {
+        "value": 0.5,
+        "qualifier": "table"
+      },
+      "vitaminA": {
+        "value": 11,
+        "qualifier": "table"
+      },
+      "vitaminC": {
+        "value": 1,
+        "qualifier": "table"
+      }
+    }
+  },
+  "10164": {
+    "name": "＜魚類＞　（さば類）　缶詰　水煮",
+    "refusePercent": 0,
+    "per100g": {
+      "kcal": {
+        "value": 174,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 20.9,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": 10.7,
+        "qualifier": "table"
+      },
+      "carb": {
+        "value": 0.2,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 0.0,
+        "qualifier": "estimated"
+      },
+      "salt": {
+        "value": 0.9,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": 260,
+        "qualifier": "table"
+      },
+      "magnesium": {
+        "value": 31,
+        "qualifier": "table"
+      },
+      "iron": {
+        "value": 1.6,
+        "qualifier": "table"
+      },
+      "zinc": {
+        "value": 1.7,
+        "qualifier": "table"
+      },
+      "vitaminA": {
+        "value": null,
+        "qualifier": "trace"
+      },
+      "vitaminC": {
+        "value": 0.0,
+        "qualifier": "estimated"
+      }
+    }
+  },
+  "10241": {
+    "name": "＜魚類＞　ぶり　成魚　生",
+    "refusePercent": 0,
+    "per100g": {
+      "kcal": {
+        "value": 222,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 21.4,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": 17.6,
+        "qualifier": "table"
+      },
+      "carb": {
+        "value": 0.3,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 0.0,
+        "qualifier": "estimated"
+      },
+      "salt": {
+        "value": 0.1,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": 5,
+        "qualifier": "table"
+      },
+      "magnesium": {
+        "value": 26,
+        "qualifier": "table"
+      },
+      "iron": {
+        "value": 1.3,
+        "qualifier": "table"
+      },
+      "zinc": {
+        "value": 0.7,
+        "qualifier": "table"
+      },
+      "vitaminA": {
+        "value": 50,
+        "qualifier": "table"
+      },
+      "vitaminC": {
+        "value": 2,
+        "qualifier": "table"
+      }
+    }
+  },
   "10260": {
     "name": "＜魚類＞　（まぐろ類）　缶詰　水煮　フレーク　ライト",
     "refusePercent": 0,
@@ -531,6 +1881,276 @@
       },
       "vitaminA": {
         "value": 10,
+        "qualifier": "table"
+      },
+      "vitaminC": {
+        "value": 0.0,
+        "qualifier": "table"
+      }
+    }
+  },
+  "11077": {
+    "name": "＜畜肉類＞　うし　［輸入牛肉］　もも　赤肉　生",
+    "refusePercent": 0,
+    "per100g": {
+      "kcal": {
+        "value": 117,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 21.2,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": 4.3,
+        "qualifier": "table"
+      },
+      "carb": {
+        "value": 0.4,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 0.0,
+        "qualifier": "estimated"
+      },
+      "salt": {
+        "value": 0.1,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": 4,
+        "qualifier": "table"
+      },
+      "magnesium": {
+        "value": 23,
+        "qualifier": "table"
+      },
+      "iron": {
+        "value": 2.6,
+        "qualifier": "table"
+      },
+      "zinc": {
+        "value": 4.1,
+        "qualifier": "table"
+      },
+      "vitaminA": {
+        "value": 3,
+        "qualifier": "table"
+      },
+      "vitaminC": {
+        "value": 1,
+        "qualifier": "table"
+      }
+    }
+  },
+  "11123": {
+    "name": "＜畜肉類＞　ぶた　［大型種肉］　ロース　脂身つき　生",
+    "refusePercent": 0,
+    "per100g": {
+      "kcal": {
+        "value": 248,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 19.3,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": 19.2,
+        "qualifier": "table"
+      },
+      "carb": {
+        "value": 0.2,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 0.0,
+        "qualifier": "estimated"
+      },
+      "salt": {
+        "value": 0.1,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": 4,
+        "qualifier": "table"
+      },
+      "magnesium": {
+        "value": 22,
+        "qualifier": "table"
+      },
+      "iron": {
+        "value": 0.3,
+        "qualifier": "table"
+      },
+      "zinc": {
+        "value": 1.6,
+        "qualifier": "table"
+      },
+      "vitaminA": {
+        "value": 6,
+        "qualifier": "table"
+      },
+      "vitaminC": {
+        "value": 1,
+        "qualifier": "table"
+      }
+    }
+  },
+  "11220": {
+    "name": "＜鳥肉類＞　にわとり　［若どり・主品目］　むね　皮なし　生",
+    "refusePercent": 0,
+    "per100g": {
+      "kcal": {
+        "value": 105,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 23.3,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": 1.9,
+        "qualifier": "table"
+      },
+      "carb": {
+        "value": 0.1,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 0.0,
+        "qualifier": "estimated"
+      },
+      "salt": {
+        "value": 0.1,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": 4,
+        "qualifier": "table"
+      },
+      "magnesium": {
+        "value": 29,
+        "qualifier": "table"
+      },
+      "iron": {
+        "value": 0.3,
+        "qualifier": "table"
+      },
+      "zinc": {
+        "value": 0.7,
+        "qualifier": "table"
+      },
+      "vitaminA": {
+        "value": 9,
+        "qualifier": "table"
+      },
+      "vitaminC": {
+        "value": 3,
+        "qualifier": "table"
+      }
+    }
+  },
+  "11221": {
+    "name": "＜鳥肉類＞　にわとり　［若どり・主品目］　もも　皮つき　生",
+    "refusePercent": 0,
+    "per100g": {
+      "kcal": {
+        "value": 190,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 16.6,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": 14.2,
+        "qualifier": "table"
+      },
+      "carb": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 0.0,
+        "qualifier": "estimated"
+      },
+      "salt": {
+        "value": 0.2,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": 5,
+        "qualifier": "table"
+      },
+      "magnesium": {
+        "value": 21,
+        "qualifier": "table"
+      },
+      "iron": {
+        "value": 0.6,
+        "qualifier": "table"
+      },
+      "zinc": {
+        "value": 1.6,
+        "qualifier": "table"
+      },
+      "vitaminA": {
+        "value": 40,
+        "qualifier": "table"
+      },
+      "vitaminC": {
+        "value": 3,
+        "qualifier": "table"
+      }
+    }
+  },
+  "12004": {
+    "name": "鶏卵　全卵　生",
+    "refusePercent": 14,
+    "per100g": {
+      "kcal": {
+        "value": 142,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 12.2,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": 10.2,
+        "qualifier": "table"
+      },
+      "carb": {
+        "value": 0.4,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "salt": {
+        "value": 0.4,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": 46,
+        "qualifier": "table"
+      },
+      "magnesium": {
+        "value": 10,
+        "qualifier": "table"
+      },
+      "iron": {
+        "value": 1.5,
+        "qualifier": "table"
+      },
+      "zinc": {
+        "value": 1.1,
+        "qualifier": "table"
+      },
+      "vitaminA": {
+        "value": 210,
         "qualifier": "table"
       },
       "vitaminC": {
@@ -647,6 +2267,168 @@
       }
     }
   },
+  "14002": {
+    "name": "（植物油脂類）　ごま油",
+    "refusePercent": 0,
+    "per100g": {
+      "kcal": {
+        "value": 890,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": 100,
+        "qualifier": "table"
+      },
+      "carb": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "salt": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": 1,
+        "qualifier": "table"
+      },
+      "magnesium": {
+        "value": null,
+        "qualifier": "trace"
+      },
+      "iron": {
+        "value": 0.1,
+        "qualifier": "table"
+      },
+      "zinc": {
+        "value": null,
+        "qualifier": "trace"
+      },
+      "vitaminA": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "vitaminC": {
+        "value": 0.0,
+        "qualifier": "estimated"
+      }
+    }
+  },
+  "14008": {
+    "name": "（植物油脂類）　なたね油",
+    "refusePercent": 0,
+    "per100g": {
+      "kcal": {
+        "value": 887,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": 100,
+        "qualifier": "table"
+      },
+      "carb": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "salt": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": null,
+        "qualifier": "trace"
+      },
+      "magnesium": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "iron": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "zinc": {
+        "value": null,
+        "qualifier": "trace"
+      },
+      "vitaminA": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "vitaminC": {
+        "value": 0.0,
+        "qualifier": "estimated"
+      }
+    }
+  },
+  "16025": {
+    "name": "＜アルコール飲料類＞　（混成酒類）　みりん　本みりん",
+    "refusePercent": 0,
+    "per100g": {
+      "kcal": {
+        "value": 241,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 0.3,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": null,
+        "qualifier": "trace"
+      },
+      "carb": {
+        "value": 43.2,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": null,
+        "qualifier": "missing"
+      },
+      "salt": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": 2,
+        "qualifier": "table"
+      },
+      "magnesium": {
+        "value": 2,
+        "qualifier": "table"
+      },
+      "iron": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "zinc": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "vitaminA": {
+        "value": 0.0,
+        "qualifier": "estimated"
+      },
+      "vitaminC": {
+        "value": 0.0,
+        "qualifier": "table"
+      }
+    }
+  },
   "17007": {
     "name": "＜調味料類＞　（しょうゆ類）　こいくちしょうゆ",
     "refusePercent": 0,
@@ -744,6 +2526,114 @@
       "zinc": {
         "value": null,
         "qualifier": "trace"
+      },
+      "vitaminA": {
+        "value": 0.0,
+        "qualifier": "estimated"
+      },
+      "vitaminC": {
+        "value": 0.0,
+        "qualifier": "estimated"
+      }
+    }
+  },
+  "17015": {
+    "name": "＜調味料類＞　（食酢類）　穀物酢",
+    "refusePercent": 0,
+    "per100g": {
+      "kcal": {
+        "value": 25,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 0.1,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "carb": {
+        "value": 2.4,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 0.0,
+        "qualifier": "estimated"
+      },
+      "salt": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": 2,
+        "qualifier": "table"
+      },
+      "magnesium": {
+        "value": 1,
+        "qualifier": "table"
+      },
+      "iron": {
+        "value": null,
+        "qualifier": "trace"
+      },
+      "zinc": {
+        "value": 0.1,
+        "qualifier": "table"
+      },
+      "vitaminA": {
+        "value": 0.0,
+        "qualifier": "table"
+      },
+      "vitaminC": {
+        "value": 0.0,
+        "qualifier": "table"
+      }
+    }
+  },
+  "17045": {
+    "name": "＜調味料類＞　（みそ類）　米みそ　淡色辛みそ",
+    "refusePercent": 0,
+    "per100g": {
+      "kcal": {
+        "value": 182,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 12.5,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": 6.0,
+        "qualifier": "table"
+      },
+      "carb": {
+        "value": 21.9,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 4.9,
+        "qualifier": "table"
+      },
+      "salt": {
+        "value": 12.4,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": 100,
+        "qualifier": "table"
+      },
+      "magnesium": {
+        "value": 75,
+        "qualifier": "table"
+      },
+      "iron": {
+        "value": 4.0,
+        "qualifier": "table"
+      },
+      "zinc": {
+        "value": 1.1,
+        "qualifier": "table"
       },
       "vitaminA": {
         "value": 0.0,
