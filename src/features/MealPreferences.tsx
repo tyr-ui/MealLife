@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { meals, mealLabels, type Meal } from '../domain/catalog'
+import { adultAgeBands, adultReference, referenceSexes } from '../domain/referenceTargets'
 import { getTemplate, statuses, statusLabels, templateSchema } from '../domain/state'
 import { dietReference, targetsSchema, targetNutrients, trackedTargets, type Target, type TargetNutrient } from '../domain/targets'
 import type { ScreenProps } from './context'
@@ -11,6 +12,8 @@ export function MealPreferences({ state, today, commit, cloudMember }: Pick<Scre
   const [day, setDay] = useState(1)
   const [meal, setMeal] = useState<Meal>('dinner')
   const [issue, setIssue] = useState('')
+  const [referenceStatus, setReferenceStatus] = useState('')
+  const targetForm = useRef<HTMLFormElement>(null)
   const members = state.members.filter((member) => member.active && (!cloudMember || member.id === cloudMember))
   const member = members.find((member) => member.id === person) ?? members[0]!
   const template = getTemplate(member, day, meal, today)
@@ -54,6 +57,7 @@ export function MealPreferences({ state, today, commit, cloudMember }: Pick<Scre
     <h2>食事の習慣と栄養目標</h2>
     <label>設定するメンバー<select value={member.id} onChange={(event) => {
       setIssue('')
+      setReferenceStatus('')
       setPerson(event.currentTarget.value)
     }}>{members.map(({ id, name }) => <option value={id} key={id}>{name}</option>)}</select></label>
     <details>
@@ -82,7 +86,36 @@ export function MealPreferences({ state, today, commit, cloudMember }: Pick<Scre
       <summary>1日当たりの栄養目標</summary>
       <p className="muted">設定した値を計画に反映します。値が不要な欄は空けてください。医師・管理栄養士の指示がある場合はその値を使ってください。</p>
       <p><a href={dietReference} rel="noreferrer" target="_blank">日本人の食事摂取基準（2025年版）</a></p>
-      <form className="stacked-form" key={JSON.stringify([member.id, targets])} onSubmit={(event) => void saveTargets(event)}>
+      <form ref={targetForm} className="stacked-form" key={JSON.stringify([member.id, targets])} onSubmit={(event) => void saveTargets(event)}>
+        <fieldset>
+          <legend>2025年版の成人向け参考値</legend>
+          <p className="muted">たんぱく質とカルシウムの推奨量、食物繊維の目標量を空欄に補います。妊娠・授乳中や医療上の指示がある場合は個別に設定してください。</p>
+          <div className="two-columns">
+            <label>年齢区分<select name="referenceAge"><option value="">選択なし</option>
+              {adultAgeBands.map((value) => <option key={value}>{value}</option>)}
+            </select></label>
+            <label>基準表の性別<select name="referenceSex"><option value="">選択なし</option>
+              {referenceSexes.map((value) => <option key={value}>{value}</option>)}
+            </select></label>
+          </div>
+          <button type="button" onClick={() => {
+            const form = targetForm.current
+            if (!form) return
+            const values = new FormData(form)
+            const reference = adultReference(String(values.get('referenceAge')), String(values.get('referenceSex')))
+            if (!reference) { setReferenceStatus('年齢区分と基準表の性別を選んでください。'); return }
+            for (const [key, amount] of Object.entries(reference)) {
+              const low = form.elements.namedItem(key + '-min')
+              const high = form.elements.namedItem(key + '-max')
+              if (low instanceof HTMLInputElement && !low.value &&
+                  !(high instanceof HTMLInputElement && high.value && Number(high.value) < amount)) {
+                low.value = String(amount)
+              }
+            }
+            setReferenceStatus('参考値を反映しました。値を確認し、栄養目標を保存してください。')
+          }}>空欄に参考値を入れる</button>
+          {referenceStatus && <p role="status">{referenceStatus}</p>}
+        </fieldset>
         {targetNutrients.map((key) => {
           const [name, unit] = trackedTargets[key]
           const stored = targets?.[key]

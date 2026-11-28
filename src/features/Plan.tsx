@@ -144,7 +144,7 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
           ? `${result.filled} 食に料理を提案しました。候補なし ${result.missing} 食。`
           : '今日以降に提案が必要な空き枠はありません。' }
       })}>週の空き枠を提案</button>
-      <p className="muted">週の栄養目標、使える在庫と期限、概算価格、好み、調理時間、料理の重複を考慮します。</p>
+      <p className="muted">当日の記録と予定を足し、成分量が分かる範囲で栄養上限を超える候補を除きます。週の栄養目標、在庫の期限・余り、概算価格、好み、時間、重複を見ながら料理を組み合わせます。</p>
     </section>
     <section className="panel" id="daily-plan" tabIndex={-1} aria-label="選択した日の献立">
       <div className="segmented" role="group" aria-label="食事区分">

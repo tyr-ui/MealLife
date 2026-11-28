@@ -9,3 +9,5 @@
 再抽出する場合はPython環境にopenpyxlを用意し、第2章のExcelをダウンロードして `python scripts/extract-foods.py workbook.xlsx > data/food-composition.json` を実行する。抽出はアプリの起動・ビルド時には不要。
 
 追加レシピは `src/domain/householdRecipes.ts` に分類・正味g・手順・時間・器具を記録する。食材の成分番号は `src/domain/catalog.ts` で対応づける。調理履歴の計算を変えないよう、すでに配布した料理の分量を変更するときは別IDを使う。
+
+成人の栄養目標の入力補助には、厚生労働省の「日本人の食事摂取基準（2025年版）」から、たんぱく質の推奨量（103頁）、食物繊維の目標量（144頁）、カルシウムの推奨量（283頁）を使用する。年齢区分と基準表の性別から参照し、保存するのは利用者が確定した目標値のみ。妊娠・授乳、疾患への調整や、活動量によるエネルギーの自動推定は含まない。 [厚生労働省の報告書](https://www.mhlw.go.jp/stf/newpage_44138.html)
