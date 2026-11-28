@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { stockMeasurement } from './units'
+import { targetsSchema } from './targets'
 import { recipeLinkSchema } from './recipeLinks'
 import { allergens, combineMenu, componentCategories, findRecipe, foodIds, locations, meals, tools, type Allergen, type Meal } from './catalog'
 
@@ -20,9 +22,18 @@ const attendance = z.strictObject({ status: z.enum(statuses), servings: portion 
 const recipeId = z.string().refine((value) => !!findRecipe(value), '未知のレシピ')
 const lotUsage = z.strictObject({ lotId: id, grams: quantity.min(0.25), countId: id.optional() })
 
+export const templateSchema = z.strictObject({
+  from: date,
+  day: z.number().int().min(0).max(6),
+  meal: z.enum(meals),
+  plan: attendance.nullable(),
+})
+
 const memberSchema = z.strictObject({
   id: memberId,
   active: z.boolean(),
+  templates: z.array(templateSchema).max(1250).optional(),
+  nutritionTargets: targetsSchema.optional(),
   name: z.string().trim().min(1).max(24),
   allergens: z.array(z.enum(allergens)).max(allergens.length),
   excludedFoods: z.array(z.enum(foodIds())).max(foodIds().length),
@@ -59,6 +70,7 @@ export const lotSchema = z.strictObject({
   opened: date.nullable(),
   source: z.enum(['manual', 'purchase']),
   countId: id.optional(),
+  measurement: stockMeasurement.optional(),
   at: z.iso.datetime(),
 })
 
@@ -70,6 +82,9 @@ export const stateSchema = z.strictObject({
     weekendMinutes: duration,
     tools: z.array(z.enum(tools)).max(tools.length),
     roster: z.array(z.strictObject({ from: date, people: z.array(memberId).min(1).max(6) })).max(7300).optional(),
+    plannerWeights: z.partialRecord(z.enum(['nutrition', 'price', 'preference', 'stock', 'time', 'variety']),
+      z.number().int().min(0).max(100)).optional(),
+    estimatedPrices: z.partialRecord(z.enum(foodIds()), z.number().int().min(0).max(1_000_000)).optional(),
     packs: z.partialRecord(z.enum(foodIds()), quantity.int().min(1)),
   }),
   recipeLinks: z.array(recipeLinkSchema).max(30).optional(),
@@ -91,6 +106,13 @@ export const stateSchema = z.strictObject({
   }
   if (lots.size !== state.lots.length || state.lots.some((lot) => lot.grams === null && lot.measured)) {
     issue('在庫に重複または無効な数量があります。')
+  }
+
+  for (const member of state.members) {
+    const templates = member.templates ?? []
+    if (new Set(templates.map(({ from, day, meal }) => from + ':' + day + ':' + meal)).size !== templates.length) {
+      issue('曜日テンプレートに重複があります。')
+    }
   }
 
   const roster = state.settings.roster ?? []
@@ -156,6 +178,7 @@ export const stateSchema = z.strictObject({
 export type State = z.infer<typeof stateSchema>
 export type Slot = z.infer<typeof slotSchema>
 export type Attendance = z.infer<typeof attendance>
+export type Template = z.infer<typeof templateSchema>
 export type Lot = z.infer<typeof lotSchema>
 export type Member = z.infer<typeof memberSchema>
 
@@ -186,7 +209,19 @@ export function saveSlot(state: State, slot: Slot): State {
 }
 
 export function getAttendance(slot: Slot, member: Member): Attendance {
-  return slot.people[member.id] ?? { status: slot.meal === 'dinner' ? 'home' : 'off', servings: 1 }
+  return slot.people[member.id] ?? getTemplate(member, new Date(slot.date + 'T00:00:00Z').getUTCDay(), slot.meal, slot.date)
+    ?? { status: slot.meal === 'dinner' ? 'home' : 'off', servings: 1 }
+}
+
+export function getTemplate(member: Member, day: number, meal: Meal, date: string) {
+  let current: Template | undefined
+  for (const template of member.templates ?? []) {
+    if (template.day === day && template.meal === meal && template.from <= date && (!current || template.from > current.from)) {
+      current = template
+    }
+  }
+  return current?.plan
+
 }
 
 export function membersOn(state: State, date: string) {

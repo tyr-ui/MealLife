@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react'
 import { allergens, foodIds, foods, tools, type FoodId } from '../domain/catalog'
 import { defaultState, memberIds, newMember, stateSchema, toggleAllergen } from '../domain/state'
 import { exportBackup, loadBackup } from '../import/backup'
+import { scoreKeys, scoreWeights } from '../planner/score'
+import { MealPreferences } from './MealPreferences'
 import type { ScreenProps } from './context'
 
 export function Settings({ state, today, commit, revision }: ScreenProps & { revision: number }) {
@@ -29,10 +31,12 @@ export function Settings({ state, today, commit, revision }: ScreenProps & { rev
       ...prior.filter((entry) => entry.from < today), { from: today, people: ids },
     ]
     const options = {
+      plannerWeights: Object.fromEntries(scoreKeys.flatMap((key) => form.get('weight-' + key) ? [[key, Number(form.get('weight-' + key))]] : [])),
       roster,
       weekdayMinutes: Number(form.get('weekday')),
       weekendMinutes: Number(form.get('weekend')),
       tools: tools.filter((tool) => form.has(tool)),
+      estimatedPrices: Object.fromEntries(foodIds().flatMap((food) => form.get('price-' + food) ? [[food, Number(form.get('price-' + food))]] : [])),
       packs: Object.fromEntries(foodIds().flatMap((food) => form.get('pack-' + food) ? [[food, Number(form.get('pack-' + food))]] : [])),
     }
     const parsed = stateSchema.safeParse({ ...state, members: updatedMembers, settings: options })
@@ -76,10 +80,26 @@ export function Settings({ state, today, commit, revision }: ScreenProps & { rev
               defaultValue={state.settings.packs[food]} />
           </label>)}</div>
         </details>
+        <details>
+          <summary>献立提案で重視する項目</summary>
+          <p className="muted">0〜100の重みを指定します。空欄は初期値です。アレルギー・器具・時間上限の条件は常に適用します。</p>
+          <div className="two-columns">{scoreKeys.map((key, index) => <label key={key}>
+            {['栄養', '価格', '好み', '在庫・期限', '調理時間', '多様性'][index]}
+            <input type="number" name={'weight-' + key} min="0" max="100" step="1" placeholder={String(scoreWeights[key])} defaultValue={state.settings.plannerWeights?.[key]} />
+          </label>)}</div>
+        </details>
+        <details>
+          <summary>献立用の概算価格を入力</summary>
+          <p className="muted">可食部100 g当たりの税込円。比較できない候補があるときは価格による順位付けを行いません。</p>
+          <div className="two-columns">{foodIds().map((food) => <label key={food}>{foods[food].name}（円/100 g）
+            <input type="number" name={'price-' + food} min="0" max="1000000" step="1" defaultValue={state.settings.estimatedPrices?.[food]} />
+          </label>)}</div>
+        </details>
         {issue && <p role="alert">{issue}</p>}
         <button type="submit" className="primary">世帯設定を保存</button>
       </form>
     </section>
+    <MealPreferences state={state} today={today} commit={commit} />
     <section className="panel">
       <h2>料理から除外する食材</h2>
       <p className="muted">サンプルの材料名に基づいて候補を絞ります。市販品の原材料表示、製造時の混入、来客の条件は確認してください。この端末を使える人は設定を閲覧できます。</p>
@@ -130,7 +150,7 @@ export function Settings({ state, today, commit, revision }: ScreenProps & { rev
     </section>
     <section className="panel">
       <h2>ローカル版の範囲</h2>
-      <p>データはこのブラウザに保存します。端末共有・価格比較・OCR・通知・栄養目標の算定は準備中です。</p>
+      <p>データはこのブラウザに保存します。端末共有・価格比較・OCR・通知・栄養目標の自動算定は準備中です。</p>
     </section>
   </>
 }

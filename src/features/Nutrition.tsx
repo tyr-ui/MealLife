@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { addDays } from '../domain/dates'
+import { targetNutrients, targetText, trackedTargets } from '../domain/targets'
 import { membersOn } from '../domain/state'
 import { nutrients, nutrientLabels, nutritionWeek, totalNutrient, type Nutrient } from '../domain/nutrition'
 import type { ScreenProps } from './context'
@@ -44,7 +45,14 @@ export function Nutrition({ state, week, today, shiftWeek }: ScreenProps & { shi
           <td>{totalCell(summary.actual, key)}</td><td>{totalCell(summary.planned, key)}</td>
         </tr>)}</tbody>
       </table>
-      <p className="muted">「一部」は欠損や微量値を除いて算出した合計です。栄養目標の評価は準備中です。</p>
+      <p className="muted">「一部」は欠損や微量値を除いて算出した合計です。実績には記録した料理だけが含まれます。</p>
+      <h3>1日当たりの設定目標</h3>
+      {targetNutrients.some((key) => member.nutritionTargets?.[key]) ? <ul>
+        {targetNutrients.map((key) => {
+          const target = member.nutritionTargets?.[key]
+          return target ? <li key={key}>{trackedTargets[key][0]} {targetText(target, trackedTargets[key][1])}</li> : null
+        })}
+      </ul> : <p>設定で目標を入力できます。</p>}
       <p className="source">食品成分の出典 <a href="https://www.mext.go.jp/a_menu/syokuhinseibun/mext_00001.html">日本食品標準成分表（八訂）増補2023年</a>（2026年3月27日更新版の数値を抜粋・加工）</p>
     </section>
   </>

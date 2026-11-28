@@ -144,6 +144,7 @@ export function Plan({ state, commit, today, week, date, meal, selectDate, selec
           ? `${result.filled} 食に料理を提案しました。候補なし ${result.missing} 食。`
           : '今日以降に提案が必要な空き枠はありません。' }
       })}>週の空き枠を提案</button>
+      <p className="muted">週の栄養目標、使える在庫と期限、概算価格、好み、調理時間、料理の重複を考慮します。</p>
     </section>
     <section className="panel" id="daily-plan" tabIndex={-1} aria-label="選択した日の献立">
       <div className="segmented" role="group" aria-label="食事区分">
@@ -181,6 +182,12 @@ export function Plan({ state, commit, today, week, date, meal, selectDate, selec
                   <option key={value} value={value}>{value}</option>)}
               </select>
             </label>
+            {slot.people[member.id] && <button className="template-reset" type="button" onClick={() =>
+              void changePlan((previous) => {
+                const people = { ...previous.people }
+                delete people[member.id]
+                return { ...previous, people }
+              })}>{member.name}を通常予定に戻す</button>}
           </div>
         })}
         <label className="compact-label">来客の追加分（人前）
@@ -221,7 +228,7 @@ export function Plan({ state, commit, today, week, date, meal, selectDate, selec
         <div className="button-row">
           <button type="button" disabled={!total || slot.fixed} onClick={() => void changePlan((previous, latest) => {
             if (previous.fixed) throw new Error('固定された献立です。')
-            const alternate = propose(latest, previous, Boolean(previous.recipeId))
+            const alternate = propose(latest, previous, Boolean(previous.recipeId), today)
             if (!alternate) throw new Error('食事区分・器具・時間・食材の条件に合う別の料理がありません。')
             return { ...previous, recipeId: alternate.id }
           })}>{recipe ? '別の料理を提案' : '料理を提案'}</button>

@@ -1,5 +1,6 @@
 import { allergenFoods, combineMenu, findRecipe, foodIds, meals, primaryRecipe, recipes, type FoodId, type Recipe } from '../domain/catalog'
-import { addDays, weekDates } from '../domain/dates'
+import { scoreContext, scoreKeys, scoreRecipe, scoreWeights } from './score'
+import { addDays, weekDates, weekStarting } from '../domain/dates'
 import { getSlot, portions, saveSlot, type Slot, type State } from '../domain/state'
 
 export function constraints(state: State, slot: Slot, primary: Recipe) {
@@ -34,17 +35,28 @@ function seededOrder(seed: string) {
   return result >>> 0
 }
 
-export function propose(state: State, slot: Slot, alternate = false) {
+export function propose(state: State, slot: Slot, alternate = false, today = slot.date) {
   const candidates = availableRecipes(state, slot)
     .filter((recipe) => !alternate || recipe.id !== slot.recipeId)
-  const recent = state.slots.filter((item) => item.date >= addDays(slot.date, -3) &&
-    item.date <= addDays(slot.date, 3) && (item.date !== slot.date || item.meal !== slot.meal))
-  const ranked = candidates.map((recipe) => ({
-    recipe,
-    repeats: recent.filter((item) => item.recipeId === recipe.id).length,
-    preference: (state.recipePreferences?.[recipe.id]?.favorite ? 5 : 0) + (state.recipePreferences?.[recipe.id]?.rating ?? 0),
-    order: seededOrder(slot.date + slot.meal + recipe.id),
-  })).sort((a, b) => a.repeats - b.repeats || b.preference - a.preference || a.order - b.order)
+  const start = weekStarting(slot.date)
+  const end = addDays(start, 6)
+  const planned = state.slots.filter((item) => item.date >= (today < start ? today : start) && item.date <= end &&
+    (item.date !== slot.date || item.meal !== slot.meal)).flatMap((item) => {
+      const recipe = plannedRecipe(state, item)
+      return recipe ? [{ slot: item, recipe }] : []
+    })
+  const context = scoreContext(state, slot, planned, today)
+  const candidatesWithScores = candidates.map((recipe) => ({ recipe, stats: scoreRecipe(state, slot, recipe, context) }))
+  const costsComparable = candidatesWithScores.every(({ stats }) => stats.cost !== null)
+  const maxCost = Math.max(1, ...candidatesWithScores.map(({ stats }) => stats.cost ?? 0))
+  const ranked = candidatesWithScores.map(({ recipe, stats }) => {
+    const metrics = { ...stats, price: costsComparable ? 1 - (stats.cost ?? 0) / maxCost : 0 }
+    return {
+      recipe,
+      points: scoreKeys.reduce((total, key) => total + (state.settings.plannerWeights?.[key] ?? scoreWeights[key]) * metrics[key], 0),
+      order: seededOrder(slot.date + slot.meal + recipe.id),
+    }
+  }).sort((a, b) => b.points - a.points || a.order - b.order)
   return ranked[0]?.recipe
 }
 
@@ -56,7 +68,7 @@ export function fillWeek(state: State, start: string, today: string) {
     for (const meal of meals) {
       const slot = getSlot(next, date, meal)
       if (!slot.fixed && !slot.preparation && !slot.recipeId && portions(next, slot).total > 0) {
-        const recipe = propose(next, slot)
+        const recipe = propose(next, slot, false, today)
         if (recipe) {
           next = saveSlot(next, { ...slot, recipeId: recipe.id })
           filled++
