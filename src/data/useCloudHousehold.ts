@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { onSnapshot } from 'firebase/firestore'
+import { getDocFromServer, onSnapshot } from 'firebase/firestore'
 import { cloudReferences, updateCloudHousehold, type CloudSession } from './cloud'
 import { decodePersonal, decodeShared, joinShared } from './sharedState'
 import type { Commit } from './useHousehold'
 
 export function cloudError(error: unknown) {
   const code = typeof error === 'object' && error && 'code' in error ? String(error.code) : ''
+  if (code === 'auth/popup-blocked' || code === 'auth/popup-closed-by-user') {
+    return 'ログイン画面を開けませんでした。「画面を切り替えてログイン」を使えます。'
+  }
   if (code === 'permission-denied') return 'このアカウントは、まだ世帯への参加を承認されていません。'
   if (code === 'unavailable' || code === 'deadline-exceeded' || code === 'auth/network-request-failed') {
     return 'サーバーに接続できません。オンラインで再試行してください。'
@@ -24,18 +27,32 @@ export function useCloudHousehold(session: CloudSession) {
   const running = useRef(false)
   useEffect(() => {
     const refs = cloudReferences(session)
+    let active = true
     let shared: Snapshot | null | undefined
     let personal: Snapshot | null | undefined
     const connected = { shared: false, personal: false }
     function apply() {
-      if (shared !== undefined && personal !== undefined) {
+      if (active && shared !== undefined && personal !== undefined) {
         setSnapshot({ shared, personal, connected: connected.shared && connected.personal })
       }
     }
     function fail(error: unknown) {
+      if (!active) return
       setSnapshot(undefined)
       setErrors(cloudError(error))
     }
+    void Promise.all([getDocFromServer(refs.shared), getDocFromServer(refs.personal)]).then(([plan, own]) => {
+      if (!active || (shared !== undefined && personal !== undefined)) return
+      if (shared === undefined) {
+        shared = (plan.data() as Snapshot | undefined) ?? null
+        connected.shared = true
+      }
+      if (personal === undefined) {
+        personal = (own.data() as Snapshot | undefined) ?? null
+        connected.personal = true
+      }
+      apply()
+    }).catch((error: unknown) => { if (shared === undefined || personal === undefined) fail(error) })
     const options = { includeMetadataChanges: true }
     const stopShared = onSnapshot(refs.shared, options, (value) => {
       connected.shared = !value.metadata.fromCache
@@ -47,7 +64,7 @@ export function useCloudHousehold(session: CloudSession) {
       if (connected.personal) personal = (value.data() as Snapshot | undefined) ?? null
       apply()
     }, fail)
-    return () => { stopShared(); stopPersonal() }
+    return () => { active = false; stopShared(); stopPersonal() }
   }, [session])
 
   let saved

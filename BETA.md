@@ -12,7 +12,7 @@ Firebase未設定のビルドでは従来どおりこの端末だけで利用で
 ```sh
 npm ci
 npm run test:firebase
-npm run build
+npm run build:hosting
 npx firebase login
 npx firebase deploy --only firestore:rules,firestore:indexes,hosting --project <project-id>
 ```
@@ -21,7 +21,7 @@ npx firebase deploy --only firestore:rules,firestore:indexes,hosting --project <
 
 ## 2人の利用を承認する
 
-1. それぞれのiPhoneで上記のHTTPS URLをSafariで開き、**Googleでログイン** を選びます。初回は画面に表示される自分のUIDを管理者へ伝えます。
+1. それぞれのiPhoneで上記のHTTPS URLをSafariで開き、**Googleでログイン** を選びます。ログイン画面が開かない場合は **画面を切り替えてログイン** を選びます。初回は画面に表示される自分のUIDを管理者へ伝えます。
 2. 管理者はFirebase ConsoleのFirestoreで、コレクション `households` に `VITE_FIREBASE_HOUSEHOLD_ID` と同じIDのドキュメントを作成します。文字列型の `ownerUid` にデータを準備する1人目、`partnerUid` に2人目のUIDを設定します。2つのUIDは異なる必要があります。子コレクションはアプリが必要に応じて作ります。
 3. 2人の画面で **参加状況を再確認** を押します。1人目が空の世帯を作るか、ローカルデータをコピーします。2人が表示名と共有する食事制約をそれぞれ確認すると利用できます。
 4. 2台で献立変更、購入、調理登録、同時に編集した場合の表示、ログアウトを確認します。Safariの共有メニューから **ホーム画面に追加** を選び、追加後のアプリでもログイン・購入・再読込を確認します。
@@ -40,3 +40,7 @@ npx firebase deploy --only firestore:rules,firestore:indexes,hosting --project <
 容量上限に近づいた場合は各自のJSONを保存し、管理者と運用を確認してください。本人の確認なしに世帯データやメンバーUIDを削除・置換しないでください。 [Googleログイン](https://firebase.google.com/docs/auth/web/google-signin) [リダイレクト認証の構成](https://firebase.google.com/docs/auth/web/redirect-best-practices)
 
 調理後に在庫の使用量を確認し、誤りがあれば確定前に取り消します。世帯の **調理を確定** の後、各自が自分の食事を記録できます。食事記録の有無で共有データは更新されません。
+
+## ローカルの検証
+
+Node.js 24、Java 21、Playwright WebKitを使用。npm run test:firebase はRulesとオンライン・オフラインの取引を、npm run test:beta はHosting・認証・Firestoreのエミュレーター上で2セッションの利用を検証します。実在のGoogleアカウントとiPhoneホーム画面からの動作は公開先で確認します。

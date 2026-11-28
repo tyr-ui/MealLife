@@ -2,6 +2,7 @@
   "firestore": { "rules": "firestore.rules", "indexes": "firestore.indexes.json" },
   "hosting": {
     "public": "dist",
+    "predeploy": "npm run build:hosting",
     "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
     "headers": [
       { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
@@ -12,6 +13,7 @@
     ]
   },
   "emulators": {
+    "hosting": { "host": "127.0.0.1", "port": 5009 },
     "auth": { "host": "127.0.0.1", "port": 9099 },
     "firestore": { "host": "127.0.0.1", "port": 8089 },
     "singleProjectMode": true,

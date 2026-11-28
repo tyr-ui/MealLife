@@ -14,7 +14,9 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "test:firebase": "firebase emulators:exec --only firestore --project demo-meallife \"vitest run --config vitest.emulator.config.ts\""
+    "test:firebase": "firebase emulators:exec --only firestore --project demo-meallife \"vitest run --config vitest.emulator.config.ts\"",
+    "build:hosting": "tsc -b && node scripts/build-hosting.mjs",
+    "test:beta": "node scripts/build-emulator.mjs && firebase emulators:exec --only auth,firestore,hosting --project demo-meallife \"playwright test --config playwright.firebase.config.ts\""
   },
   "dependencies": {
     "firebase": "13.4.0",

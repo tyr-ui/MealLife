@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing'
-import { disableNetwork, doc, enableNetwork, getDocFromServer, setDoc, type Firestore } from 'firebase/firestore'
+import { collection, deleteDoc, disableNetwork, doc, enableNetwork, getDocFromServer, getDocs, setDoc, type Firestore } from 'firebase/firestore'
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
 import { cloudReferences, createCloudHousehold, readMembership, updateCloudHousehold } from '../src/data/cloud'
 import { decodePersonal, decodeShared } from '../src/data/sharedState'
@@ -119,4 +119,26 @@ it('同時に調理しても在庫は一度だけ減り、切断中の操作は�
   const publicRecord = decodeShared((await getDocFromServer(cloudReferences(owner).shared)).data()!.json)
   expect(getSlot(publicRecord, today, 'dinner').preparation).toMatchObject({ locked: true, eatenBy: [] })
   expect(decodePersonal((await getDocFromServer(cloudReferences(partner).personal)).data()!.json).eaten).toHaveLength(1)
+})
+
+it('共有と個人の文書形式、リビジョン、列挙と削除を制限する', async () => {
+  const owner = await readMembership(client('sample-a'), group, 'sample-a')
+  await createCloudHousehold(owner)
+  const refs = cloudReferences(owner)
+  for (const data of [
+    { revision: 1, json: '{}' },
+    { revision: 2, json: 1 },
+    { revision: 2 },
+    { revision: 2, json: '{}' , extra: true },
+    { revision: 2, json: 'text' },
+    { revision: 2, json: '{' + ' '.repeat(750000) + '}' },
+  ]) await assertFails(setDoc(refs.shared, data))
+  await assertFails(getDocs(collection(owner.db, 'households')))
+  await assertFails(getDocs(collection(owner.db, 'households', group, 'private')))
+  await assertFails(deleteDoc(refs.shared))
+  await assertFails(getDocFromServer(doc(owner.db, 'households', 'missing', 'plans', 'active')))
+  await assertFails(setDoc(refs.personal, { revision: 1, json: '{' + ' '.repeat(150000) + '}' }))
+  await assertSucceeds(setDoc(refs.personal, { revision: 1, json: '{"eaten":[]}' }))
+  await assertFails(setDoc(refs.personal, { revision: 1, json: '{}' }))
+  await assertFails(deleteDoc(refs.personal))
 })

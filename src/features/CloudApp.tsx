@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getRedirectResult, GoogleAuthProvider, onAuthStateChanged, signInWithRedirect, signOut, type User } from 'firebase/auth'
+import { getRedirectResult, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut, type User } from 'firebase/auth'
 import { createCloudHousehold, openCloud, readMembership, type CloudSession } from '../data/cloud'
 import { cloudError, useCloudHousehold } from '../data/useCloudHousehold'
 import { useHousehold } from '../data/useHousehold'
@@ -56,10 +56,16 @@ export function CloudApp() {
     <section className="panel">
       {error && <p className="notice error" role="alert">{error}</p>}
       {user === undefined && <p role="status">ログイン状態を確認中…</p>}
-      {user === null && <button type="button" className="primary" disabled={!connection} onClick={() => {
-        setError('')
-        if (connection) void signInWithRedirect(connection.auth, new GoogleAuthProvider()).catch((failure: unknown) => setError(cloudError(failure)))
-      }}>Googleでログイン</button>}
+      {user === null && <div className="button-row">
+        <button type="button" className="primary" disabled={!connection} onClick={() => {
+          setError('')
+          if (connection) void signInWithPopup(connection.auth, new GoogleAuthProvider()).catch((failure: unknown) => setError(cloudError(failure)))
+        }}>Googleでログイン</button>
+        <button type="button" disabled={!connection} onClick={() => {
+          setError('')
+          if (connection) void signInWithRedirect(connection.auth, new GoogleAuthProvider()).catch((failure: unknown) => setError(cloudError(failure)))
+        }}>画面を切り替えてログイン</button>
+      </div>}
       {user && <>
         <h2>世帯への参加</h2>
         <p>管理者に自分のUIDを伝え、承認後に再確認してください。</p>

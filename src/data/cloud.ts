@@ -1,7 +1,7 @@
 import { initializeApp } from 'firebase/app'
-import { browserPopupRedirectResolver, browserSessionPersistence, initializeAuth } from 'firebase/auth'
+import { browserPopupRedirectResolver, browserSessionPersistence, connectAuthEmulator, initializeAuth } from 'firebase/auth'
 import {
-  doc, getDocFromServer, initializeFirestore, memoryLocalCache, runTransaction, type Firestore,
+  connectFirestoreEmulator, doc, getDocFromServer, initializeFirestore, memoryLocalCache, runTransaction, type Firestore,
 } from 'firebase/firestore'
 import { decodePersonal, decodeShared, dataJson, joinShared, migrationState, splitSharedState, type HouseholdMember } from './sharedState'
 import { stateSchema, type State } from '../domain/state'
@@ -22,11 +22,16 @@ export function openCloud() {
     throw new Error('Firebaseの公開設定が不足しています。')
   }
   const app = initializeApp(options)
-  return {
-    auth: initializeAuth(app, { persistence: browserSessionPersistence, popupRedirectResolver: browserPopupRedirectResolver }),
-    db: initializeFirestore(app, { localCache: memoryLocalCache() }),
-    household,
+  const auth = initializeAuth(app, { persistence: browserSessionPersistence, popupRedirectResolver: browserPopupRedirectResolver })
+  const db = initializeFirestore(app, { localCache: memoryLocalCache(), experimentalForceLongPolling: true })
+  if (import.meta.env.VITE_MEALLIFE_EMULATORS === '1') {
+    if (options.projectId !== 'demo-meallife' || !['127.0.0.1', 'localhost'].includes(location.hostname)) {
+      throw new Error('エミュレーター用ビルドはローカルでのみ利用できます。')
+    }
+    connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true })
+    connectFirestoreEmulator(db, '127.0.0.1', 8089)
   }
+  return { auth, db, household }
 }
 
 export interface CloudSession {
