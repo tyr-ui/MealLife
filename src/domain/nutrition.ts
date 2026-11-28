@@ -1,11 +1,13 @@
 export { nutrients, nutrientLabels, nutrientAmount, totalNutrient, type Nutrient } from './composition'
 import { meals, type Recipe } from './catalog'
+import { totalNutrient } from './composition'
+import { targetNutrients } from './targets'
 import { weekDates } from './dates'
 import { getAttendance, getSlot, membersOn, portions, type Member, type State } from './state'
 import { plannedRecipe } from '../planner/planner'
 
 export function nutritionWeek(state: State, start: string, today: string, member: Member) {
-  const actual: { recipe: Recipe; servings: number }[] = []
+  const actual: { recipe: Recipe; servings: number; date: string }[] = []
   const planned: typeof actual = []
   let due = 0
   let unrecorded = 0
@@ -18,13 +20,19 @@ export function nutritionWeek(state: State, start: string, today: string, member
         (membersOn(state, date).some(({ id }) => id === member.id) && getAttendance(slot, member).status !== 'off')
       if (date <= today && (servings || expected)) {
         due++
-        if (recipe && servings && slot.preparation?.eatenBy.includes(member.id)) actual.push({ recipe, servings })
+        if (recipe && servings && slot.preparation?.eatenBy.includes(member.id)) actual.push({ recipe, servings, date })
         else unrecorded++
       }
       if (date >= today && recipe && servings && !slot.preparation?.eatenBy.includes(member.id)) {
-        planned.push({ recipe, servings })
+        planned.push({ recipe, servings, date })
       }
     }
   }
-  return { actual, planned, due, unrecorded }
+  const dailyLimitAlerts = weekDates(start).flatMap((date) => targetNutrients.flatMap((nutrient) => {
+    const target = member.nutritionTargets?.[nutrient]
+    if (!target || !('max' in target)) return []
+    const total = totalNutrient([...actual, ...planned].filter((entry) => entry.date === date), nutrient)
+    return total.value !== null && total.value > target.max ? [{ date, nutrient, amount: total.value, limit: target.max }] : []
+  }))
+  return { actual, planned, due, unrecorded, dailyLimitAlerts }
 }

@@ -1,4 +1,5 @@
-import { allergenFoods, combineMenu, findRecipe, foodIds, meals, primaryRecipe, recipes, type FoodId, type Recipe } from '../domain/catalog'
+import { allergenFoods, combineMenu, componentCategories, findRecipe, foodIds, meals, primaryRecipe, recipes, type FoodId, type Recipe } from '../domain/catalog'
+import { evaluateWeek, improvesWeek } from './weekly'
 import { scoreContext, scoreKeys, scoreRecipe, scoreWeights } from './score'
 import { addDays, weekDates, weekStarting } from '../domain/dates'
 import { getSlot, portions, saveSlot, type Slot, type State } from '../domain/state'
@@ -60,9 +61,41 @@ export function propose(state: State, slot: Slot, alternate = false, today = slo
   return ranked[0]?.recipe
 }
 
+function withComponents(state: State, slot: Slot, recipe: Recipe, today: string): Slot {
+  let selected: Slot = { ...slot, recipeId: recipe.id, componentIds: [] }
+  if (recipe.category !== 'main') return selected
+  const others = state.slots.filter((item) => item.date !== slot.date || item.meal !== slot.meal).flatMap((item) => {
+    const recipe = plannedRecipe(state, item)
+    return recipe ? [{ slot: item, recipe }] : []
+  })
+  const context = scoreContext(state, slot, others, today)
+  const score = (candidate: Slot) => {
+    const stats = scoreRecipe(state, candidate, recipe, context)
+    return stats.nutrition * 2 + stats.stock + stats.time / 2
+  }
+  // Add the staple first, then select a side and soup that fit the same constraints.
+  const categories = ['staple', ...componentCategories.filter((category) => category !== 'staple')]
+  for (const category of categories) {
+    const options = recipes.filter((dish) => dish.category === category).flatMap((dish) => {
+      const candidate = { ...selected, componentIds: [...selected.componentIds ?? [], dish.id] }
+      return constraints(state, candidate, recipe).length === 0 ? [{ candidate, points: score(candidate) }] : []
+    }).sort((first, second) => second.points - first.points)
+    if (options[0]) selected = options[0].candidate
+  }
+  return selected
+}
+
+function weekEntries(state: State, start: string) {
+  const days = new Set(weekDates(start))
+  return state.slots.filter((slot) => days.has(slot.date)).flatMap((slot) => {
+    const recipe = plannedRecipe(state, slot)
+    return recipe ? [{ slot, recipe }] : []
+  })
+}
+
 export function fillWeek(state: State, start: string, today: string) {
   let next = state
-  let filled = 0
+  const added: Slot[] = []
   let missing = 0
   for (const date of weekDates(start).filter((date) => date >= today)) {
     for (const meal of meals) {
@@ -70,15 +103,37 @@ export function fillWeek(state: State, start: string, today: string) {
       if (!slot.fixed && !slot.preparation && !slot.recipeId && portions(next, slot).total > 0) {
         const recipe = propose(next, slot, false, today)
         if (recipe) {
-          next = saveSlot(next, { ...slot, recipeId: recipe.id })
-          filled++
+          const selected = withComponents(next, slot, recipe, today)
+          next = saveSlot(next, selected)
+          added.push(selected)
         } else {
           missing++
         }
       }
     }
   }
-  return { state: next, filled, missing }
+
+  let evaluation = evaluateWeek(next, weekEntries(next, start), start, today)
+  for (const slot of added) {
+    if (slot.guests) continue
+    const primary = findRecipe(slot.recipeId)
+    const alternative = propose(next, { ...slot, componentIds: [] }, true, today)
+    const alternatives = [
+      ...(alternative ? [withComponents(next, slot, alternative, today)] : []),
+      ...(primary && slot.componentIds?.length ? [{ ...slot, componentIds: [] }] : []),
+    ]
+    for (const candidate of alternatives) {
+      const evaluated = saveSlot(next, candidate)
+      const result = evaluateWeek(evaluated, weekEntries(evaluated, start), start, today)
+      const reducesComponents = (candidate.componentIds?.length ?? 0) < (slot.componentIds?.length ?? 0)
+      if (reducesComponents && result.dailyExcess >= evaluation.dailyExcess) continue
+      if (improvesWeek(result, evaluation)) {
+        evaluation = result
+        next = evaluated
+      }
+    }
+  }
+  return { state: next, filled: added.length, missing }
 }
 
 export function plannedRecipe(state: State, slot: Slot) {

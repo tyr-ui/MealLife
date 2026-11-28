@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { adultReference } from '../src/domain/referenceTargets'
+import { evaluateWeek, improvesWeek } from '../src/planner/weekly'
 import { stockGrams } from '../src/domain/units'
 import { targetDeviation, targetsSchema } from '../src/domain/targets'
 import { findRecipe, foodIds, recipes, safetyNotes, type FoodId } from "../src/domain/catalog"
@@ -6,7 +8,7 @@ import { weekStarting } from '../src/domain/dates'
 import { finishCooking, recordPurchase, shoppingList, undoCooking } from '../src/domain/inventory'
 import { nutrientAmount, nutritionWeek, totalNutrient } from '../src/domain/nutrition'
 import { defaultState, getAttendance, getSlot, portions, saveSlot, stateSchema, type Lot, type State } from '../src/domain/state'
-import { availableRecipes, fillWeek, plannedRecipe, propose } from '../src/planner/planner'
+import { availableRecipes, constraints, fillWeek, plannedRecipe, propose } from '../src/planner/planner'
 
 const monday = '2026-11-23'
 const timestamp = '2026-11-23T10:00:00.000Z'
@@ -253,4 +255,48 @@ describe('週間献立の実用設定', () => {
     state.members[0]!.allergens = ['魚']
     expect(propose(state, slot)?.id).not.toBe('salmon-shio')
   })
+})
+
+describe('組み合わせ生成と週間評価', () => {
+  it('祝休日の空き枠を組み合わせ、既存料理と厳格な制約を守る', () => {
+    const sunday = '2026-11-29'
+    const state = defaultState()
+    state.settings.weekendMinutes = 60
+    state.members[0]!.allergens = ['魚', '卵']
+    state.recipePreferences = { 'pork-ginger': { favorite: true, rating: 5 } }
+    const saturday = '2026-11-28'
+    const original = saveSlot(state, { ...getSlot(state, saturday, 'dinner'), recipeId: 'natto-rice', fixed: true })
+    const result = fillWeek(original, monday, saturday)
+    const slot = getSlot(result.state, sunday, 'dinner')
+    const primary = findRecipe(slot.recipeId)!
+    expect(primary.id).toBe('pork-ginger')
+    expect(slot.componentIds?.map((id) => findRecipe(id)?.category).sort()).toEqual(['side', 'soup', 'staple'])
+    expect(constraints(result.state, slot, primary)).toEqual([])
+    expect(getSlot(result.state, saturday, 'dinner')).toMatchObject({ recipeId: 'natto-rice', fixed: true })
+    expect(fillWeek(original, monday, saturday).state).toEqual(result.state)
+  })
+
+  it('週合計が上限内でも、同じ日の上限超過を検出する', () => {
+    const state = defaultState()
+    state.members[0]!.nutritionTargets = { salt: { kind: 'max', max: 1.1 } }
+    const slots = [
+      { ...getSlot(state, monday, 'dinner'), recipeId: 'salmon-shio' },
+      { ...getSlot(state, monday, 'lunch'), recipeId: 'salmon-shio', people: { m1: { status: 'home' as const, servings: 1 } } },
+    ]
+    state.slots = slots
+    const entries = slots.map((slot) => ({ slot, recipe: plannedRecipe(state, slot)! }))
+    const result = evaluateWeek(state, entries, monday, monday)
+    expect(result.dailyExcess).toBeGreaterThan(0)
+    const alerts = nutritionWeek(state, monday, monday, state.members[0]!).dailyLimitAlerts
+    expect(alerts).toMatchObject([{ date: monday, nutrient: 'salt', limit: 1.1 }])
+    expect(improvesWeek({ ...result, cost: 0, dailyExcess: result.dailyExcess + 0.1 }, { ...result, cost: 1000 })).toBe(false)
+    expect(improvesWeek({ ...result, cost: 0, unknownMeasurements: 1 }, { ...result, cost: null })).toBe(false)
+  })
+})
+
+it('成人の参考値を2025年版の年齢・性別区分から取得する', () => {
+  expect(adultReference('18〜29歳', '男性')).toEqual({ protein: 65, fiber: 20, calcium: 800 })
+  expect(adultReference('65〜74歳', '男性')).toEqual({ protein: 60, fiber: 21, calcium: 750 })
+  expect(adultReference('75歳以上', '女性')).toEqual({ protein: 50, fiber: 17, calcium: 600 })
+  expect(adultReference('', '女性')).toBeUndefined()
 })

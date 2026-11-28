@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { addDays } from '../domain/dates'
+import { addDays, formatDay } from '../domain/dates'
 import { targetNutrients, targetText, trackedTargets } from '../domain/targets'
 import { membersOn } from '../domain/state'
 import { nutrients, nutrientLabels, nutritionWeek, totalNutrient, type Nutrient } from '../domain/nutrition'
@@ -54,6 +54,13 @@ export function Nutrition({ state, week, today, cloudMember, shiftWeek }: Screen
           return target ? <li key={key}>{trackedTargets[key][0]} {targetText(target, trackedTargets[key][1])}</li> : null
         })}
       </ul> : <p>設定で目標を入力できます。</p>}
+      {summary.dailyLimitAlerts.length > 0 && <section className="notice">
+        <h3>日別上限を超える見込み</h3>
+        <p>各日の記録・予定のうち、成分量が分かる料理の合計です。</p>
+        <ul>{summary.dailyLimitAlerts.map(({ date, nutrient, amount, limit }) => <li key={date + nutrient}>
+          {formatDay(date, true)} {trackedTargets[nutrient][0]} {amount.toFixed(1)} {trackedTargets[nutrient][1]}（上限 {limit}）
+        </li>)}</ul>
+      </section>}
       <p className="source">食品成分の出典 <a href="https://www.mext.go.jp/a_menu/syokuhinseibun/mext_00001.html">日本食品標準成分表（八訂）増補2023年</a>（2026年3月27日更新版の数値を抜粋・加工）</p>
     </section>
   </>
