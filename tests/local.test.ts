@@ -44,3 +44,15 @@ it('JSONの往復を許可し、壊れたJSON、旧形式、重複ID、負の在
     opened: null, at: new Date().toISOString(), location: '冷蔵', source: 'manual',
   }] }))).rejects.toThrow('無効')
 })
+
+it('参照先に実行可能なスキームや認証情報、SVG画像を含むJSONを拒否する', async () => {
+  for (const invalid of [
+    { url: 'javascript:void(0)' },
+    { url: 'https://example.com/', image: 'data:image/svg+xml;base64,AAAA' },
+    { url: 'https://user:password@example.com/' },
+    { url: 'not a valid url' },
+  ]) {
+    const data = { ...defaultState(), recipeLinks: [{ id: crypto.randomUUID(), title: 'サンプル', ...invalid }] }
+    await expect(loadBackup(new Blob([JSON.stringify(data)]))).rejects.toThrow('無効')
+  }
+})

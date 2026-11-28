@@ -1,4 +1,5 @@
 import composition from '../../data/food-composition.json'
+import { householdRecipes } from './householdRecipes'
 
 export const meals = ['breakfast', 'lunch', 'dinner', 'bento'] as const
 export type Meal = typeof meals[number]
@@ -34,6 +35,41 @@ export const foods = {
   oil: { name: 'オリーブ油', code: '14001', basis: '製品', aisle: '調味料', pack: 200, location: '常温' },
   soy: { name: 'こいくちしょうゆ', code: '17007', basis: '製品', aisle: '調味料', pack: 200, location: '常温' },
   salt: { name: '食塩', code: '17012', basis: '製品', aisle: '調味料', pack: 100, location: '常温' },
+  brownRice: { name: 'パック玄米', code: '01085', basis: '炊飯済みの玄米', aisle: '米・乾物', pack: 150, location: '常温' },
+  bread: { name: '角食パン', code: '01026', basis: '焼く前の製品', aisle: 'パン', pack: 360, location: '常温' },
+  udon: { name: 'ゆでうどん', code: '01039', basis: 'ゆでた麺の正味', aisle: '麺', pack: 200, location: '冷蔵' },
+  potato: { name: 'じゃがいも', code: '02017', basis: '皮・芽を除いた生の可食部', aisle: '野菜・果物', pack: 300, location: '常温' },
+  starch: { name: '片栗粉', code: '02034', basis: 'じゃがいもでん粉', aisle: '米・乾物', pack: 200, location: '常温' },
+  sugar: { name: '上白糖', code: '03003', basis: '製品', aisle: '調味料', pack: 500, location: '常温' },
+  firmTofu: { name: '木綿豆腐', code: '04032', basis: '製品', aisle: '豆腐・納豆', pack: 300, location: '冷蔵' },
+  aburaage: { name: '油揚げ', code: '04040', basis: '油抜き前の製品', aisle: '豆腐・納豆', pack: 60, location: '冷蔵' },
+  sesame: { name: 'いりごま', code: '05018', basis: 'いりごまの正味', aisle: '米・乾物', pack: 50, location: '常温' },
+  komatsuna: { name: '小松菜', code: '06086', basis: '根元を除いた生の可食部', aisle: '野菜・果物', pack: 170, location: '冷蔵' },
+  ginger: { name: 'しょうが', code: '06103', basis: '皮を除いた生の可食部', aisle: '野菜・果物', pack: 40, location: '冷蔵' },
+  daikon: { name: '大根', code: '06134', basis: '皮を除いた生の根', aisle: '野菜・果物', pack: 350, location: '冷蔵' },
+  onion: { name: 'たまねぎ', code: '06153', basis: '皮と根を除いた生の可食部', aisle: '野菜・果物', pack: 180, location: '常温' },
+  corn: { name: '冷凍コーン', code: '06178', basis: '冷凍の粒', aisle: '冷凍食品', pack: 250, location: '冷凍' },
+  eggplant: { name: 'なす', code: '06191', basis: 'へたを除いた生の可食部', aisle: '野菜・果物', pack: 220, location: '冷蔵' },
+  pepper: { name: 'ピーマン', code: '06245', basis: '種とへたを除いた生の可食部', aisle: '野菜・果物', pack: 120, location: '冷蔵' },
+  broccoli: { name: 'ブロッコリー', code: '06263', basis: '切り分けた生の花序', aisle: '野菜・果物', pack: 170, location: '冷蔵' },
+  spinach: { name: '冷凍ほうれん草', code: '06269', basis: '冷凍の葉', aisle: '冷凍食品', pack: 200, location: '冷凍' },
+  pumpkin: { name: '冷凍かぼちゃ', code: '06050', basis: '冷凍の可食部', aisle: '冷凍食品', pack: 300, location: '冷凍' },
+  shimeji: { name: 'ぶなしめじ', code: '08016', basis: '石づきを除いた生の可食部', aisle: '野菜・果物', pack: 90, location: '冷蔵' },
+  seaweed: { name: 'カットわかめ', code: '09044', basis: '乾燥、水戻し前', aisle: '米・乾物', pack: 25, location: '常温' },
+  nori: { name: '焼きのり', code: '09004', basis: '味付けなしの製品', aisle: '米・乾物', pack: 24, location: '常温' },
+  salmon: { name: '生鮭（しろさけ）', code: '10134', basis: '無塩、骨を除いた生の切り身', aisle: '魚', pack: 160, location: '冷蔵' },
+  mackerel: { name: 'さば水煮缶', code: '10164', basis: '水煮の固形部の目安', aisle: '缶詰', pack: 140, location: '常温' },
+  yellowtail: { name: 'ぶり', code: '10241', basis: '骨を除いた生の切り身', aisle: '魚', pack: 160, location: '冷蔵' },
+  beef: { name: '牛もも赤身', code: '11077', basis: '輸入牛もも赤肉の生重量', aisle: '肉', pack: 200, location: '冷蔵' },
+  pork: { name: '豚ロース', code: '11123', basis: '脂身つきの生重量', aisle: '肉', pack: 200, location: '冷蔵' },
+  chickenBreast: { name: '鶏むね肉（皮なし）', code: '11220', basis: '若鶏、皮を除いた生重量', aisle: '肉', pack: 250, location: '冷蔵' },
+  chickenThigh: { name: '鶏もも肉', code: '11221', basis: '若鶏、皮つき骨なしの生重量', aisle: '肉', pack: 250, location: '冷蔵' },
+  egg: { name: '鶏卵', code: '12004', basis: '殻を除いた全卵の生重量', aisle: '卵', pack: 300, location: '冷蔵' },
+  canola: { name: 'なたね油', code: '14008', basis: '製品', aisle: '調味料', pack: 400, location: '常温' },
+  sesameOil: { name: 'ごま油', code: '14002', basis: '製品', aisle: '調味料', pack: 150, location: '常温' },
+  mirin: { name: '本みりん', code: '16025', basis: '製品、加熱前', aisle: '調味料', pack: 300, location: '常温' },
+  vinegar: { name: '穀物酢', code: '17015', basis: '製品', aisle: '調味料', pack: 300, location: '常温' },
+  miso: { name: '米みそ（淡色辛みそ）', code: '17045', basis: 'だしなしの製品', aisle: '調味料', pack: 300, location: '冷蔵' },
 } as const satisfies Record<string, Food>
 export type FoodId = keyof typeof foods
 export function foodIds() {
@@ -42,18 +78,32 @@ export function foodIds() {
 }
 
 export const allergenFoods = {
-  大豆: ['tofu', 'natto', 'soy'],
-  小麦: ['soy', 'oats'],
-  乳: ['yogurt'],
-  魚: ['tuna'],
+  大豆: ['tofu', 'firmTofu', 'aburaage', 'natto', 'soy', 'miso'],
+  小麦: ['soy', 'oats', 'bread', 'udon', 'vinegar'],
+  乳: ['yogurt', 'bread'],
+  卵: ['egg', 'bread'],
+  魚: ['tuna', 'salmon', 'mackerel', 'yellowtail'],
+  さけ: ['salmon'],
+  さば: ['mackerel'],
+  ごま: ['sesame', 'sesameOil'],
+  鶏肉: ['chickenBreast', 'chickenThigh'],
+  豚肉: ['pork'],
+  牛肉: ['beef'],
   バナナ: ['banana'],
 } as const satisfies Record<string, readonly FoodId[]>
 export type Allergen = keyof typeof allergenFoods
 export const allergens = Object.keys(allergenFoods) as Allergen[]
 
+export const componentCategories = ['side', 'soup', 'staple'] as const
+export type RecipeCategory = 'main' | typeof componentCategories[number]
+export const categoryLabels = { main: '主菜', side: '副菜', soup: '汁物', staple: '主食' } as const
+export const foodSafetyReference = 'https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/0000126584.html'
+export const bentoSafetyReference = 'https://www.maff.go.jp/j/syouan/seisaku/foodpoisoning/lunchbox.html'
+
 export interface Recipe {
   id: string
   name: string
+  category?: RecipeCategory
   minutes: number
   tools: readonly Tool[]
   meals: readonly Meal[]
@@ -62,7 +112,7 @@ export interface Recipe {
   steps: readonly string[]
 }
 
-export const recipes: readonly Recipe[] = [
+const initialRecipes: readonly Recipe[] = [
   {
     id: 'banana-oats', name: 'バナナのヨーグルトオーツ', minutes: 8,
     tools: ['電子レンジ'], meals: ['breakfast'],
@@ -114,6 +164,51 @@ export const recipes: readonly Recipe[] = [
   },
 ]
 
+export const recipes = [...initialRecipes, ...householdRecipes]
+const recipeIndex = new Map(recipes.map((recipe) => [recipe.id, recipe]))
+
 export function findRecipe(id: string | null) {
-  return recipes.find((recipe) => recipe.id === id)
+  return id ? recipeIndex.get(id) : undefined
+}
+
+export function primaryRecipe(recipe: Recipe) {
+  return !recipe.category || recipe.category === 'main'
+}
+
+export function menuParts(primary: Recipe, componentIds: readonly string[] = []) {
+  return [primary, ...componentIds.flatMap((id) => {
+    const recipe = findRecipe(id)
+    return recipe ? [recipe] : []
+  })]
+}
+
+export function combineMenu(primary: Recipe, componentIds: readonly string[] = []): Recipe {
+  if (!componentIds.length) return primary
+  const parts = menuParts(primary, componentIds)
+  const grams: Recipe['grams'] = {}
+  for (const dish of parts) {
+    for (const food of foodIds()) {
+      const amount = dish.grams[food]
+      if (amount) grams[food] = (grams[food] ?? 0) + amount
+    }
+  }
+  return {
+    ...primary, grams,
+    minutes: parts.reduce((total, dish) => total + dish.minutes, 0),
+    tools: [...new Set(parts.flatMap((dish) => dish.tools))],
+    meals: meals.filter((meal) => parts.every((dish) => dish.meals.includes(meal))),
+  }
+}
+
+export function safetyNotes(recipe: Recipe) {
+  const ingredients = recipe.grams
+  const notes = [
+    '使う食品の期限・保存状態・原材料表示を確認し、調理後は早めに食べる。残す場合は浅い容器に小分けして速やかに冷蔵し、再加熱時は中心まで十分に加熱する。',
+  ]
+  if (['chickenBreast', 'chickenThigh', 'pork', 'beef', 'salmon', 'yellowtail'].some((id) => ingredients[id as FoodId])) {
+    notes.unshift('生の肉や魚に触れた手・器具は洗い、食べる直前の食材と分ける。中心部75℃で1分間以上を目安に十分に加熱する。')
+  }
+  if (ingredients.egg) notes.unshift('卵は調理の直前に割り、白身と黄身を中心まで十分に固める。')
+  if (recipe.meals.includes('bento')) notes.push('弁当は十分に冷ましてから詰め、保冷して早めに食べる。')
+  return notes
 }

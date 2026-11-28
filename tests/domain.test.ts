@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { findRecipe } from '../src/domain/catalog'
+import { findRecipe, foodIds, recipes, safetyNotes, type FoodId } from "../src/domain/catalog"
 import { weekStarting } from '../src/domain/dates'
 import { finishCooking, recordPurchase, shoppingList, undoCooking } from '../src/domain/inventory'
 import { nutrientAmount, nutritionWeek, totalNutrient } from '../src/domain/nutrition'
-import { defaultState, getSlot, portions, saveSlot, type Lot, type State } from '../src/domain/state'
+import { defaultState, getSlot, portions, saveSlot, stateSchema, type Lot, type State } from '../src/domain/state'
 import { availableRecipes, fillWeek, plannedRecipe } from '../src/planner/planner'
 
 const monday = '2026-11-23'
@@ -175,5 +175,44 @@ describe('初期版の回帰テスト', () => {
     }
     expect(() => undoCooking(changed, getSlot(changed, monday, 'dinner'), uuid(9))).toThrow('在庫量が補正')
     expect(nutritionWeek(changed, monday, '2026-11-25', changed.members[1]!).due).toBe(2)
+  })
+})
+
+describe('家庭料理カタログと組み合わせ', () => {
+  it('料理ID、食材ID、分量、手順、加熱説明を検証する', () => {
+    const indexed = new Set<string>()
+    for (const recipe of recipes) {
+      expect(indexed.has(recipe.id)).toBe(false)
+      indexed.add(recipe.id)
+      expect(recipe.steps.every((step) => step.length > 0)).toBe(true)
+      expect(recipe.steps.length).toBeGreaterThan(0)
+      expect(recipe.minutes).toBeGreaterThan(0)
+      for (const [ingredient, amount] of Object.entries(recipe.grams)) {
+        expect(foodIds().includes(ingredient as FoodId)).toBe(true)
+        expect(Number.isInteger(amount) && amount > 0).toBe(true)
+        expect(nutrientAmount(ingredient as FoodId, 'kcal', 100)).not.toBeNull()
+      }
+    }
+    expect(indexed.size).toBe(42)
+    expect(foodIds().length).toBe(49)
+    expect(safetyNotes(findRecipe('pork-ginger')!).join(' ')).toContain('75℃で1分間')
+    expect(safetyNotes(findRecipe('egg-omelet')!).join(' ')).toContain('白身と黄身')
+    expect(nutrientAmount('chickenBreast', 'protein', 100)).toBeCloseTo(23.3)
+  })
+
+  it('全料理の分量を購入・調理に反映し、副菜のアレルギーを検査する', () => {
+    const original = dinner()
+    const slot = { ...getSlot(original, monday, 'dinner'), recipeId: 'salmon-shio', componentIds: ['plain-rice'] }
+    const plan = saveSlot(original, slot)
+    const combined = plannedRecipe(plan, slot)!
+    expect(combined.grams).toMatchObject({ salmon: 120, rice: 150 })
+    const purchased = shoppingList(plan, monday, monday).reduce((next, item, index) =>
+      recordPurchase(next, monday, monday, item.foodId, item.grams, uuid(index + 1), timestamp), plan)
+    expect(() => finishCooking(purchased, slot, 'salmon-shio', 2, monday, uuid(9), timestamp)).toThrow('分量が変わりました')
+    const cooked = finishCooking(purchased, slot, 'salmon-shio', 2, monday, uuid(9), timestamp, undefined, ['plain-rice'])
+    expect(stateSchema.safeParse(cooked).success).toBe(true)
+    expect(cooked.lots.find(({ foodId }) => foodId === 'rice')?.grams).toBe(0)
+    const excluded = { ...plan, members: [{ ...plan.members[0]!, allergens: ['ごま' as const] }, plan.members[1]!] }
+    expect(plannedRecipe(excluded, { ...slot, componentIds: ['nori-rice'] })).toBeUndefined()
   })
 })

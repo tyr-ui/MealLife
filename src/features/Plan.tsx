@@ -1,8 +1,9 @@
-import { findRecipe, foodIds, foods, meals, mealLabels, type Meal } from '../domain/catalog'
+import { categoryLabels, combineMenu, componentCategories, findRecipe, foodIds, foods, foodSafetyReference, menuParts, meals, mealLabels, recipes, safetyNotes, type Meal, type Recipe } from '../domain/catalog'
 import { addDays, formatDay, weekDates } from '../domain/dates'
 import { finishCooking, shoppingList, undoCooking } from '../domain/inventory'
 import { getAttendance, getSlot, membersOn, portions, recipeAmounts, saveSlot, statusLabels, statuses, type Slot, type State } from '../domain/state'
 import { availableRecipes, constraints, fillWeek, plannedRecipe, propose } from '../planner/planner'
+import { RecipeLibrary } from './RecipeLibrary'
 import type { ScreenProps } from './context'
 
 export function WeekNavigation({ week, shiftWeek }: { week: string; shiftWeek: (delta: number) => void }) {
@@ -60,6 +61,7 @@ export function Plan({ state, commit, today, week, date, meal, selectDate, selec
   const slot = getSlot(state, date, meal)
   const recipe = findRecipe(slot.recipeId)
   const candidates = availableRecipes(state, slot)
+  const menu = recipe && combineMenu(recipe, slot.componentIds)
   const { total, reserve, late, people } = portions(state, slot)
   const reasons = recipe && !slot.preparation ? constraints(state, slot, recipe) : []
   const members = slot.preparation ? state.members.filter((member) => slot.preparation?.people[member.id]) : membersOn(state, date)
@@ -71,7 +73,8 @@ export function Plan({ state, commit, today, week, date, meal, selectDate, selec
       if (date < today) throw new Error('過去の予定は変更できません。')
       if (previous.preparation) throw new Error('調理を取り消してから予定を変更してください。')
       const updated = edit(previous, latest)
-      if (updated.guests !== previous.guests || updated.recipeId !== previous.recipeId) updated.guestsApprovedFor = undefined
+      if (updated.guests !== previous.guests || updated.recipeId !== previous.recipeId ||
+          (updated.componentIds ?? []).join() !== (previous.componentIds ?? []).join()) updated.guestsApprovedFor = undefined
       return { state: saveSlot(latest, updated) }
     })
   }
@@ -82,7 +85,25 @@ export function Plan({ state, commit, today, week, date, meal, selectDate, selec
       if (id && !availableRecipes(latest, previous).some((recipe) => recipe.id === id)) {
         throw new Error('この料理は現在の食事条件に合いません。')
       }
-      return { ...previous, recipeId: id }
+      return { ...previous, recipeId: id, componentIds: id ? previous.componentIds : [] }
+    })
+  }
+
+  function changeComponent(category: typeof componentCategories[number], selected: string) {
+    void changePlan((previous, latest) => {
+      const primary = findRecipe(previous.recipeId)
+      if (!primary || previous.fixed) throw new Error('主菜を選ぶか、献立の固定を解除してください。')
+      const componentIds = (previous.componentIds ?? []).filter((id) => findRecipe(id)?.category !== category)
+      if (selected) {
+        const dish = findRecipe(selected)
+        if (dish?.category !== category) throw new Error('料理区分が一致しません。')
+        componentIds.push(selected)
+      }
+      const updated = { ...previous, componentIds }
+      if (selected && constraints(latest, updated, primary).length) {
+        throw new Error('組み合わせが現在の食事条件を満たしません。')
+      }
+      return updated
     })
   }
 
@@ -178,13 +199,25 @@ export function Plan({ state, commit, today, week, date, meal, selectDate, selec
     <section className="panel">
       <h2>料理</h2>
       {!slot.preparation && date >= today && <>
-        <label>サンプルレシピ
+        <label>主菜・一皿料理
           <select value={slot.recipeId ?? ''} onChange={(event) => choose(event.currentTarget.value || null)} disabled={slot.fixed || !total}>
             <option value="">料理を選ぶ</option>
             {recipe && reasons.length > 0 && <option value={recipe.id}>{recipe.name}（条件外）</option>}
             {candidates.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
           </select>
         </label>
+        {recipe && total > 0 && <div className="stacked-form">
+          {componentCategories.map((category) => {
+            const selected = slot.componentIds?.find((id) => findRecipe(id)?.category === category)
+            const options = recipes.filter((dish) => dish.category === category && dish.meals.includes(meal))
+            return <label key={category}>{categoryLabels[category]}
+              <select value={selected ?? ''} disabled={slot.fixed} onChange={(event) => changeComponent(category, event.currentTarget.value)}>
+                <option value="">追加しない</option>
+                {options.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
+              </select>
+            </label>
+          })}
+        </div>}
         <div className="button-row">
           <button type="button" disabled={!total || slot.fixed} onClick={() => void changePlan((previous, latest) => {
             if (previous.fixed) throw new Error('固定された献立です。')
@@ -200,24 +233,42 @@ export function Plan({ state, commit, today, week, date, meal, selectDate, selec
         {total > 0 && !candidates.length && <p className="notice">食事区分・器具・時間・食材の条件に合うサンプルがありません。</p>}
         {reasons.length > 0 && <p className="notice" role="status">{reasons.join('。')}。この料理は買い物と栄養の集計から外れます。</p>}
       </>}
-      {recipe && <article className="recipe">
+      {recipe && menu && <article className="recipe">
         <h3>{recipe.name}</h3>
         <p>{recipe.description}</p>
-        <p className="muted">{recipe.minutes}分 ／ {recipe.tools.join('・') || '加熱器具なし'}</p>
+        <label className="check"><input type="checkbox" checked={state.recipePreferences?.[recipe.id]?.favorite ?? false}
+          onChange={(event) => {
+            const favorite = event.currentTarget.checked
+            void commit((latest) => ({ state: { ...latest, recipePreferences: {
+              ...latest.recipePreferences, [recipe.id]: { favorite, rating: latest.recipePreferences?.[recipe.id]?.rating ?? null },
+            } } }))
+          }} />お気に入り</label>
+        <label className="compact-label">評価
+          <select aria-label="料理の評価" value={state.recipePreferences?.[recipe.id]?.rating ?? ''}
+            onChange={(event) => {
+              const rating = Number(event.currentTarget.value) || null
+              void commit((latest) => ({ state: { ...latest, recipePreferences: {
+                ...latest.recipePreferences, [recipe.id]: { favorite: latest.recipePreferences?.[recipe.id]?.favorite ?? false, rating },
+              } } }))
+            }}>
+            <option value="">未評価</option>
+            {[1, 2, 3, 4, 5].map((score) => <option key={score}>{score}</option>)}
+          </select>
+        </label>
+        <p className="muted">調理時間の目安 合計{menu.minutes}分 ／ {menu.tools.join('・') || '加熱器具なし'}</p>
         <details>
           <summary>材料と作り方</summary>
-          <p>可食部の重量（{total ? total + ' 人前' : '1 人前'}）</p>
-          <ul>{foodIds().filter((food) => recipe.grams[food]).map((food) =>
-            <li key={food}>{foods[food].name} {recipeAmounts(recipe.grams, total || 1)[food]} g</li>)}</ul>
-          <ol>{recipe.steps.map((step) => <li key={step}>{step}</li>)}</ol>
-          <p className="muted">サンプルレシピ。商品の原材料表示、加熱・保存方法を確認してください。</p>
+          {menuParts(recipe, slot.componentIds).map((dish) => <RecipeInstructions key={dish.id} dish={dish} servings={total || 1} />)}
+          <ul>{safetyNotes(menu).map((note) => <li key={note}>{note}</li>)}</ul>
+          <p className="muted">出典 MealLife独自レシピ。<a href={foodSafetyReference} target="_blank" rel="noreferrer">家庭の食中毒予防（厚生労働省）</a></p>
         </details>
         {slot.guests > 0 && !slot.preparation && date >= today && !reasons.length &&
           <label className="check"><input type="checkbox" checked={slot.guestsApprovedFor === recipe.id}
             onChange={(event) => {
               const checked = event.currentTarget.checked
               void changePlan((previous) => {
-                if (previous.recipeId !== recipe.id || previous.guests !== slot.guests) {
+                if (previous.recipeId !== recipe.id || previous.guests !== slot.guests ||
+                    (previous.componentIds ?? []).join() !== (slot.componentIds ?? []).join()) {
                   throw new Error('来客の人数または料理が変わりました。')
                 }
                 return { ...previous, guestsApprovedFor: checked ? recipe.id : undefined }
@@ -225,7 +276,7 @@ export function Plan({ state, commit, today, week, date, meal, selectDate, selec
             }} />来客全員に食事制限を確認し、この料理の材料・調理条件を確認した</label>}
         {!slot.preparation && date === today && !reasons.length && (!slot.guests || slot.guestsApprovedFor === recipe.id) && <button type="button" className="primary"
           onClick={() => void commit((latest) => ({
-            state: finishCooking(latest, getSlot(latest, date, meal), recipe.id, total, today, crypto.randomUUID(), new Date().toISOString(), people),
+            state: finishCooking(latest, getSlot(latest, date, meal), recipe.id, total, today, crypto.randomUUID(), new Date().toISOString(), people, slot.componentIds),
             message: '調理済みとして記録しました。',
           }))}>調理完了・在庫を減らす</button>}
         {slot.preparation && (() => {
@@ -257,5 +308,18 @@ export function Plan({ state, commit, today, week, date, meal, selectDate, selec
       </article>}
       {shoppingList(state, week, today).length > 0 && <p className="muted">週の不足食材は買い物タブで確認できます。</p>}
     </section>
+    <RecipeLibrary state={state} commit={commit} />
   </>
+}
+
+function RecipeInstructions({ dish, servings }: { dish: Recipe; servings: number }) {
+  const amounts = recipeAmounts(dish.grams, servings)
+  return <section>
+    <h4>{dish.name}</h4>
+    <p>可食部の重量（{servings} 人前）</p>
+    <ul>{foodIds().filter((food) => amounts[food]).map((food) =>
+      <li key={food}>{foods[food].name} {amounts[food]} g</li>)}</ul>
+    <p className="muted">手順中の水分量は1人分です。人数に合わせて調整してください。</p>
+    <ol>{dish.steps.map((step) => <li key={step}>{step}</li>)}</ol>
+  </section>
 }

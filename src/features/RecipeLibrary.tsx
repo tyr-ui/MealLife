@@ -1,0 +1,58 @@
+import { useState, type FormEvent } from 'react'
+import { recipeLinkSchema, readRecipeImage } from '../domain/recipeLinks'
+import type { ScreenProps } from './context'
+
+export function RecipeLibrary({ state, commit }: Pick<ScreenProps, 'state' | 'commit'>) {
+  const [issue, setIssue] = useState('')
+  const references = state.recipeLinks ?? []
+
+  async function addReference(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setIssue('')
+    const form = event.currentTarget
+    const fields = new FormData(form)
+    const file = fields.get('image')
+    try {
+      const image = file instanceof File && file.size ? await readRecipeImage(file) : undefined
+      const result = recipeLinkSchema.safeParse({
+        id: crypto.randomUUID(), title: fields.get('title'), url: fields.get('url'), image,
+      })
+      if (!result.success) throw new Error('料理名と、ユーザー名やパスワードを含まないURLを入力してください。')
+      const link = { ...result.data, url: new URL(result.data.url).href }
+      const saved = await commit((latest) => {
+        const links = latest.recipeLinks ?? []
+        if (links.some(({ url }) => new URL(url).href === link.url)) throw new Error('このURLは登録済みです。')
+        if (links.length >= 30) throw new Error('参照レシピは30件まで登録できます。')
+        return { state: { ...latest, recipeLinks: [...links, link] }, message: 'レシピの参照先を保存しました。' }
+      })
+      if (saved) form.reset()
+    } catch (error) {
+      setIssue(error instanceof Error ? error.message : '参照先を保存できませんでした。')
+    }
+  }
+
+  return <section className="panel">
+    <h2>レシピの参照先</h2>
+    <p>登録先のURLを開いてレシピを確認できます。参照先は端末に保存されます。</p>
+    {references.length > 0 && <ul className="clean-list">{references.map((link) => <li key={link.id} className="summary-row">
+      <div>
+        {link.image && <img className="recipe-image" src={link.image} alt={link.title + 'の完成イメージ'} loading="lazy" />}
+        <a href={link.url} rel="noreferrer noopener" target="_blank">{link.title}</a>
+        <p>{new URL(link.url).hostname}</p>
+      </div>
+      <button type="button" aria-label={link.title + 'の参照先を削除'} onClick={() => void commit((latest) =>
+        ({ state: { ...latest, recipeLinks: latest.recipeLinks?.filter((item) => item.id !== link.id) } }))}>削除</button>
+    </li>)}</ul>}
+    <details>
+      <summary>新しい参照先を登録</summary>
+      <form className="stacked-form" onSubmit={(event) => void addReference(event)}>
+        <label>料理名<input name="title" required maxLength={80} /></label>
+        <label>参照URL<input name="url" type="url" required maxLength={2048} /></label>
+        <label>完成イメージ（任意）<input name="image" type="file" accept="image/png,image/jpeg,image/webp" /></label>
+        <p className="muted">自分で撮影した画像か、利用許諾のある画像を選んでください。128 KBまで保存できます。</p>
+        {issue && <p role="alert">{issue}</p>}
+        <button type="submit">参照先を保存</button>
+      </form>
+    </details>
+  </section>
+}

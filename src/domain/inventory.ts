@@ -68,12 +68,13 @@ export function recordPurchase(state: State, start: string, today: string, foodI
   }] }
 }
 
-export function finishCooking(state: State, slot: Slot, expectedRecipe: string, expectedServings: number, today: string, id: string, at: string, expectedPeople?: ReturnType<typeof portions>['people']) {
+export function finishCooking(state: State, slot: Slot, expectedRecipe: string, expectedServings: number, today: string, id: string, at: string, expectedPeople?: ReturnType<typeof portions>['people'], expectedComponents: readonly string[] = []) {
   if (slot.preparation) return state
   if (slot.date !== today) throw new Error('調理を記録できるのは今日の献立です。')
   const recipe = plannedRecipe(state, slot)
   const { total, people } = portions(state, slot)
   if (!recipe || recipe.id !== expectedRecipe || total !== expectedServings ||
+      (slot.componentIds ?? []).join() !== expectedComponents.join() ||
       (expectedPeople && state.members.some(({ id }) => people[id] !== expectedPeople[id]))) {
     throw new Error('献立や分量が変わりました。内容を確認してください。')
   }
