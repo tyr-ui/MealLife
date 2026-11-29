@@ -13,7 +13,7 @@ directory=$(cd "$(dirname "$0")" && pwd)
 
 bash "$directory/check-spark.sh"
 number=$(gcloud projects describe "$project" --format='value(projectNumber)')
-[[ "$number" =~ ^[1-9][0-9]+$ ]]
+[[ "$number" == 43116334429 ]]
 
 gcloud services enable --project="$project" iam.googleapis.com iamcredentials.googleapis.com \
   sts.googleapis.com firebasehosting.googleapis.com firebaserules.googleapis.com \

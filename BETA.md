@@ -51,6 +51,6 @@ Node.js 24、Java 21、Playwright WebKitを使用。`npm run test:firebase` は�
 
 初期設定は管理者が一度行います。Google Cloud CLI、Bash、jqのある管理者環境で `bash scripts/setup-deploy-identity.sh` を実行します。Cloud Billingの読み取りAPIが無効で確認に失敗した場合は、`meallife` で `cloudbilling.googleapis.com` を有効にしてから再実行します。請求先のリンクがある場合は停止します。
 
-出力のプロジェクト番号を、このリポジトリのActions変数 `MEALLIFE_PROJECT_NUMBER` に登録します。GitHub CLIにリポジトリの管理権限がある環境では、`gcloud projects describe meallife --format='value(projectNumber)' | gh variable set MEALLIFE_PROJECT_NUMBER --repo tyr-ui/MealLife` で転記できます。これは公開識別子です。デプロイ用アカウントはリポジトリ・所有者の数値ID、mainのpush、対象ワークフローが一致する場合に限り短時間利用できます。JSON秘密鍵の作成は不要です。
+ワークフローにはFirebaseコンソールで確認した `meallife` のプロジェクト番号 `43116334429` を設定済みです。デプロイ用アカウントはリポジトリ・所有者の数値ID、mainのpush、対象ワークフローが一致する場合に限り短時間利用できます。JSON秘密鍵の作成は不要です。
 
 非公開リポジトリのActionsにはGitHubアカウントの無料枠を使用します。超過分の支払いが有効なアカウントでは、MealLifeに適用されるActionsの支出予算を0ドル、到達時に使用を停止する設定にします。[GitHubの予算と停止設定](https://docs.github.com/en/billing/how-tos/set-up-budgets)
