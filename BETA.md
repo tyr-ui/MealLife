@@ -44,3 +44,13 @@ Codespacesを使えない場合は、SafariでGitHubの **Code → Download ZIP*
 ## ローカルの検証
 
 Node.js 24、Java 21、Playwright WebKitを使用。`npm run test:firebase` は本人と相手の設定の書き分け、第三者アクセス、競合、切断中の取引、移行を検証します。`npm run test:beta` はHosting・認証・Firestoreのエミュレーター上で2セッションの利用を検証します。実在のGoogleアカウントとiPhoneホーム画面からの動作は公開先で確認します。
+
+## GitHub Actionsからの本番公開
+
+`main` のpushで既存CIが成功すると、同じコミットから本番をビルドして `meallife` のFirestore Rules・インデックス・Hostingへ配信します。PRではテストのみ実行します。公開ジョブは直列に実行し、開始時点で古くなったコミットをスキップします。公開後は配信先のHTMLをビルド結果と照合します。
+
+初期設定は管理者が一度行います。Google Cloud CLI、Bash、jqのある管理者環境で `bash scripts/setup-deploy-identity.sh` を実行します。Cloud Billingの読み取りAPIが無効で確認に失敗した場合は、`meallife` で `cloudbilling.googleapis.com` を有効にしてから再実行します。請求先のリンクがある場合は停止します。
+
+ワークフローにはFirebaseコンソールで確認した `meallife` のプロジェクト番号 `43116334429` を設定済みです。デプロイ用アカウントはリポジトリ・所有者の数値ID、mainのpush、対象ワークフローが一致する場合に限り短時間利用できます。JSON秘密鍵の作成は不要です。
+
+非公開リポジトリのActionsにはGitHubアカウントの無料枠を使用します。超過分の支払いが有効なアカウントでは、MealLifeに適用されるActionsの支出予算を0ドル、到達時に使用を停止する設定にします。[GitHubの予算と停止設定](https://docs.github.com/en/billing/how-tos/set-up-budgets)

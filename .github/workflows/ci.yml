@@ -30,3 +30,64 @@ jobs:
       - run: npx playwright install --with-deps chromium webkit
       - run: npm run test:e2e
       - run: npm run test:beta
+
+  deploy:
+    needs: checks
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository_id == '1474491403'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: meallife-production
+      cancel-in-progress: false
+    steps:
+      - name: Confirm the tested commit is still main
+        id: revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh api repos/tyr-ui/MealLife/git/ref/heads/main --jq .object.sha)
+          if [[ "$latest" == "$GITHUB_SHA" ]]; then
+            echo 'current=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'A newer main commit supersedes this release.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        if: steps.revision.outputs.current == 'true'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: steps.revision.outputs.current == 'true'
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci --no-audit --no-fund
+        if: steps.revision.outputs.current == 'true'
+      - name: Authenticate to meallife
+        if: steps.revision.outputs.current == 'true'
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          project_id: meallife
+          workload_identity_provider: projects/43116334429/locations/global/workloadIdentityPools/meallife-actions/providers/github
+          service_account: meallife-deploy@meallife.iam.gserviceaccount.com
+      - name: Check Spark and release to Firebase
+        if: steps.revision.outputs.current == 'true'
+        run: |
+          bash scripts/check-spark.sh
+          npm run deploy:beta -- --deploy --project meallife
+      - name: Verify the published build
+        if: steps.revision.outputs.current == 'true'
+        run: |
+          for attempt in {1..6}; do
+            if curl --fail --silent --show-error --max-time 15 \
+                "https://meallife.firebaseapp.com/?release=$GITHUB_SHA" -o "$RUNNER_TEMP/meallife-live.html" &&
+                cmp -s dist/index.html "$RUNNER_TEMP/meallife-live.html"; then
+              echo "Published $GITHUB_SHA to https://meallife.firebaseapp.com" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo 'Published HTML did not match the tested release.' >&2
+          exit 1
