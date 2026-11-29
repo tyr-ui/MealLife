@@ -17,6 +17,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - run: bash -n scripts/setup-github-wif.sh
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
