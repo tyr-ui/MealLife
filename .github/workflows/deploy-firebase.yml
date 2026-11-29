@@ -1,0 +1,52 @@
+name: Firebase production (manual)
+on:
+  workflow_dispatch:
+    inputs:
+      project_number:
+        description: 'Firebase project number (or set FIREBASE_PROJECT_NUMBER repository variable)'
+        required: false
+        type: string
+      deploy:
+        description: 'Publish Hosting and replace Firestore rules with reviewed main; unchecked = read-only check'
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: firebase-production
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main' && github.repository_id == '1474491403'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      FIREBASE_PROJECT_NUMBER: ${{ inputs.project_number || vars.FIREBASE_PROJECT_NUMBER }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Validate project number
+        run: '[[ "$FIREBASE_PROJECT_NUMBER" =~ ^[0-9]+$ ]]'
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Authenticate without a stored key
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          project_id: meallife
+          workload_identity_provider: projects/${{ env.FIREBASE_PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github-firebase-deploy/providers/github-main
+          service_account: github-firebase-deploy@meallife.iam.gserviceaccount.com
+      - name: Check Firebase configuration
+        run: npm run deploy:beta -- --check --project meallife
+      - name: Deploy approved main
+        if: inputs.deploy == true
+        run: npm run deploy:beta -- --deploy --project meallife
