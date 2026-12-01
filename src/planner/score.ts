@@ -89,7 +89,7 @@ export function scoreRecipe(state: State, slot: Slot, recipe: Recipe, context: R
       }
       // When today's external intake is recorded, prefer a same-day energy/protein fit.
       // Unknown recorded nutrients cannot be treated as a deficit.
-      const useDaily = (outsideToday.length > 0 && (nutrient === 'kcal' || nutrient === 'protein')) || (nutrient === 'kcal' && member.activityDays?.some(row=>row.date===slot.date))
+      const useDaily = (outsideToday.length > 0 && (['kcal','protein','fat','carb'].includes(nutrient))) || (nutrient === 'kcal' && member.activityDays?.some(row=>row.date===slot.date))
       const base = useDaily ? daily : previous
       const days = useDaily ? 1 : dates.size
       if (extra.value === null || extra.missing || base.missing) continue

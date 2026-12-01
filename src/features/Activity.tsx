@@ -6,8 +6,8 @@ import type {Member} from '../domain/state'
 import type {Commit} from '../data/useHousehold'
 export function Activity({member,today,week,commit}:{member:Member;today:string;week:string;commit:Commit}){
  const [date,setDate]=useState(today)
- const [kind,setKind]=useState<ActivityDay['kind']>('usual')
- const [extra,setExtra]=useState('0')
+ const [kind,setKind]=useState<ActivityDay['kind']>(()=>member.activityDays?.find(r=>r.date===today)?.kind??'usual')
+ const [extra,setExtra]=useState(()=>String(member.activityDays?.find(r=>r.date===today)?.extraKcal??0))
  const [busy,setBusy]=useState(false)
  const [error,setError]=useState('')
  const rows=member.activityDays??[]

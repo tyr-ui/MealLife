@@ -202,3 +202,10 @@ it('活動量の記録も本人の文書に保存し共有文書を更新しな�
  await updateCloudHousehold(owner,{shared:1,personal:0},state=>({state:{...state,members:state.members.map(m=>m.id==='m1'?{...m,activityDays:[day]}:m)}}));
  expect((await getDocFromServer(refs.shared)).data()).toEqual(before);expect(decodePersonal((await getDocFromServer(refs.personal)).data()!.json).activityDays).toEqual([day]);await assertFails(getDocFromServer(doc(partner.db,refs.personal.path)));
 });
+
+it('PFC目標と体重・生活目標は本人専用の文書に保存する',async()=>{
+ const owner=await readMembership(client('sample-a'),group,'sample-a'),partner=await readMembership(client('sample-b'),group,'sample-b');await createCloudHousehold(owner);const refs=cloudReferences(owner);const before=(await getDocFromServer(refs.shared)).data();
+ const wellness={goal:'muscle' as const,targetKg:60,weights:[{date:today,kg:55}]};
+ await updateCloudHousehold(owner,{shared:1,personal:0},state=>({state:{...state,members:state.members.map(m=>m.id==='m1'?{...m,wellness,nutritionTargets:{fat:{kind:'max' as const,max:70},carb:{kind:'min' as const,min:200}}}:m)}}));
+ expect((await getDocFromServer(refs.shared)).data()).toEqual(before);const personal=decodePersonal((await getDocFromServer(refs.personal)).data()!.json);expect(personal.wellness).toEqual(wellness);expect(personal.targets?.fat).toEqual({kind:'max',max:70});await assertFails(getDocFromServer(doc(partner.db,refs.personal.path)));
+});
