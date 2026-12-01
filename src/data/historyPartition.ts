@@ -79,11 +79,10 @@ export function partitionSharedHistory(state:State,today:string,me:HouseholdMemb
  const partitioned={active,slots,lots}
  const recovered=restoreSharedHistory(partitioned)
  if(JSON.stringify(recovered)!==JSON.stringify(original))throw Error('復元した履歴が元の記録と一致しません。')
- const {members: _before,...before}=original
- const {members: _after,...after}=active
+ const planBytes=(value:State)=>jsonBytes({...value,members:undefined})
  const chunks=[...slots.archived,...lots.archived]
  return {partitioned,report:{
-  cutoff,originalBytes:jsonBytes(before),activeBytes:jsonBytes(after),limit:sharedLimit,
+  cutoff,originalBytes:planBytes(original),activeBytes:planBytes(active),limit:sharedLimit,
   archivedSlots:slots.count-slots.active.length,archivedLots:lots.count-lots.active.length,
   chunks:chunks.length,largestChunk:Math.max(0,...chunks.map(jsonBytes)),
   months:[...new Set(chunks.map(chunk=>chunk.month))].sort(),
