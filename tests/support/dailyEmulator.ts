@@ -1,12 +1,13 @@
 // Isolated emulator prototype: active-window writes, not a production migration.
 import { doc,getDocFromServer,runTransaction } from 'firebase/firestore'
 import { cloudReferences,updateCloudDocuments,type CloudSession } from '../../src/data/cloud'
-import { decodePersonal,decodeShared,joinShared,encodeShared,sharedDocumentSchema,personalLimit,dataJson } from '../../src/data/sharedState'
+import { decodePersonal,decodeShared,joinShared,splitSharedState,encodeShared,sharedDocumentSchema,personalLimit,dataJson } from '../../src/data/sharedState'
 import { addDays } from '../../src/domain/dates'
 import { stateSchema } from '../../src/domain/state'
+import { mergeGenerationMonth,validateGenerations,type Generation } from '../../src/data/generationHistory'
 import type { Update } from '../../src/data/local'
 import { parseArchiveManifest,verifyArchiveManifest } from '../../src/data/archiveSnapshot'
-import { verifyOwnArchiveTrial,saveArchiveTrial,saveOwnArchiveTrial } from './archiveEmulator'
+import { verifyOwnArchiveTrial,saveArchiveTrial,saveOwnArchiveTrial,readArchiveTrialMonth } from './archiveEmulator'
 
 export function dailyReferences(session:CloudSession,id:string){
  if(!process.env.FIRESTORE_EMULATOR_HOST||session.db.app.options.projectId!=='demo-meallife'||!/^[a-zA-Z0-9_-]{1,64}$/.test(id))throw Error('エミュレーター専用です。')
@@ -84,4 +85,23 @@ export async function prepareRollover(session:CloudSession,previous:string,next:
  if(session.member==='m1')await saveArchiveTrial(session,next,today,source)
  else await saveOwnArchiveTrial(session,next,today,source)
  return prepareDailySeed(session,next,source)
+}
+
+export async function readGenerationMonth(session:CloudSession,generations:Generation[],month:string){
+ const chain=validateGenerations(generations)
+ const latest=chain.at(-1)!
+ const lockRef=doc(session.db,'households',session.household,'migrationControl','lock')
+ const before=(await getDocFromServer(lockRef)).data()
+ if(before?.mode!=='daily'||before.trial!==latest.id||before.cutoff!==latest.cutoff)throw Error('現行の履歴世代が一致しません。')
+ const periods=await Promise.all(chain.map(async generation=>{
+  const ref=doc(session.db,'households',session.household,'archiveTrials',generation.id)
+  const manifest=parseArchiveManifest((await getDocFromServer(ref)).data()?.json)
+  if(manifest.cutoff!==generation.cutoff)throw Error('履歴世代の基準日が一致しません。')
+  return readArchiveTrialMonth(session,generation.id,month)
+ }))
+ const current=await readDailyTrial(session,latest.id)
+ const after=(await getDocFromServer(lockRef)).data()
+ if(JSON.stringify(before)!==JSON.stringify(after))throw Error('履歴世代が変更されました。')
+ const result=mergeGenerationMonth(chain,periods,splitSharedState(current.state,session.member),session.member,month)
+ return {...result,generations:chain.length,partReads:periods.reduce((sum,p)=>sum+p.reads.sharedParts+p.reads.personalParts,0)}
 }
