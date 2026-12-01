@@ -12,6 +12,7 @@ import { StockFinder } from './StockFinder'
 import { stockRecipeCandidates } from '../planner/stockFinder'
 import { queryMatches, recipeNameMatches } from '../domain/recipeQuery'
 import { portionSuggestion } from '../domain/energyEstimate'
+import { personalMealOptions } from '../domain/personalMealOptions'
 import type { ScreenProps } from './context'
 
 export function WeekNavigation({ week, shiftWeek }: { week: string; shiftWeek: (delta: number) => void }) {
@@ -286,7 +287,7 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
         </>}
         {!slot.fixed && !slot.preparation && !slot.guests && date>=today && !reasons.length && members.filter(member=>(!cloudMember||member.id===cloudMember)&&people[member.id]).map(member=><section key={member.id}>
           <h4>{member.name}の分量</h4>
-          <PortionSuggestion key={date+meal+recipe.id+(slot.componentIds??[]).join(',')+member.id} menu={menu} servings={people[member.id]!} apply={target=>void changePlan((previous,latest)=>{
+          <PortionSuggestion key={date+meal+recipe.id+(slot.componentIds??[]).join(',')+member.id} menu={menu} servings={people[member.id]!} state={state} slot={slot} member={member} today={today} apply={target=>void changePlan((previous,latest)=>{
             if(previous.fixed||previous.guests||previous.recipeId!==slot.recipeId||(previous.componentIds??[]).join()!==(slot.componentIds??[]).join())throw Error('献立が変更されました。再試算してください。')
             const own=latest.members.find(m=>m.id===member.id)
             const primary=resolveSlotRecipe(previous)
@@ -295,6 +296,8 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
             if(attendance.servings!==people[member.id])throw Error('分量が変更されました。')
             const result=portionSuggestion(combineMenu(primary,previous.componentIds),target)
             if(!result||result.limited)throw Error('分量を再試算してください。')
+            const bounds=personalMealOptions(latest,previous,combineMenu(primary,previous.componentIds),own,today,target,result.servings)?.portionLimits
+            if(!bounds||bounds.exceeded.length||bounds.incomplete)throw Error('栄養目標または同日の食事が変更されました。分量を再確認してください。')
             const updated={...previous,people:{...previous.people,[own.id]:{...attendance,servings:result.servings}}}
             if(constraints(latest,updated,primary).length)throw Error('食事の条件を満たしません。')
             return updated
