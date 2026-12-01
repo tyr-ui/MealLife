@@ -21,6 +21,9 @@ interface Food {
 }
 
 export const foods = {
+  pasta: { name: '乾燥スパゲッティ', code: '01063', basis: 'ゆでる前の乾燥重量', aisle: '麺', pack: 500, location: '常温' },
+  milk: { name: '普通牛乳', code: '13003', basis: '製品の重量g（mlではない）', aisle: '乳製品', pack: 1000, location: '冷蔵' },
+  maitake: { name: 'まいたけ', code: '08028', basis: '石づきを除いた生の可食部', aisle: '野菜・果物', pack: 90, location: '冷蔵' },
   rice: { name: 'パックごはん', code: '01088', basis: '炊飯済み', aisle: '米・乾物', pack: 150, location: '常温' },
   oats: { name: 'オートミール', code: '01004', basis: '乾燥', aisle: '米・乾物', pack: 300, location: '常温' },
   tofu: { name: '絹ごし豆腐', code: '04033', basis: '製品', aisle: '豆腐・納豆', pack: 150, location: '冷蔵' },
@@ -82,8 +85,8 @@ export function foodIds() {
 
 export const allergenFoods = {
   大豆: ['tofu', 'firmTofu', 'aburaage', 'natto', 'soy', 'miso'],
-  小麦: ['soy', 'oats', 'bread', 'udon', 'vinegar'],
-  乳: ['yogurt', 'bread'],
+  小麦: ['soy', 'oats', 'bread', 'udon', 'vinegar', 'pasta'],
+  乳: ['yogurt', 'bread', 'milk'],
   卵: ['egg', 'bread'],
   魚: ['tuna', 'salmon', 'mackerel', 'yellowtail'],
   さけ: ['salmon'],
