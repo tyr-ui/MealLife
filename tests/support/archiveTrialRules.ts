@@ -27,3 +27,24 @@ export const trialRules = `
         }
       }
 `
+
+// Apply only inside the emulator. Administrator-controlled freeze; no client
+// can create, modify, or remove the lock. A present lock fails closed.
+export function archiveTestRules(original:string){
+ const marker='      // Household membership is provisioned'
+ if(!original.includes(marker))throw Error('Rules marker missing')
+ const gate=`
+      function legacyWritable() {
+        return !exists(/databases/$(database)/documents/households/$(household)/migrationControl/lock);
+      }
+      match /migrationControl/lock {
+        allow get: if isMember(household);
+      }
+ `
+ const legacy=original.replace('allow create: if isOwner(household) && validPlan()', 'allow create: if legacyWritable() && isOwner(household) && validPlan()')
+  .replace('allow update: if isMember(household) && validPlan()', 'allow update: if legacyWritable() && isMember(household) && validPlan()')
+  .replace('allow create: if isMember(household) && request.auth.uid == uid &&','allow create: if legacyWritable() && isMember(household) && request.auth.uid == uid &&')
+  .replace('allow update: if isMember(household) && request.auth.uid == uid &&','allow update: if legacyWritable() && isMember(household) && request.auth.uid == uid &&')
+ if((legacy.match(/if legacyWritable\(\)/g)??[]).length!==4)throw Error('Legacy write gates incomplete')
+ return legacy.replace(marker,()=>gate+trialRules+'\n'+marker)
+}
