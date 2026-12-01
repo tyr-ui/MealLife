@@ -1,24 +1,19 @@
 import { validCookingMinutes } from '../planner/cookingTime'
 import { allocate, inventoryPool } from './allocation'
-import { foodIds, foods, meals, type FoodId } from './catalog'
+import { foodIds, foods, type FoodId } from './catalog'
 import { addDays } from './dates'
 import { getAttendance, membersOn, portions, recipeAmounts, saveSlot, type Slot, type State } from './state'
 import { plannedRecipe } from '../planner/planner'
-import { canUseSnack } from './snackPlans'
+import { collectDemands } from './plannedDemands'
 
-// Meals and planned snacks share a single expiry-ordered stock pool.
+// Resolve only confirmed recipes, then use the shared demand collector.
 export function plannedDemands(state: State, today: string, end: string) {
-  const demands: { date: string; amounts: Partial<Record<FoodId, number>>; order: number }[] = []
-  for (const slot of state.slots) {
-    if (slot.date < today || slot.date > end || slot.preparation) continue
-    const recipe = plannedRecipe(state, slot)
-    if (recipe) demands.push({ date: slot.date, amounts: recipeAmounts(recipe.grams, portions(state, slot).total), order: meals.indexOf(slot.meal) })
-  }
-  for (const member of state.members) for (const row of member.snackPlans ?? []) {
-    if (row.date < today || row.date > end || !membersOn(state, row.date).some(m => m.id === member.id) || !canUseSnack(member, row.foodId)) continue
-    demands.push({ date: row.date, amounts: { [row.foodId]: row.grams }, order: meals.length })
-  }
-  return demands.sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order)
+  const entries = state.slots.flatMap(slot => {
+    if (slot.date < today || slot.date > end || slot.preparation) return []
+    const recipe = plannedRecipe(state,slot)
+    return recipe ? [{slot,recipe}] : []
+  })
+  return collectDemands(state,entries,today,end,today)
 }
 
 /** Today's confirmed, unprepared food demands only; does not modify stock. */
