@@ -5,9 +5,14 @@ import {externalRecipeDraftSchema,draftAmounts,draftNutrition,type ExternalRecip
 import type {ScreenProps} from './context'
 import {ExternalRecipeSearch} from './ExternalRecipeSearch'
 import {IngredientPaste} from './IngredientPaste'
+import {StructuredRecipeImport} from './StructuredRecipeImport'
 
 function DraftForm({initial,commit,done,suggestedTitle}:{initial?:ExternalRecipeDraft;commit:ScreenProps['commit'];done:()=>void;suggestedTitle?:string}){
  const [rows,setRows]=useState<{food:FoodId|'';grams:string}[]>(initial?.ingredients.map(r=>({food:r.food,grams:String(r.grams)}))??[{food:'',grams:''}])
+ const [title,setTitle]=useState(initial?.title??suggestedTitle??'')
+ const [url,setUrl]=useState(initial?.url??'')
+ const [sourceServings,setSourceServings]=useState(String(initial?.sourceServings??2))
+ const [imported,setImported]=useState({key:0,raw:''})
  const [issue,setIssue]=useState('')
  const [busy,setBusy]=useState(false)
  function patch(index:number,change:Partial<typeof rows[number]>){setRows(old=>old.map((r,i)=>i===index?{...r,...change}:r))}
@@ -29,11 +34,12 @@ function DraftForm({initial,commit,done,suggestedTitle}:{initial?:ExternalRecipe
   }finally{setBusy(false)}
  }
  return <form className="stacked-form" onSubmit={save}>
-  <label>参照料理名<input name="title" required maxLength={80} defaultValue={initial?.title??suggestedTitle}/></label>
-  <label>レシピの参照URL<input name="url" type="url" required maxLength={2048} defaultValue={initial?.url}/></label>
-  <label>元のレシピの人数<input name="servings" type="number" min={1} max={20} step={1} required defaultValue={initial?.sourceServings??2}/></label>
+  <StructuredRecipeImport apply={data=>{setTitle(data.title);setUrl(data.url);setSourceServings(data.servings);setRows([{food:'',grams:''}]);setImported(old=>({key:old.key+1,raw:data.ingredients}));setIssue('')}}/>
+  <label>参照料理名<input name="title" required maxLength={80} value={title} onChange={e=>setTitle(e.currentTarget.value)}/></label>
+  <label>レシピの参照URL<input name="url" type="url" required maxLength={2048} value={url} onChange={e=>setUrl(e.currentTarget.value)}/></label>
+  <label>元のレシピの人数<input name="servings" type="number" min={1} max={20} step={1} required value={sourceServings} onChange={e=>setSourceServings(e.currentTarget.value)}/></label>
   <p className="muted">元のレシピ全体の正味重量を入力してください。小さじ・個数・大さじ等は商品表示や実測でgに換算し、材料を推測で登録しないでください。登録済み食材のみ対象です。</p>
-  <IngredientPaste apply={next=>{if(rows.some(r=>r.food||r.grams)&&!window.confirm('現在入力中の材料を、確認した材料一覧で置き換えますか？'))throw Error('反映を取り消しました。現在の材料は変更していません。');setRows(next);setIssue('')}}/>
+  <IngredientPaste key={imported.key} initialRaw={imported.raw} apply={next=>{if(rows.some(r=>r.food||r.grams)&&!window.confirm('現在入力中の材料を、確認した材料一覧で置き換えますか？'))throw Error('反映を取り消しました。現在の材料は変更していません。');setRows(next);setIssue('')}}/>
   {rows.map((row,i)=><fieldset key={i}><legend>材料 {i+1}</legend>
    <label>食材<select required value={row.food} onChange={e=>patch(i,{food:e.currentTarget.value as FoodId|''})}><option value="">食材を選ぶ</option>{foodIds().filter(id=>id===row.food||!rows.some(r=>r.food===id)).map(id=><option key={id} value={id}>{foods[id].name}</option>)}</select></label>
    {row.food&&<p className="muted">{foods[row.food].basis}</p>}

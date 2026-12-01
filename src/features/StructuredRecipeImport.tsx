@@ -1,0 +1,28 @@
+import {useState} from 'react'
+import {parseStructuredRecipe,type ImportedRecipe} from '../domain/structuredRecipe'
+export function StructuredRecipeImport({apply}:{apply:(recipe:ImportedRecipe)=>void}){
+ const [raw,setRaw]=useState('')
+ const [preview,setPreview]=useState<ImportedRecipe|null>(null)
+ const [issue,setIssue]=useState('')
+ const [busy,setBusy]=useState(false)
+ function read(value:string){setPreview(null);setIssue('');try{setPreview(parseStructuredRecipe(value))}catch(e){setIssue(e instanceof Error?e.message:'読み込めませんでした。')}}
+ return <details><summary>構造化レシピデータを取り込む（JSON）</summary>
+ <p className="muted">利用許可のあるJSON-LD形式のRecipeデータを貼り付けるか、JSONファイルを選択してください。URLのみからの取得には未対応です。元データの画像・手順・説明・評価は取得・保存しません。端末内で解析します。</p>
+ <label>レシピJSON<textarea disabled={busy} value={raw} rows={4} maxLength={250000} onChange={e=>{setRaw(e.currentTarget.value);setPreview(null);setIssue('')}}/></label>
+ <button type="button" disabled={busy||!raw.trim()} onClick={()=>read(raw)}>JSONを読み取る</button>
+ <label>JSONファイル<input type="file" accept=".json,.jsonld,application/json,application/ld+json" disabled={busy} onChange={async e=>{
+  const file=e.currentTarget.files?.[0];e.currentTarget.value=''
+  if(!file)return;setPreview(null);setIssue('');setBusy(true)
+  try{if(file.size>1000000)throw Error('ファイルは1MB以内にしてください。');const value=await file.text();if(value.length>250000)throw Error('25万文字以内にしてください。');setRaw(value);read(value)}catch(err){setIssue(err instanceof Error?err.message:'ファイルを読めませんでした。')}finally{setBusy(false)}
+ }}/></label>
+ {preview&&<section><h4>読取内容</h4>
+ <p>料理名：{preview.title}</p>
+ <p>参照URL：{preview.url||'未確認（入力が必要）'}</p>
+ <p>元の人数：{preview.servings||'未確認（入力が必要）'}</p>
+ <p>材料：{preview.ingredients.split('\n').length}行</p>
+ <p className="muted">反映後も元のページで人数・参照URL・全材料を確認してください。範囲や不明な人数は推測しません。</p>
+ <button type="button" onClick={()=>{if(!window.confirm('現在の料理名・参照URL・人数・材料入力を置き換えますか？保存はまだ行われません。'))return;apply(preview);setRaw('');setPreview(null)}}>登録欄と材料確認へ反映</button>
+ </section>}
+ {issue&&<p role="alert">{issue}</p>}
+ </details>
+}
