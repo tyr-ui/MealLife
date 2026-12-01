@@ -40,6 +40,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
   const [today, setToday] = useState(todayJst)
   const [date, setDate] = useState(today)
   const [meal, setMeal] = useState<Meal>('dinner')
+  const [jump, setJump] = useState<'recipe-instructions' | 'meal-record' | null>(null)
   const [offline, setOffline] = useState(!navigator.onLine)
   const [workerFailed, setWorkerFailed] = useState(false)
   useEffect(() => {
@@ -63,16 +64,29 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
     }
   }, [])
 
+  useEffect(() => {
+    if(screen!=='plan'||!jump)return
+    const target=document.getElementById(jump)??document.getElementById('daily-plan')
+    if(!target)return
+    if(target instanceof HTMLDetailsElement)target.open=true
+    const focus=target instanceof HTMLDetailsElement?target.querySelector<HTMLElement>('summary'):target
+    focus?.focus({preventScroll:true})
+    target.scrollIntoView({block:'start'})
+    setJump(null)
+  },[screen,jump,date,meal])
+
   function navigate(next: Tab | 'settings') {
+    setJump(null)
     setScreen(next)
     window.scrollTo(0, 0)
     document.querySelector<HTMLElement>('#main')?.focus({ preventScroll: true })
   }
 
-  function openPlan(meal: Meal = 'dinner') {
+  function openPlan(meal: Meal = 'dinner', target?: 'recipe-instructions' | 'meal-record') {
     setDate(today)
     setMeal(meal)
     navigate('plan')
+    if(target)setJump(target)
   }
 
   const week = weekStarting(date)
@@ -102,7 +116,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
           setDate(today)
           navigate('shopping')
         }} />}
-        {screen === 'plan' && <Plan {...context} date={date} meal={meal} selectDate={setDate} selectMeal={setMeal} shiftWeek={shiftWeek} />}
+        {screen === 'plan' && <Plan {...context} date={date} meal={meal} selectDate={setDate} selectMeal={setMeal} shiftWeek={shiftWeek} openShopping={()=>navigate('shopping')} />}
         {screen === 'shopping' && <Shopping {...context} shiftWeek={shiftWeek} />}
         {screen === 'stock' && <Stock {...context} />}
         {screen === 'nutrition' && <Nutrition {...context} shiftWeek={shiftWeek} />}
