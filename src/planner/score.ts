@@ -101,7 +101,7 @@ export function scoreRecipe(state: State, slot: Slot, recipe: Recipe, context: R
   }
   const repeats = context.week.filter((item) => item.recipe.id === recipe.id).length
   const similar = context.week.filter((item) => {
-    const other = findRecipe(item.recipe.id)
+    const other = findRecipe(item.recipe.id) ?? item.recipe
     return other && ingredientIds.filter((id) => (menu.grams[id] ?? 0) >= 40 && (other.grams[id] ?? 0) >= 40).length >= 2
   }).length
   const preference = state.recipePreferences?.[recipe.id]

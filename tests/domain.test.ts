@@ -565,3 +565,27 @@ it('外部レシピの材料は元の人数で正規化し、本人が確認し�
  expect(split.personal).not.toHaveProperty('externalRecipeDrafts')
  expect(shoppingList(state,monday,monday)).toEqual([])
 });
+
+import {externalPlanSchema,resolveSlotRecipe} from '../src/domain/externalPlan'
+it('外部レシピを献立に適用し、材料メモの編集・削除後も調理量を保持する',()=>{
+ const draft=externalRecipeDraftSchema.parse({id:uuid(701),title:'参照料理',url:'https://example.com/recipe',sourceServings:2,ingredients:[{food:'rice',grams:300},{food:'egg',grams:100}]})
+ const snapshot=externalPlanSchema.parse({id:'external-'+uuid(702),draft,minutes:15,tools:['コンロ'],meal:'dinner'})
+ const original={...defaultState(),externalRecipeDrafts:[draft]}
+ const slot={...getSlot(original,monday,'dinner'),recipeId:snapshot.id,externalPlan:snapshot}
+ let state=saveSlot(original,slot)
+ expect(stateSchema.safeParse(state).success).toBe(true)
+ expect(plannedRecipe(state,slot)?.grams).toEqual({rice:150,egg:50})
+ expect(shoppingList(state,monday,monday).find(r=>r.foodId==='rice')?.needed).toBe(300)
+ expect(plannedRecipe({...state,members:[{...state.members[0]!,allergens:['卵']},state.members[1]!]},slot)).toBeUndefined()
+ expect(stateSchema.safeParse(saveSlot(state,{...slot,externalPlan:undefined})).success).toBe(false)
+ expect(externalPlanSchema.safeParse({...snapshot,draft:{...draft,sourceServings:3}}).success).toBe(false)
+ state=stock(stock(state,'rice',300,703,monday),'egg',100,704,monday)
+ const cooked=finishCooking(state,slot,snapshot.id,2,monday,uuid(705),timestamp)
+ expect(stateSchema.safeParse(cooked).success).toBe(true)
+ const edited={...cooked,externalRecipeDrafts:[]}
+ expect(stateSchema.safeParse(edited).success).toBe(true)
+ expect(resolveSlotRecipe(getSlot(edited,monday,'dinner'))?.grams).toEqual({rice:150,egg:50})
+ expect(undoCooking(edited,getSlot(edited,monday,'dinner'),uuid(705)).lots).toEqual(state.lots)
+ const split=splitSharedState(edited,'m1')
+ expect(decodeShared({revision:1,...encodeShared(split.shared,'m1')}).slots[0]?.externalPlan).toEqual(snapshot)
+});
