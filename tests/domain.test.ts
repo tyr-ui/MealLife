@@ -523,3 +523,26 @@ it('代替候補は明示した時だけ別食材を検索し、同じ食材を�
  const allergic={...state,members:[{...state.members[0]!,allergens:['鶏肉' as const]},state.members[1]!]}
  expect(stockRecipeCandidates(allergic,slot,monday,['chickenBreast'],false,false,true)).toEqual([])
 });
+
+import {timedPurchaseOptions,timedRecipeOffers} from '../src/domain/timedPrices'
+import type {Offer,Store} from '../src/domain/pricing'
+it('期限付き価格は現在有効な確認済み価格だけを使い、以前の同量価格と差を比較する',()=>{
+ const store:Store={id:uuid(501),name:'架空店',channel:'store',minimum:0,deliveryFee:0,freeDeliveryAt:null,serviceFee:0,extraMembership:0,transport:0,minutes:10,deliveryConfirmed:false,coupon:null,pointsUsed:0,earnRate:0}
+ const old:Offer={id:uuid(502),storeId:store.id,foodId:'chickenBreast',packGrams:100,price:120,confirmed:true,available:true,checkedOn:addDays(monday,-2),until:null,source:null}
+ const active:Offer={...old,id:uuid(503),price:80,checkedOn:monday,until:addDays(monday,1)}
+ const expired:Offer={...old,id:uuid(504),foodId:'rice',until:addDays(monday,-1)}
+ const future:Offer={...active,id:uuid(505),foodId:'natto',checkedOn:addDays(monday,1)}
+ const unconfirmed:Offer={...active,id:uuid(506),foodId:'egg',confirmed:false}
+ const offers=[old,active,expired,future,unconfirmed]
+ const current=timedPurchaseOptions(offers,[store],monday)
+ expect(current.map(x=>x.offer.id)).toEqual([active.id])
+ expect(timedRecipeOffers(current,[{food:'chickenBreast',missing:260,unknown:false}])[0]).toMatchObject({packs:3,subtotal:240,excess:40,difference:120})
+ expect(timedRecipeOffers(current,[{food:'chickenBreast',missing:260,unknown:true}])).toEqual([])
+ expect(timedPurchaseOptions(offers,[{...store,channel:'delivery'}],monday)).toEqual([])
+ expect(timedPurchaseOptions([old,active,{...active,id:uuid(507),available:false}],[store],monday)).toEqual([])
+ const state={...defaultState(),stores:[store],priceOffers:offers}
+ const slot=getSlot(state,monday,'dinner')
+ expect(stockRecipeCandidates(state,slot,monday,[],false,false,false,true).length).toBeGreaterThan(0)
+ expect(stockRecipeCandidates(state,slot,monday,[],false,false,false,true).every(r=>r.recipe.grams.chickenBreast&&r.timedOffers.length)).toBe(true)
+ expect(stockRecipeCandidates(stock(state,'chickenBreast',1000,508,monday),slot,monday,[],false,false,false,true)).toEqual([])
+});

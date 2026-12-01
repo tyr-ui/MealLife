@@ -3,15 +3,16 @@ import {foodIds,foods,type FoodId} from '../domain/catalog'
 import type {State,Slot} from '../domain/state'
 import {stockRecipeCandidates} from '../planner/stockFinder'
 import {totalNutrient,nutrientLabels} from '../domain/composition'
-export function StockFinder({state,slot,today,choose}:{state:State;slot:Slot;today:string;choose:(id:string,required:FoodId[],onlyStock:boolean,allowAlternatives:boolean)=>void}){
+export function StockFinder({state,slot,today,choose}:{state:State;slot:Slot;today:string;choose:(id:string,required:FoodId[],onlyStock:boolean,allowAlternatives:boolean,preferTimed:boolean)=>void}){
  const [required,setRequired]=useState<FoodId[]>([])
  const [query,setQuery]=useState('')
  const [onlyStock,setOnlyStock]=useState(false)
  const [preferExpiry,setPreferExpiry]=useState(false)
  const [allowAlternatives,setAllowAlternatives]=useState(false)
+ const [preferTimed,setPreferTimed]=useState(false)
  const [show,setShow]=useState(false)
  const [limit,setLimit]=useState(8)
- const rows=show?stockRecipeCandidates(state,slot,today,required,onlyStock,preferExpiry,allowAlternatives):[]
+ const rows=show?stockRecipeCandidates(state,slot,today,required,onlyStock,preferExpiry,allowAlternatives,preferTimed):[]
  const options=foodIds().filter(id=>!required.includes(id)&&foods[id].name.normalize('NFKC').toLowerCase().includes(query.trim().normalize('NFKC').toLowerCase()))
  const selected=(id:FoodId)=>{setRequired(old=>[...old,id]);setQuery('');setLimit(8)}
  return <details onToggle={e=>setShow(e.currentTarget.open)}>
@@ -22,7 +23,9 @@ export function StockFinder({state,slot,today,choose}:{state:State;slot:Slot;tod
   {required.map(id=><button key={id} type="button" onClick={()=>{setRequired(old=>old.filter(x=>x!==id));setLimit(8)}}>{foods[id].name} ×</button>)}
   <label className="check"><input type="checkbox" checked={allowAlternatives} onChange={e=>{setAllowAlternatives(e.currentTarget.checked);setLimit(8)}}/>似た食材を使う別の料理も探す</label>
   {allowAlternatives&&<p className="muted">鶏むね・もも、絹ごし・木綿豆腐、小松菜・冷凍ほうれん草、白米・玄米を対象に、既存の別レシピを検索します。同じ分量で置換できるという意味ではありません。アレルギーと除外設定は維持します。</p>}
-  <label className="check"><input type="checkbox" checked={onlyStock} onChange={e=>{setOnlyStock(e.currentTarget.checked);setLimit(8)}}/>登録済みの在庫だけで作れる料理</label>
+  <label className="check"><input type="checkbox" checked={onlyStock} onChange={e=>{setOnlyStock(e.currentTarget.checked);if(e.currentTarget.checked)setPreferTimed(false);setLimit(8)}}/>登録済みの在庫だけで作れる料理</label>
+  <label className="check"><input type="checkbox" checked={preferTimed} disabled={onlyStock} onChange={e=>{setPreferTimed(e.currentTarget.checked);setLimit(8)}}/>期限付きの確認済み価格で買い足せる料理</label>
+  <p className="muted">「買い物」で登録した今日有効な販売価格を使います。有効期限だけでは特売とは断定しません。以前の同店・同量の確認済み価格がある場合だけ差額を表示します。購入日が後日なら価格を再確認してください。</p>
   <label className="check"><input type="checkbox" checked={preferExpiry} onChange={e=>{setPreferExpiry(e.currentTarget.checked);setLimit(8)}}/>期限が近い食材を優先</label>
   <p>{rows.length}件の候補（栄養上限・既存の食事条件を確認し、未知の栄養量が少ない順。{preferExpiry?'対象日から2日後までの期限がある在庫の使用量を優先':'買い足し品目が少ない順'}）</p>
   {!rows.length&&<p className="muted">候補がありません。食材指定や在庫条件を見直してください。アレルギー等の条件は自動で緩和しません。</p>}
@@ -30,7 +33,11 @@ export function StockFinder({state,slot,today,choose}:{state:State;slot:Slot;tod
     {row.substitutions.length>0&&<p>指定食材の代替候補：{row.substitutions.map(r=>foods[r.requested].name+' → '+foods[r.actual].name).join('／')}</p>}
     <p>1人前の概算：{(['kcal','protein','fat','carb'] as const).map(key=>{const v=totalNutrient([{recipe:row.recipe,servings:1}],key);return nutrientLabels[key][0]+' '+(v.value===null?'不明':v.value.toFixed(1)+' '+nutrientLabels[key][1]+(v.missing?'（一部）':''))}).join(' ／ ')}</p>
     {row.missing.length?<ul>{row.missing.map(r=><li key={r.food}>{foods[r.food].name} {r.missing} g{r.unknown?'（登録量不明・要確認）':''}</li>)}</ul>:<p>登録量上は買い足しなし</p>}
-    <button type="button" onClick={()=>{if(window.confirm('この料理を選択しますか？現在の副菜・汁物・主食は解除されます。'))choose(row.recipe.id,required,onlyStock,allowAlternatives)}}>この料理を選択</button>
+    {row.timedOffers.length>0&&<details><summary>期限付き販売価格 {row.timedOffers.length}品目</summary><ul>{row.timedOffers.map(o=><li key={o.offer.id}>{foods[o.offer.foodId].name} ／ {o.store.name}：{o.offer.packGrams} g × {o.packs}、商品代 {o.subtotal.toLocaleString('ja-JP')}円（{o.offer.until}まで）
+      {o.excess>0&&' ／ 余り '+o.excess+' g'}
+      {o.difference!==null&&(' ／ 以前の登録価格（'+o.previous!.checkedOn+'）比 '+(o.difference>0?o.difference+'円安い':o.difference<0?(-o.difference)+'円高い':'同額'))}
+      {o.offer.source&&<> <a href={o.offer.source} target="_blank" rel="noreferrer noopener">出典</a></>}</li>)}</ul><p className="muted">各食材の候補の商品代のみです。送料・クーポン・最低注文額等を含む購入先全体の比較は買い物画面で確認してください。価格未登録・量不明の食材は集計していません。</p></details>}
+    <button type="button" onClick={()=>{if(window.confirm('この料理を選択しますか？現在の副菜・汁物・主食は解除されます。'))choose(row.recipe.id,required,onlyStock,allowAlternatives,preferTimed)}}>この料理を選択</button>
   </article>)}
   {rows.length>limit&&<button type="button" onClick={()=>setLimit(n=>n+8)}>さらに表示</button>}
   <p className="muted">これは在庫の登録値による試算で、安全性や実際の残量は保証しません。期限・保存状態は調理前に確認してください。選択後は副菜等を追加できます。その後の献立の材料は買い物リストで確認してください。</p>
