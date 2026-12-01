@@ -1,3 +1,5 @@
+import { eligibleSnackPlans } from './snackPlans'
+import { snackPlanTotal } from './snackNutrition'
 import { allergenFoods, foods, type FoodId, type Recipe } from './catalog'
 import { nutrientAmount, totalNutrient } from './composition'
 import { activityTarget } from './activity'
@@ -30,7 +32,8 @@ export function personalMealOptions(state: State, slot: Slot, menu: Recipe, memb
     return recipe && quantity ? [{ recipe, servings: quantity }] : []
   })
   const outside = (member.externalMeals ?? []).filter(row => row.date === slot.date && row.date <= today)
-  const otherEnergy = combinedTotal(totalNutrient(otherMeals, 'kcal'), externalTotal(outside, 'kcal'))
+  const snacks = eligibleSnackPlans(state,member,slot.date,slot.date,today)
+  const otherEnergy = combinedTotal(combinedTotal(totalNutrient(otherMeals, 'kcal'), externalTotal(outside, 'kcal')),snackPlanTotal(snacks,'kcal'))
   // Bounds are comparisons of the known recorded/planned amounts, never proof of actual intake.
   const limits = (candidateServings: number, supplement?: { foodId: FoodId; grams: number }) => {
     const exceeded: string[] = []
@@ -38,8 +41,8 @@ export function personalMealOptions(state: State, slot: Slot, menu: Recipe, memb
     for (const key of targetNutrients) {
       const target = activityTarget(member, key, slot.date)
       if (!target || !('max' in target)) continue
-      const prior = combinedTotal(totalNutrient([...otherMeals, { recipe: menu, servings }], key), externalTotal(outside, key))
-      const next = combinedTotal(totalNutrient([...otherMeals, { recipe: menu, servings: candidateServings }], key), externalTotal(outside, key))
+      const prior = combinedTotal(combinedTotal(totalNutrient([...otherMeals, { recipe: menu, servings }], key), externalTotal(outside, key)),snackPlanTotal(snacks,key))
+      const next = combinedTotal(combinedTotal(totalNutrient([...otherMeals, { recipe: menu, servings: candidateServings }], key), externalTotal(outside, key)),snackPlanTotal(snacks,key))
       const extra = supplement ? nutrientAmount(supplement.foodId, key, supplement.grams) : 0
       if (prior.missing || next.missing || next.value === null || extra === null) incomplete = true
       const nextKnown = (next.value ?? 0) + (extra ?? 0)
