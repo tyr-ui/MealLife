@@ -4,6 +4,7 @@ import {targetText} from '../domain/targets'
 import {addDays,formatDay} from '../domain/dates'
 import type {Member} from '../domain/state'
 import type {Commit} from '../data/useHousehold'
+import { HealthActivityImport } from './HealthActivityImport'
 export function Activity({member,today,week,commit}:{member:Member;today:string;week:string;commit:Commit}){
  const [date,setDate]=useState(today)
  const [kind,setKind]=useState<ActivityDay['kind']>(()=>member.activityDays?.find(r=>r.date===today)?.kind??'usual')
@@ -44,7 +45,8 @@ export function Activity({member,today,week,commit}:{member:Member;today:string;
  const adjusted=activityTarget(member,'kcal',date)
  return <section>
  <h3>活動量と日別エネルギー目標</h3>
- <p className="muted">通常日の目標に、自分で設定した追加摂取目標を上乗せします。消費カロリーそのものではありません。活動区分から自動推定せず、Appleヘルスケアはまだ接続しません。上限のみの目標は変更しません。</p>
+ <p className="muted">通常日の目標に、自分で設定した追加摂取目標を上乗せします。消費カロリーそのものではありません。活動区分やヘルスケアの数値から自動推定しません。上限のみの目標は変更しません。</p>
+ <HealthActivityImport today={today} onDate={selectDate}/>
  <form className="stacked-form" onSubmit={submit}>
  <label>対象日<input type="date" required value={date} onChange={e=>selectDate(e.currentTarget.value)}/></label>
  <label>活動区分<select value={kind} onChange={e=>setKind(e.currentTarget.value as ActivityDay['kind'])}>{activityKinds.map(k=><option key={k} value={k}>{activityLabels[k]}</option>)}</select></label>
