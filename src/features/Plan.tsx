@@ -9,6 +9,7 @@ import { ExternalPlanPicker } from './ExternalPlanPicker'
 import { resolveSlotRecipe } from '../domain/externalPlan'
 import { PortionSuggestion } from './PortionSuggestion'
 import { HomeReminders } from './HomeReminders'
+import { CalendarReminders } from './CalendarReminders'
 import { CookingCompletion } from './CookingCompletion'
 import { UseUpPlanner } from './UseUpPlanner'
 import { cookingTimeEvidence, estimatedCookingTime } from '../planner/cookingTime'
@@ -35,13 +36,16 @@ export function Home({ state, today, openPlan, openShopping, openStock }: Pick<S
   const todayMeals = meals.map((meal) => getSlot(state, today, meal))
     .filter((slot) => portions(state, slot).total || portions(state, slot).reserve || Object.keys(slot.people).length)
   return <>
-    <section className="hero">
+    <section className="hero home-hero">
       <p className="date-caption">{formatDay(today, true)}</p>
       <h1>今日の食卓</h1>
-      <p>今日の予定を確認して、買うものをまとめましょう。</p>
-      <button type="button" className="primary" onClick={() => openPlan()}>献立を開く <span aria-hidden="true">→</span></button>
+      <div className="home-actions">
+        <button type="button" className="primary" onClick={() => openPlan()}>献立を開く <span aria-hidden="true">→</span></button>
+        <button type="button" onClick={openShopping}>今週の買い物</button>
+        <button type="button" onClick={openStock}>在庫を確認</button>
+      </div>
     </section>
-    <section className="panel">
+    <section className="panel home-meals">
       <h2>今日の食事</h2>
       {todayMeals.length === 0 && <p className="muted">今日の食事予定はありません。</p>}
       <ul className="clean-list">{todayMeals.map((slot) => {
@@ -61,6 +65,7 @@ export function Home({ state, today, openPlan, openShopping, openStock }: Pick<S
       })}</ul>
     </section>
     <HomeReminders state={state} today={today} openPlan={openPlan} openShopping={openShopping} openStock={openStock} />
+    <section className="panel home-notifications" aria-label="通知の設定"><CalendarReminders today={today}/></section>
   </>
 }
 

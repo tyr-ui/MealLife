@@ -131,3 +131,18 @@ input[type="checkbox"] { width: 1.22em; height: 1.22em; margin: 0; accent-color:
 .recipe-image { display: block; max-width: min(100%, 12rem); max-height: 10rem; object-fit: contain; border-radius: .5rem; margin-bottom: .35rem; }
 .template-reset { grid-column: 1 / -1; justify-self: end; font-size: .85rem; }
 .comparison { padding-block: .65rem; border-top: 1px solid var(--line); }
+
+/* Compact daily dashboard: maintain 44px touch targets on narrow phones. */
+.home-hero { padding-block: .9rem 1rem; }
+.home-hero .date-caption { margin: 0 0 .35rem; }
+.home-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .45rem; }
+.home-actions button { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.home-actions .primary { grid-column: 1 / -1; }
+.home-task { border-top: 1px solid var(--line); padding-block: .75rem; }
+.home-task h3 { font-size: 1rem; }
+.home-task ul { margin-block: .35rem .6rem; }
+.home-task .muted { font-size: .9rem; }
+.urgent-task h3 { color: #752c23; }
+.home-meals .summary-row > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.home-meals .summary-row button { max-width: 48%; white-space: normal; overflow-wrap: anywhere; }
+.home-notifications details { margin: 0; }
