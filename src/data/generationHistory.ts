@@ -81,3 +81,23 @@ export function mergeGenerationMonth(input:Generation[],periods:Period[],current
  splitSharedState(shared,me)
  return {shared,personal}
 }
+
+const indexSchema=z.strictObject({version:z.literal(1),revision:z.number().int().min(1).max(120),generations:generationSchema})
+export type GenerationIndex=z.infer<typeof indexSchema>
+export function parseGenerationIndex(value:unknown):GenerationIndex{
+ const index=indexSchema.parse(value)
+ validateGenerations(index.generations)
+ if(index.revision!==index.generations.length)throw Error('履歴索引の世代数が一致しません。')
+ return index
+}
+export function appendGeneration(previous:GenerationIndex|undefined,next:Generation):GenerationIndex{
+ const generations=previous?parseGenerationIndex(previous).generations:[]
+ return parseGenerationIndex({version:1,revision:generations.length+1,generations:[...generations,next]})
+}
+export function activeGenerationIndex(value:unknown):GenerationIndex{
+ const lock=z.object({mode:z.literal('daily'),trial:z.string(),cutoff:z.iso.date(),index:indexSchema}).parse(value)
+ const index=parseGenerationIndex(lock.index)
+ const latest=index.generations.at(-1)!
+ if(latest.id!==lock.trial||latest.cutoff!==lock.cutoff)throw Error('現行の履歴世代が一致しません。')
+ return index
+}
