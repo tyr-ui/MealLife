@@ -1,14 +1,10 @@
-import { allergenFoods, foods, type FoodId } from './catalog'
+import { foods, type FoodId } from './catalog'
 import { allocate, inventoryPool } from './allocation'
 import { nutrientAmount, nutrients } from './composition'
 import { externalMealSchema } from './externalMeals'
-import { easyFoods } from './personalMealOptions'
-import type { Member, MemberId, State } from './state'
-
-export function canUseSnack(member: Member, foodId: FoodId) {
-  return easyFoods.some(id => id === foodId) && !member.excludedFoods.includes(foodId) &&
-    !member.allergens.some(a => (allergenFoods[a] as readonly FoodId[]).includes(foodId))
-}
+import { canUseSnack, fulfillSnackPlans } from './snackPlans'
+export { canUseSnack } from './snackPlans'
+import type { MemberId, State } from './state'
 
 export function snackAvailable(state: State, foodId: FoodId, date: string) {
   return inventoryPool(state.lots).filter(({ lot }) => lot.foodId === foodId && (!lot.expiry || lot.expiry.date >= date))
@@ -42,5 +38,5 @@ export function recordStockSnack(state: State, memberId: MemberId, foodId: FoodI
   const lots = state.lots.map(lot => used.has(lot.id) && lot.grams !== null
     ? { ...lot, grams: lot.grams - used.get(lot.id)! } : lot)
   return { ...state, lots, members: state.members.map(m => m.id === memberId
-    ? { ...m, externalMeals: [...records, record] } : m) }
+    ? { ...m, externalMeals: [...records, record], snackPlans: fulfillSnackPlans(m.snackPlans, date, foodId, grams) } : m) }
 }

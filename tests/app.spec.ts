@@ -37,7 +37,7 @@ test('個別予定、献立、購入、調理、食事記録と取消を操作�
     await button.click()
     await expect(page.getByRole('button', { name: name ?? '' })).toHaveCount(0)
   }
-  await expect(page.getByText('この週の献立に不足食材はありません。')).toBeVisible()
+  await expect(page.getByText('この週の献立・追加予定に不足食材はありません。')).toBeVisible()
   await navigation.getByRole('button', { name: '冷蔵庫' }).click()
   await expect(page.getByText('納豆（たれなし）')).toBeVisible()
 

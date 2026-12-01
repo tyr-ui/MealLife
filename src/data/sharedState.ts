@@ -67,6 +67,7 @@ export function migrationState(local: State | undefined, me: HouseholdMember) {
     members: local.members.map((member) => ({
       ...newMember(member.id, member.id === 'm1' ? 0 : 1),
       active: member.active,
+      snackPlans: member.id === me ? member.snackPlans : undefined,
       nutritionTargets: member.id === me ? member.nutritionTargets : undefined,
       externalMeals: member.id === me ? member.externalMeals : undefined,
       activityDays: member.id === me ? member.activityDays : undefined,
