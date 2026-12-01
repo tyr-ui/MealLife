@@ -25,7 +25,7 @@ async function sampleGoogleLogin(page: Page, email: string) {
 test('HostingとGoogle認証のエミュレーターで2ブラウザが共有し、ログアウトする', async ({ browser }) => {
   const first = await browser.newContext()
   const second = await browser.newContext()
-  const admin = await initializeTestEnvironment({ projectId: 'demo-meallife' })
+  const admin = await initializeTestEnvironment({ projectId: 'demo-meallife',firestore:{rules:archiveTestRules(readFileSync('firestore.rules','utf8'))} })
   try {
     const ownerPage = await first.newPage()
     const partnerPage = await second.newPage()
@@ -58,11 +58,12 @@ test('HostingとGoogle認証のエミュレーターで2ブラウザが共有し
     await expect(ownerPage.getByRole('button', { name: 'パックごはんを購入済みにする' })).toHaveCount(0)
     // Use only fabricated history in the local emulator. Preserve legacy flow above.
     const state=saveSlot(defaultState(),{...getSlot(defaultState(),'2026-05-03','dinner'),recipeId:'natto-rice'})
+    state.members=state.members.map(member=>({...member,sharingReady:true}))
     state.members[0]!.externalMeals=[{id:crypto.randomUUID(),date:'2026-05-03',title:'本人だけの架空食事A',kind:'restaurant',accuracy:'estimate',amounts:{kcal:400}}]
     state.members[1]!.externalMeals=[{id:crypto.randomUUID(),date:'2026-05-03',title:'本人だけの架空食事B',kind:'restaurant',accuracy:'estimate',amounts:{kcal:500}}]
     const a=await buildArchiveSnapshots(state,'2026-12-01','m1',{shared:1,personal:1})
     const b=await buildArchiveSnapshots(state,'2026-12-01','m2',{shared:1,personal:1})
-    const env=await initializeTestEnvironment({projectId:'demo-meallife',firestore:{rules:archiveTestRules(readFileSync('firestore.rules','utf8'))}})
+    const env=admin
     try {
       await env.withSecurityRulesDisabled(async ctx=>{
         const db=ctx.firestore(),base='households/sample-browser-household',id='browser-history'
@@ -71,7 +72,7 @@ test('HostingとGoogle認証のエミュレーターで2ブラウザが共有し
           for(const [key,json] of Object.entries(snapshot.parts))await db.doc(path+'/parts/'+key).set({json})
         }
         const active=JSON.parse(a.shared.manifest.header).active
-        await db.doc(base+'/dailyTrials/'+id).set({revision:1,...encodeShared(active,'m1')})
+        await db.doc(base+'/dailyTrials/'+id).set({revision:1,...encodeShared(active,'m1'),m2:JSON.stringify(active.members[1])})
         for(const [uid,snapshot] of [[ownerUid,a.personal],[partnerUid,b.personal]] as const){
           await db.doc(base+'/private/'+uid+'/dailyTrials/'+id).set({revision:1,json:JSON.stringify(JSON.parse(snapshot.manifest.header).active)})
         }
@@ -80,6 +81,7 @@ test('HostingとGoogle認証のエミュレーターで2ブラウザが共有し
       })
       for(const [page,own,other] of [[ownerPage,'本人だけの架空食事A','本人だけの架空食事B'],[partnerPage,'本人だけの架空食事B','本人だけの架空食事A']] as const){
         await page.bringToFront()
+        await expect(page.getByText(/分割保存（試験版）：/)).toBeVisible()
         await page.getByRole('button',{name:'設定',exact:true}).click()
         await page.getByRole('button',{name:'月別履歴（試験版）を開く'}).click()
         await page.getByLabel('履歴の年月').fill('2026-05')
@@ -90,7 +92,31 @@ test('HostingとGoogle認証のエミュレーターで2ブラウザが共有し
         await page.getByRole('button',{name:'通常画面に戻る'}).click()
         await expect(page.getByText('世帯共有モード')).toBeVisible()
       }
-    } finally { await env.cleanup() }
+      await ownerPage.bringToFront()
+      await ownerPage.getByRole('button',{name:'献立を開く'}).click()
+      await ownerPage.getByRole('combobox',{name:'主菜・一皿料理'}).selectOption('natto-rice')
+      await expect(partnerPage.getByText('納豆ごはんとトマト')).toBeVisible()
+      await partnerPage.bringToFront()
+      await partnerPage.getByRole('button',{name:'買い物',exact:true}).click()
+      await partnerPage.getByRole('button',{name:'パックごはんを購入済みにする'}).click()
+      await ownerPage.bringToFront()
+      await ownerPage.getByRole('button',{name:'買い物',exact:true}).click()
+      await expect(ownerPage.getByRole('button',{name:'パックごはんを購入済みにする'})).toHaveCount(0)
+      await env.withSecurityRulesDisabled(async ctx=>{
+        const db=ctx.firestore(),base='households/sample-browser-household'
+        const daily=(await db.doc(base+'/dailyTrials/browser-history').get()).data()!
+        expect(daily.revision).toBeGreaterThan(1)
+        expect(JSON.parse(daily.json).lots.length).toBeGreaterThan(0)
+        await db.doc(base+'/migrationControl/lock').set({trial:'browser-history',mode:'rollover'})
+      })
+      await expect(ownerPage.getByText(/編集を停止しています/)).toBeVisible()
+      await expect(partnerPage.getByText(/編集を停止しています/)).toBeVisible()
+      await env.withSecurityRulesDisabled(async ctx=>{
+        const cutoff=a.shared.manifest.cutoff
+        await ctx.firestore().doc('households/sample-browser-household/migrationControl/lock').set({trial:'browser-history',mode:'daily',cutoff,index:appendGeneration(undefined,{id:'browser-history',cutoff})})
+      })
+      await expect(ownerPage.getByText(/分割保存（試験版）：/)).toBeVisible()
+    } finally { /* outer finally owns emulator cleanup */ }
     await ownerPage.bringToFront()
     await ownerPage.getByRole('button', { name: 'ログアウト' }).click()
     await expect(ownerPage.getByRole('button', { name: 'Googleでログイン' })).toBeVisible()
