@@ -42,10 +42,10 @@ export function WeightReview({state,today,commit}:Pick<ScreenProps,'state'|'toda
   {issue&&<p role="alert">{issue}</p>}
   {snapshot&&!report&&<p>設定またはデータが変わりました。再比較してください。</p>}
   {report&&<>
-   {report.weights&&<table><caption>重みの変更候補（ポイント）</caption><thead><tr><th>項目</th><th>現行</th><th>候補</th></tr></thead><tbody>{scoreKeys.map(key=><tr key={key}><th scope="row">{labels[key]}</th><td>{report.current[key]}</td><td>{report.weights![key]}</td></tr>)}</tbody></table>}
+   {report.weights&&<div className="table-scroll"><table><caption>重みの変更候補（ポイント）</caption><thead><tr><th>項目</th><th>現行</th><th>候補</th></tr></thead><tbody>{scoreKeys.map(key=><tr key={key}><th scope="row">{labels[key]}</th><td>{report.current[key]}</td><td>{report.weights![key]}</td></tr>)}</tbody></table></div>}
    {report.blockers.length>0&&<ul>{report.blockers.map(reason=><li key={reason}>{reason}</li>)}</ul>}
    {trial&&<>
-    <table><caption>同じ条件で試算した指標</caption><thead><tr><th>指標</th><th>現行</th><th>候補</th></tr></thead><tbody>{[
+    <div className="table-scroll"><table><caption>同じ条件で試算した指標</caption><thead><tr><th>指標</th><th>現行</th><th>候補</th></tr></thead><tbody>{[
      ['購入費（円）',fmt(trial.baseline.cost),fmt(trial.candidate.cost)],
      ['推定調理時間（分）',fmt(trial.baseline.estimatedMinutes),fmt(trial.candidate.estimatedMinutes)],
      ['期限残量（g）',fmt(trial.baseline.expiringRemaining,1),fmt(trial.candidate.expiringRemaining,1)],
@@ -53,7 +53,7 @@ export function WeightReview({state,today,commit}:Pick<ScreenProps,'state'|'toda
      ['栄養偏差',fmt(trial.baseline.nutritionDeviation,3),fmt(trial.candidate.nutritionDeviation,3)],
      ['主料理の種類',String(trial.baseline.distinct),String(trial.candidate.distinct)],
      ['平均評価',fmt(trial.baseline.meanRating,2),fmt(trial.candidate.meanRating,2)]
-    ].map(([label,a,b])=><tr key={label}><th scope="row">{label}</th><td>{a}</td><td>{b}</td></tr>)}</tbody></table>
+    ].map(([label,a,b])=><tr key={label}><th scope="row">{label}</th><td>{a}</td><td>{b}</td></tr>)}</tbody></table></div>
     <p>{trial.eligible?'試算上の改善候補です。':'現行設定の維持を推奨します。'}</p>
     {trial.reasons.length>0&&<ul>{trial.reasons.map(reason=><li key={reason}>{reason}</li>)}</ul>}
     {trial.eligible&&<button type="button" disabled={busy} onClick={()=>void apply()}>確認して重みを保存</button>}
