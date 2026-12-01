@@ -4,8 +4,10 @@ import { collection,deleteDoc,doc,getDocFromServer,getDocs,setDoc,type Firestore
 import { afterAll,beforeAll,beforeEach,expect,it } from 'vitest'
 import { cloudReferences,createCloudHousehold,readMembership } from '../src/data/cloud'
 import { decodePersonal,decodeShared } from '../src/data/sharedState'
-import { defaultState,getSlot,saveSlot } from '../src/domain/state'
-import { saveArchiveTrial,readArchiveTrial } from './support/archiveEmulator'
+import { findRecipe } from '../src/domain/catalog'
+import { finishCooking } from '../src/domain/inventory'
+import { defaultState,getSlot,saveSlot,recipeAmounts,type Lot } from '../src/domain/state'
+import { saveArchiveTrial,readArchiveTrial,readArchiveTrialMonth } from './support/archiveEmulator'
 import { trialRules } from './support/archiveTrialRules'
 
 const group='archive-test-household',today='2026-12-01'
@@ -82,4 +84,35 @@ it('破損した文書を復元しない。孤立した食事確認があると�
  await setDoc(personal,{revision:2,json:JSON.stringify({eaten:[uuid(999)]})})
  await expect(saveArchiveTrial(owner,'trial-two',today)).rejects.toThrow('孤立した食事確認')
  expect((await getDocFromServer(doc(owner.db,'households',group,'archiveTrials','trial-two'))).exists()).toBe(false)
+})
+
+it('指定月と必要な別月の在庫だけを読み、無関係な月の文書は取得しない',async()=>{
+ const owner=await readMembership(client('sample-a'),group,'sample-a')
+ const day='2026-05-01',recipe=findRecipe('natto-rice')!
+ let state=defaultState()
+ state.lots=Object.entries(recipeAmounts(recipe.grams,2)).map(([foodId,grams],i)=>({
+  id:uuid(100+i),foodId:foodId as Lot['foodId'],grams:grams!,measured:true,location:'常温',
+  expiry:null,opened:null,source:'manual',at:'2026-04-30T00:00:00Z',
+ }))
+ const slot={...getSlot(state,day,'dinner'),recipeId:recipe.id}
+ state=finishCooking(saveSlot(state,slot),slot,recipe.id,2,day,uuid(200),day+'T10:00:00Z')
+ const cooked=getSlot(state,day,'dinner')
+ state=saveSlot(state,{...cooked,preparation:{...cooked.preparation!,locked:true,eatenBy:['m1']}})
+ state=saveSlot(state,{...getSlot(state,'2026-06-01','dinner'),recipeId:recipe.id})
+ state.members[0]!.activityDays=[{date:day,kind:'usual',extraKcal:0},{date:'2026-06-01',kind:'training',extraKcal:200}]
+ await createCloudHousehold(owner,state)
+ const saved=await saveArchiveTrial(owner,'period-one',today)
+ expect(saved.shared.parts.some(p=>p.key.startsWith('lots-2026-04-'))).toBe(true)
+ // Corrupt an unrelated month to prove it is not fetched by the May reader.
+ const june=saved.shared.parts.find(p=>p.key.startsWith('slots-2026-06-'))!
+ await emulator.withSecurityRulesDisabled(async ctx=>{
+  await setDoc(doc(ctx.firestore(),'households',group,'archiveTrials','period-one','parts',june.key),{json:'{}'})
+ })
+ const result=await readArchiveTrialMonth(owner,'period-one','2026-05')
+ expect(result.shared.slots.map(s=>s.date)).toEqual([day])
+ expect(result.shared.lots.map(l=>l.id).sort()).toEqual(state.lots.map(l=>l.id).sort())
+ expect(result.personal.activityDays).toEqual([{date:day,kind:'usual',extraKcal:0}])
+ expect(result.personal.eaten).toEqual([uuid(200)])
+ expect(result.reads).toEqual({sharedParts:2,personalParts:2,manifests:2})
+ await expect(readArchiveTrialMonth(owner,'period-one','2026-06')).rejects.toThrow('欠損または変更')
 })
