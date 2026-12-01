@@ -69,7 +69,7 @@ export async function prepareRollover(session:CloudSession,previous:string,next:
  dailyReferences(session,next)
  if(previous===next)throw Error('新しい世代IDが必要です。')
  const lock=(await getDocFromServer(doc(session.db,'households',session.household,'migrationControl','lock'))).data()
- if(!['rollover','rolloverConsent'].includes(lock?.mode)||lock.trial!==previous||lock.next!==next||typeof lock.cutoff!=='string')throw Error('繰越の保守停止が必要です。')
+ if(!lock||!['rollover','rolloverConsent'].includes(lock.mode)||lock.trial!==previous||lock.next!==next||typeof lock.cutoff!=='string')throw Error('繰越の保守停止が必要です。')
  if(addDays(today,-90)<=lock.cutoff)throw Error('繰越の基準日を進めてください。')
  if(lock.mode==='rolloverConsent'&&addDays(today,-90)!==lock.nextCutoff)throw Error('繰越の承認基準日が一致しません。')
  if(session.member==='m1')await saveArchiveTrial(session,next,today,source)
