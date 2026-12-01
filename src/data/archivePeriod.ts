@@ -33,14 +33,16 @@ export async function readArchivePeriod(shared:Manifest,personal:Manifest,me:Hou
  const monthLots=await publicRows('lots',v=>lotSchema.parse(v))
  if(monthLots.some(l=>monthOfLot(l)!==month))throw Error('購入記録の年月が一致しません。')
  const required=new Set(slots.flatMap(s=>s.preparation?.uses.map(u=>u.lotId)??[]))
- const known=new Map([...base.lots,...monthLots].map(l=>[l.id,l]))
+ const initialLots=[...base.lots,...monthLots]
+ const known=new Map(initialLots.map(l=>[l.id,l]))
+ if(known.size!==initialLots.length)throw Error('在庫記録が重複しています。')
  for(const id of required){
   if(known.has(id))continue
   const entry=shared.parts.find(p=>p.lotIds?.includes(id))
   if(!entry)throw Error('調理に必要な在庫の索引がありません。')
   for(const raw of await load(entry,fetchShared,fetchedShared)){
    const lot=lotSchema.parse(raw)
-   if(known.has(lot.id))throw Error('在庫記録が重複しています。')
+   if(known.has(lot.id)||monthOfLot(lot)!==entry.key.slice(5,12))throw Error('在庫記録が重複または年月不一致です。')
    known.set(lot.id,lot)
   }
   if(!known.has(id))throw Error('調理に必要な在庫がありません。')
@@ -59,6 +61,7 @@ export async function readArchivePeriod(shared:Manifest,personal:Manifest,me:Hou
  if(weights!.length&&!own.wellness)throw Error('体重記録の設定がありません。')
  if([...(filtered.externalMeals??[]),...(filtered.activityDays??[]),...(filtered.wellness?.weights??[])].some(r=>!r.date.startsWith(month+'-'))||filtered.eaten.some(id=>!preparationIds.has(id))||new Set(filtered.eaten).size!==filtered.eaten.length)throw Error('個人履歴の年月または食事確認が一致しません。')
  // Verify privacy and references again after selecting the period. This is a read-only historical subset.
+ if(selected.slots.some(s=>s.preparation?.eatenBy.length))throw Error('共有履歴に個人の食事確認が含まれています。')
  splitSharedState(selected,me)
  return {shared:selected,personal:filtered,reads:{sharedParts:fetchedShared.size,personalParts:fetchedPersonal.size,manifests:2}}
 }
