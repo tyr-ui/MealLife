@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { offerSchema, storeSchema, yen } from './pricing'
+import { wasteSchema } from './foodWaste'
 import { stockMeasurement } from './units'
 import { targetsSchema } from './targets'
 import { externalMealsSchema } from './externalMeals'
@@ -118,6 +119,7 @@ export const stateSchema = z.strictObject({
     favorite: z.boolean(),
     rating: z.number().int().min(1).max(5).nullable(),
   })).optional(),
+  foodWaste: z.array(wasteSchema).max(2000).optional(),
   slots: z.array(slotSchema).max(30_000),
   lots: z.array(lotSchema).max(20_000),
 }).superRefine((state, context) => {
@@ -162,6 +164,9 @@ export const stateSchema = z.strictObject({
   if (new Set(links.map(({ id }) => id)).size !== links.length || new Set(links.map(({ url }) => new URL(url).href)).size !== links.length) {
     issue('レシピの参照先に重複があります。')
   }
+
+  const waste = state.foodWaste ?? []
+  if (new Set(waste.map(row=>row.id)).size!==waste.length || waste.some(row=>lots.get(row.lotId)?.foodId!==row.foodId)) issue('廃棄記録の参照またはIDが無効です。')
 
   const slotIds = new Set<string>()
   const cookIds = new Set<string>()
