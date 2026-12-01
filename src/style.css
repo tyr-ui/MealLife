@@ -146,3 +146,26 @@ input[type="checkbox"] { width: 1.22em; height: 1.22em; margin: 0; accent-color:
 .home-meals .summary-row > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .home-meals .summary-row button { max-width: 48%; white-space: normal; overflow-wrap: anywhere; }
 .home-notifications details { margin: 0; }
+
+/* Phone input and touch layout. Keep user-controlled zoom enabled. */
+input:not([type="checkbox"]), select, textarea { font-family: inherit; font-size: max(16px, 1rem); max-width: 100%; }
+textarea { display: block; width: 100%; min-height: 6rem; padding: .65rem; border: 1px solid #aaafa2; border-radius: 10px; background: var(--paper); color: inherit; resize: vertical; }
+input[type="file"] { width: 100%; min-width: 0; }
+button { min-width: 44px; max-width: 100%; overflow-wrap: anywhere; }
+label:has(> input[type="checkbox"]) { min-height: 44px; }
+.summary-row > div { min-width: 0; overflow-wrap: anywhere; }
+.summary-row button { max-width: 48%; white-space: normal; }
+#recipe-instructions, #meal-record, #daily-plan { scroll-margin-top: 4rem; }
+.table-scroll { max-width: 100%; overflow-x: auto; }
+.table-scroll table { min-width: 22rem; }
+@media (max-width: 420px) {
+  .member-row { grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: end; }
+  .member-row > strong { grid-column: 1 / -1; }
+  .member-row select { padding-inline: .5rem; }
+  .two-columns { gap: .45rem; }
+  .day-picker { grid-template-columns: repeat(4,minmax(44px,1fr)); }
+  .day-picker button { min-height: 48px; }
+  .segmented > button { flex: 1 1 4rem; }
+  .compact-label { grid-template-columns: minmax(0,1fr) minmax(4rem,6rem); }
+  .button-row > button { flex: 1 1 auto; }
+}
