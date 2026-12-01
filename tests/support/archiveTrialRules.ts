@@ -97,13 +97,25 @@ export function archiveTestRules(original:string){
           approvedSeed(members.ownerUid, prior.trial, prior.cutoff, revision, '') &&
           approvedSeed(members.partnerUid, prior.trial, prior.cutoff, revision, '');
       }
+      // For rollover the prior private documents must exist. A single get per
+      // source revision and reuse of resource.data keep cutover within the
+      // per-operation Rules document-access limit without dropping checks.
+      function approvedRolloverSeed(uid, prior, revision) {
+        let approval = get(/databases/$(database)/documents/households/$(household)/migrationApprovals/$(prior.next)/members/$(uid)).data;
+        let source = get(/databases/$(database)/documents/households/$(household)/private/$(uid)/dailyTrials/$(prior.trial)).data;
+        return approval.trial == prior.next && approval.cutoff == prior.nextCutoff &&
+          approval.sharedRevision == revision && approval.sourceRevision == source.revision &&
+          approval.sourceTrial == prior.trial &&
+          exists(/databases/$(database)/documents/households/$(household)/private/$(uid)/dailyTrials/$(prior.next));
+      }
       function rolloverCutover() {
         let d = request.resource.data;
         let prior = resource.data;
         let members = membership(household);
-        let revision = originalPlan().revision;
+        let revision = get(/databases/$(database)/documents/households/$(household)/dailyTrials/$(prior.trial)).data.revision;
         let generations = prior.index.generations;
-        return prior.mode == 'rolloverConsent' && preparing(prior.next) &&
+        return prior.mode == 'rolloverConsent' && prior.next is string && prior.next != prior.trial &&
+          prior.nextCutoff is string && prior.nextCutoff > prior.cutoff &&
           prior.index.version == 1 && prior.index.revision == generations.size() &&
           generations.size() > 0 && generations.size() < 120 &&
           generations[generations.size()-1] == {'id': prior.trial, 'cutoff': prior.cutoff} &&
@@ -113,8 +125,8 @@ export function archiveTestRules(original:string){
           d.index.version == 1 && d.index.revision == prior.index.revision + 1 &&
           d.index.generations == generations.concat([{'id': prior.next, 'cutoff': prior.nextCutoff}]) &&
           exists(/databases/$(database)/documents/households/$(household)/dailyTrials/$(prior.next)) &&
-          approvedSeed(members.ownerUid, prior.next, prior.nextCutoff, revision, prior.trial) &&
-          approvedSeed(members.partnerUid, prior.next, prior.nextCutoff, revision, prior.trial);
+          approvedRolloverSeed(members.ownerUid, prior, revision) &&
+          approvedRolloverSeed(members.partnerUid, prior, revision);
       }
       match /migrationApprovals/{trial}/members/{uid} {
         allow get: if isMember(household) && request.auth.uid == uid;
