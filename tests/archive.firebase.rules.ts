@@ -15,7 +15,7 @@ const originalRules=readFileSync('firestore.rules','utf8')
 const marker='      // Household membership is provisioned'
 beforeAll(async()=>{
  if(!process.env.FIRESTORE_EMULATOR_HOST||!originalRules.includes(marker))throw Error('Run using the isolated emulator.')
- emulator=await initializeTestEnvironment({projectId:'demo-meallife',firestore:{rules:originalRules.replace(marker,trialRules+'\n'+marker)}})
+ emulator=await initializeTestEnvironment({projectId:'demo-meallife',firestore:{rules:originalRules.replace(marker,()=>trialRules+'\n'+marker)}})
 })
 beforeEach(async()=>{
  await emulator.clearFirestore()
