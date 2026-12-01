@@ -57,15 +57,17 @@ export async function approveInitialMigration(session:CloudSession,id:string){
   decodeShared(common)
   const ownSeed={revision:1,json:dataJson(decodePersonal(JSON.stringify(personalHeader.header.active)),personalLimit)}
   const marker={trial:id,cutoff:lock.cutoff,sharedRevision:original.revision,sourceRevision:privateRevision}
+  const sameShared=sharedTarget.exists()&&same(sharedDocumentSchema.parse(sharedTarget.data()),sharedDocumentSchema.parse(common))
   if(approval.exists()){
-   if(!same(approval.data(),marker)||!same(sharedTarget.data(),common)||!same(personalTarget.data(),ownSeed))throw Error('保存済み承認と移行候補が一致しません。')
+   const saved=approval.data()!,seed=personalTarget.data()
+   if(Object.keys(saved).length!==4||saved.trial!==marker.trial||saved.cutoff!==marker.cutoff||saved.sharedRevision!==marker.sharedRevision||saved.sourceRevision!==marker.sourceRevision||!sameShared||seed?.revision!==ownSeed.revision||seed?.json!==ownSeed.json)throw Error('保存済み承認と移行候補が一致しません。')
    return {approved:true as const,alreadyApproved:true}
   }
   if(personalTarget.exists())throw Error('承認されていない本人文書が存在します。')
   if(session.member==='m1'){
    if(sharedTarget.exists())throw Error('承認されていない共有文書が存在します。')
    tx.set(r.sharedTarget,common)
-  }else if(!sharedTarget.exists()||!same(sharedTarget.data(),common))throw Error('先に共有側の移行準備を完了してください。')
+  }else if(!sameShared)throw Error('先に共有側の移行準備を完了してください。')
   tx.set(r.personalTarget,ownSeed)
   tx.set(r.approval,marker)
   return {approved:true as const,alreadyApproved:false}
