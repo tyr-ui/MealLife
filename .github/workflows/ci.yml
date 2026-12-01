@@ -30,4 +30,5 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium webkit
       - run: npm run test:e2e
-      - run: npm run test:beta
+      # npm run build has already prepared the pinned OCR assets in this job.
+      - run: npm run test:beta:prepared
