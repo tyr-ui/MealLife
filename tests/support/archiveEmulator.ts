@@ -52,7 +52,7 @@ export async function readArchiveTrial(session:CloudSession,id:string){
  return restoreArchiveSnapshots(shared,personal,session.member)
 }
 
-export async function readArchiveTrialMonth(session:CloudSession,id:string,month:string){
+export async function readArchiveTrialMonth(session:CloudSession,id:string,month:string,expectedCutoff?:string){
  const refs=references(session,id)
  async function manifest(ref:DocumentReference){
   const data=(await getDocFromServer(ref)).data()
@@ -65,6 +65,7 @@ export async function readArchiveTrialMonth(session:CloudSession,id:string,month
   return data.json
  }
  const [shared,personal]=await Promise.all([manifest(refs.shared),manifest(refs.personal)])
+ if(expectedCutoff!==undefined&&shared.cutoff!==expectedCutoff)throw Error('履歴世代の基準日が一致しません。')
  return readArchivePeriod(shared,personal,session.member,month,key=>part(refs.shared,key),key=>part(refs.personal,key))
 }
 
