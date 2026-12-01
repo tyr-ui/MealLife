@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { getDocFromServer, onSnapshot } from 'firebase/firestore'
-import { cloudReferences, updateCloudHousehold, type CloudSession } from './cloud'
+import { doc, getDocFromServer, onSnapshot } from 'firebase/firestore'
+import { cloudReferences, updateCloudHousehold, updateCloudDocuments, type CloudSession } from './cloud'
 import { decodePersonal, decodeShared, joinShared, sharedDocumentSchema } from './sharedState'
+import { guardDailyUpdate } from './dailyUpdate'
+import { archiveBrowserEnabled } from './browserHistory'
 import type { Commit } from './useHousehold'
 
 export function cloudError(error: unknown) {
@@ -20,14 +22,21 @@ type Snapshot = { revision: number; json: string }
 type SharedSnapshot = ReturnType<typeof sharedDocumentSchema.parse>
 type Remote = { shared: SharedSnapshot | null; personal: Snapshot | null; connected: boolean }
 
-export function useCloudHousehold(session: CloudSession) {
+export type DailyRoute={id:string;cutoff:string}
+export function useCloudHousehold(session: CloudSession,daily?:DailyRoute) {
+  const id=daily?.id, cutoff=daily?.cutoff
+  function references(){
+    if(!id)return cloudReferences(session)
+    if(!archiveBrowserEnabled()||session.db.app.options.projectId!=='demo-meallife')throw Error('分割保存は試験環境専用です。')
+    return {shared:doc(session.db,'households',session.household,'dailyTrials',id),personal:doc(session.db,'households',session.household,'private',session.uid,'dailyTrials',id)}
+  }
   const [snapshot, setSnapshot] = useState<Remote>()
   const [errors, setErrors] = useState('')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const running = useRef(false)
   useEffect(() => {
-    const refs = cloudReferences(session)
+    const refs = references()
     let active = true
     let shared: SharedSnapshot | null | undefined
     let personal: Snapshot | null | undefined
@@ -35,6 +44,7 @@ export function useCloudHousehold(session: CloudSession) {
     const connected = { shared: false, personal: false }
     function apply() {
       if (active && shared !== undefined && personal !== undefined) {
+        if(id&&(!shared||!personal)){setSnapshot(undefined);setErrors('本人の試験保存が準備されていません。');return}
         setSnapshot({ shared, personal, connected: connected.shared && connected.personal })
         if (initialError) {
           initialError = false
@@ -88,7 +98,8 @@ export function useCloudHousehold(session: CloudSession) {
       apply()
     }, fail)
     return () => { active = false; stopShared(); stopPersonal() }
-  }, [session])
+  // Route changes remount the controller; id is included for explicitness.
+  }, [session,id])
 
   let saved
   let invalid = ''
@@ -117,7 +128,8 @@ export function useCloudHousehold(session: CloudSession) {
     setErrors('')
     setMessage('')
     try {
-      const result = await updateCloudHousehold(session, { shared: version, personal: snapshot.personal?.revision ?? 0 }, apply)
+      const expected={shared:version,personal:snapshot.personal?.revision??0}
+      const result = id&&cutoff ? await updateCloudDocuments(session,references(),expected,guardDailyUpdate(apply,cutoff,session.member)) : await updateCloudHousehold(session,expected,apply)
       setMessage(result ?? '世帯に保存しました。')
       return true
     } catch (error) {

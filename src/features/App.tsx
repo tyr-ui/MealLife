@@ -26,6 +26,7 @@ interface AppOptions {
   logout?: () => void
   returnToBeta?: () => void
   openArchiveHistory?:()=>void
+  dailyCutoff?:string
 }
 
 export function App(options: Partial<AppOptions>) {
@@ -36,7 +37,7 @@ function LocalApp() {
   return <AppInterface controller={useHousehold()} />
 }
 
-function AppInterface({ controller, cloudMember, cloudConnected, logout, returnToBeta, openArchiveHistory }: AppOptions) {
+function AppInterface({ controller, cloudMember, cloudConnected, logout, returnToBeta, openArchiveHistory,dailyCutoff }: AppOptions) {
   const { saved, commit, busy, message, error } = controller
   const capacity=useMemo(()=>saved?storageCapacity(saved.state,cloudMember):null,[saved,cloudMember])
   const [screen, setScreen] = useState<Tab | 'settings'>(() => window.location.hash === '#health-import' ? 'nutrition' : 'home')
@@ -105,6 +106,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
     </header>
     <main id="main" tabIndex={-1}>
       {cloudMember && <div className="top-row"><p>世帯共有モード</p><button type="button" disabled={busy} onClick={logout}>ログアウト</button></div>}
+      {dailyCutoff&&<p className="notice">分割保存（試験版）：{dailyCutoff}以降の日常記録を操作できます。過去の記録は月別履歴から確認してください。集計・バックアップは全期間を含みません。</p>}
       {returnToBeta && <button type="button" onClick={returnToBeta}>世帯共有に戻る</button>}
       {cloudMember && (offline || !cloudConnected) && <p className="notice" role="status">接続を待っています。共有データは閲覧でき、編集は接続後に行えます。</p>}
       {offline && !cloudMember && <p className="notice" role="status">オフラインです。端末内で引き続き使えます。</p>}
@@ -125,7 +127,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
         {screen === 'stock' && <Stock {...context} />}
         {screen === 'nutrition' && <Nutrition {...context} shiftWeek={shiftWeek} />}
         {screen==='settings'&&openArchiveHistory&&<button type="button" onClick={openArchiveHistory}>月別履歴（試験版）を開く</button>}
-        {screen === 'settings' && capacity && <Settings {...context} revision={saved.revision} capacity={capacity} />}
+        {screen === 'settings' && capacity && <Settings {...context} revision={saved.revision} capacity={capacity} dailyCutoff={dailyCutoff} />}
       </fieldset>}
     </main>
     <nav className="bottom-nav" aria-label="メインナビゲーション">
