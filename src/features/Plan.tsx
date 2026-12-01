@@ -9,6 +9,8 @@ import { ExternalPlanPicker } from './ExternalPlanPicker'
 import { resolveSlotRecipe } from '../domain/externalPlan'
 import { PortionSuggestion } from './PortionSuggestion'
 import { HomeReminders } from './HomeReminders'
+import { CookingCompletion } from './CookingCompletion'
+import { cookingTimeEvidence, estimatedCookingTime } from '../planner/cookingTime'
 import { StockFinder } from './StockFinder'
 import { stockRecipeCandidates } from '../planner/stockFinder'
 import { queryMatches, recipeNameMatches } from '../domain/recipeQuery'
@@ -302,6 +304,7 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
           })}/>
         </section>)}
         <p className="muted">調理時間の目安 合計{menu.minutes}分 ／ {menu.tools.join('・') || '加熱器具なし'}</p>
+        {!slot.preparation && state.settings.adaptiveCookingTime && (()=>{const estimate=estimatedCookingTime(menu,slot,total,cookingTimeEvidence(state,today),true);return estimate.count>=3?<p className="muted">実績からの推定：{estimate.minutes}分（同じ条件の記録 {estimate.count}件）</p>:null})()}
         <details>
           <summary>材料と作り方</summary>
           {menuParts(recipe, slot.componentIds).map((dish) => <RecipeInstructions key={dish.id} dish={dish} servings={total || 1} />)}
@@ -321,15 +324,15 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
                 return { ...previous, guestsApprovedFor: checked ? recipe.id : undefined }
               })
             }} />来客全員に食事制限を確認し、この料理の材料・調理条件を確認した</label>}
-        {!slot.preparation && date === today && !reasons.length && (!slot.guests || slot.guestsApprovedFor === recipe.id) && <button type="button" className="primary"
-          onClick={() => void commit((latest) => ({
-            state: finishCooking(latest, getSlot(latest, date, meal), recipe.id, total, today, crypto.randomUUID(), new Date().toISOString(), people, slot.componentIds),
+        {!slot.preparation && date === today && !reasons.length && (!slot.guests || slot.guestsApprovedFor === recipe.id) && <CookingCompletion key={date+meal+recipe.id+(slot.componentIds??[]).join(',')+total}
+          onComplete={minutes => void commit((latest) => ({
+            state: finishCooking(latest, getSlot(latest, date, meal), recipe.id, total, today, crypto.randomUUID(), new Date().toISOString(), people, slot.componentIds, minutes),
             message: '調理済みとして記録しました。',
-          }))}>調理完了・在庫を減らす</button>}
+          }))}/>} 
         {slot.preparation && (() => {
           const preparation = slot.preparation
           return <>
-            <p><strong>調理済み</strong></p>
+            <p><strong>調理済み</strong>{preparation.actualMinutes!==undefined&&` ／ 実際の調理時間 ${preparation.actualMinutes}分`}</p>
             {cloudMember && !preparation.locked && <div className="button-row">
               <button type="button" onClick={() => {
                 if (!window.confirm('調理を確定すると在庫の自動取消ができなくなります。続けますか？')) return
