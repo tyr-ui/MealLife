@@ -6,7 +6,7 @@ import { plannedRecipe } from '../planner/planner'
 import { canUseSnack } from './snackPlans'
 
 // Meals and planned snacks share a single expiry-ordered stock pool.
-function plannedDemands(state: State, today: string, end: string) {
+export function plannedDemands(state: State, today: string, end: string) {
   const demands: { date: string; amounts: Partial<Record<FoodId, number>>; order: number }[] = []
   for (const slot of state.slots) {
     if (slot.date < today || slot.date > end || slot.preparation) continue

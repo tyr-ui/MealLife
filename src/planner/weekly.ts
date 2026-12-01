@@ -107,7 +107,7 @@ export function evaluateWeek(state: State, entries: WeekEntry[], start: string, 
     weights.time * minutes / (60 * totalMeals) +
     weights.preference * favorites / totalMeals +
     weights.variety * repetitions.size / totalMeals
-  return { points, cost, dailyExcess, dailyLimits, unknownMeasurements, weights }
+  return { points, cost, dailyExcess, dailyLimits, unknownMeasurements, measurements, weeklyDeviation, weights }
 }
 
 export function improvesWeek(candidate: ReturnType<typeof evaluateWeek>, current: ReturnType<typeof evaluateWeek>) {
