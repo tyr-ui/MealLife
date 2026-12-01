@@ -2,8 +2,8 @@ import {useState} from 'react'
 import {foods,foodIds,type FoodId} from '../domain/catalog'
 import {parseIngredientPaste,confirmedPasteRows,type PasteRow} from '../domain/ingredientPaste'
 import {IngredientMeasure} from './IngredientMeasure'
-export function IngredientPaste({apply}:{apply:(rows:{food:FoodId;grams:string}[])=>void}){
- const [raw,setRaw]=useState('')
+export function IngredientPaste({apply,initialRaw=''}:{apply:(rows:{food:FoodId;grams:string}[])=>void;initialRaw?:string}){
+ const [raw,setRaw]=useState(initialRaw)
  const [rows,setRows]=useState<PasteRow[]>([])
  const [issue,setIssue]=useState('')
  const [reviewed,setReviewed]=useState(false)
@@ -11,7 +11,7 @@ export function IngredientPaste({apply}:{apply:(rows:{food:FoodId;grams:string}[
  function parse(){setIssue('');setReviewed(false);setRows([]);try{const next=parseIngredientPaste(raw);if(!next.length)throw Error('材料を貼り付けてください。');setRows(next)}catch(e){setIssue(e instanceof Error?e.message:'材料を読み取れませんでした。')}}
  function useRows(){setIssue('');try{const result=confirmedPasteRows(rows);if(!reviewed)return;apply(result);setRaw('');setRows([]);setReviewed(false)}catch(e){setIssue(e instanceof Error?e.message:'材料を確認してください。')}}
  const unresolved=rows.filter(r=>!r.omit&&(!r.food||!r.grams)).length
- return <details><summary>材料一覧をまとめて貼り付ける</summary>
+ return <details open={initialRaw?true:undefined}><summary>材料一覧をまとめて貼り付ける</summary>
  <p className="muted">材料名とg・kgの重量を読み取ります。個数・大さじ・小さじ・mlは各行の換算欄で確認できます。適量・範囲は推測で換算しません。元の人数は別欄に入力してください。貼り付けた文章は端末内で処理します。</p>
  <label>材料一覧<textarea value={raw} maxLength={6000} rows={5} placeholder={'鶏むね肉 250g\nキャベツ 200g\nしょうゆ 大さじ1'} onChange={e=>{setRaw(e.currentTarget.value);setRows([]);setReviewed(false);setIssue('')}}/></label>
  <button type="button" onClick={parse}>材料を読み取る</button>
