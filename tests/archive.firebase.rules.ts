@@ -8,7 +8,7 @@ import { findRecipe } from '../src/domain/catalog'
 import { finishCooking, recordPurchase, shoppingList } from '../src/domain/inventory'
 import { defaultState,getSlot,saveSlot,recipeAmounts,type Lot } from '../src/domain/state'
 import { saveArchiveTrial,readArchiveTrial,readArchiveTrialMonth,saveOwnArchiveTrial,verifyOwnArchiveTrial } from './support/archiveEmulator'
-import { dailyReferences,prepareDailySeed,readDailyTrial,updateDailyTrial } from './support/dailyEmulator'
+import { dailyReferences,prepareDailySeed,readDailyTrial,updateDailyTrial,prepareRollover } from './support/dailyEmulator'
 import { archiveTestRules } from './support/archiveTrialRules'
 
 const group='archive-test-household',today='2026-12-01'
@@ -241,4 +241,51 @@ it('分割後の通常操作を新版の文書に保存し、購入・調理・�
  expect((await getDocFromServer(oldRefs.personal)).data()).toEqual(legacyPersonal)
  expect((await readArchiveTrialMonth(owner,id,'2026-05')).shared.slots.map(s=>s.date)).toEqual(['2026-05-01'])
  // Once new writes exist, do not unlock legacy writes as a rollback.
+})
+
+it('次の世代へ古い記録を繰り越しても元の履歴と個人記録を保持する',async()=>{
+ const {owner,partner}=await fixture()
+ const first='roll-first',second='roll-second'
+ await saveArchiveTrial(owner,first,today)
+ await saveOwnArchiveTrial(partner,first,today)
+ async function install(id:string,a:Awaited<ReturnType<typeof prepareDailySeed>>,b:Awaited<ReturnType<typeof prepareDailySeed>>){
+  expect(a.shared).toEqual(b.shared)
+  await emulator.withSecurityRulesDisabled(async ctx=>{
+   const db=ctx.firestore()
+   await setDoc(doc(db,dailyReferences(owner,id).shared.path),a.shared)
+   await setDoc(doc(db,dailyReferences(owner,id).personal.path),a.personal)
+   await setDoc(doc(db,dailyReferences(partner,id).personal.path),b.personal)
+   await setDoc(doc(db,'households',group,'migrationControl','lock'),{trial:id,mode:'daily',cutoff:a.cutoff})
+  })
+ }
+ await install(first,await prepareDailySeed(owner,first),await prepareDailySeed(partner,first))
+ const initial=await readDailyTrial(owner,first)
+ await updateDailyTrial(owner,first,initial.revisions,state=>({
+  state:saveSlot({...state,members:state.members.map(m=>m.id==='m1'?{...m,activityDays:[{date:today,kind:'usual' as const,extraKcal:0}]}:m)}, {...getSlot(state,today,'dinner'),recipeId:'natto-rice'})
+ }))
+ const current=await readDailyTrial(partner,first)
+ await updateDailyTrial(partner,first,current.revisions,state=>({state:{...state,members:state.members.map(m=>m.id==='m2'?{...m,activityDays:[{date:today,kind:'training' as const,extraKcal:100}]}:m)}}))
+ const before=await readDailyTrial(owner,first)
+ await expect(prepareRollover(owner,first,second,'2027-04-01')).rejects.toThrow('保守停止')
+ await emulator.withSecurityRulesDisabled(async ctx=>{
+  await setDoc(doc(ctx.firestore(),'households',group,'migrationControl','lock'),{trial:first,next:second,mode:'rollover',cutoff:'2026-09-02'})
+ })
+ await expect(updateDailyTrial(owner,first,before.revisions,state=>({state}))).rejects.toThrow('有効ではありません')
+ await expect(prepareRollover(owner,first,second,today)).rejects.toThrow('基準日')
+ const a=await prepareRollover(owner,first,second,'2027-04-01')
+ const b=await prepareRollover(partner,first,second,'2027-04-01')
+ await install(second,a,b)
+ const next=await readDailyTrial(owner,second)
+ expect(next.state.slots).toHaveLength(0)
+ expect(next.state.members[0]?.activityDays).toEqual([])
+ expect((await readDailyTrial(owner,first)).state).toEqual(before.state)
+ expect((await readArchiveTrialMonth(owner,first,'2026-05')).shared.slots.map(s=>s.date)).toEqual(['2026-05-01'])
+ const oldMonth=await readArchiveTrialMonth(owner,second,'2026-12')
+ expect(oldMonth.shared.slots.map(s=>s.date)).toEqual([today])
+ expect(oldMonth.personal.activityDays).toEqual([{date:today,kind:'usual',extraKcal:0}])
+ expect((await readArchiveTrialMonth(partner,second,'2026-12')).personal.activityDays).toEqual([{date:today,kind:'training',extraKcal:100}])
+ await assertFails(getDocFromServer(doc(partner.db,dailyReferences(owner,second).personal.path)))
+ await expect(updateDailyTrial(owner,first,before.revisions,state=>({state}))).rejects.toThrow('有効ではありません')
+ await updateDailyTrial(owner,second,next.revisions,state=>({state:saveSlot(state,{...getSlot(state,'2027-04-01','dinner'),recipeId:'natto-rice'})}))
+ expect(getSlot((await readDailyTrial(partner,second)).state,'2027-04-01','dinner').recipeId).toBe('natto-rice')
 })

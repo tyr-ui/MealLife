@@ -2,10 +2,11 @@
 import { doc,getDocFromServer,runTransaction } from 'firebase/firestore'
 import { cloudReferences,updateCloudDocuments,type CloudSession } from '../../src/data/cloud'
 import { decodePersonal,decodeShared,joinShared,encodeShared,sharedDocumentSchema,personalLimit,dataJson } from '../../src/data/sharedState'
+import { addDays } from '../../src/domain/dates'
 import { stateSchema } from '../../src/domain/state'
 import type { Update } from '../../src/data/local'
 import { parseArchiveManifest,verifyArchiveManifest } from '../../src/data/archiveSnapshot'
-import { verifyOwnArchiveTrial } from './archiveEmulator'
+import { verifyOwnArchiveTrial,saveArchiveTrial,saveOwnArchiveTrial } from './archiveEmulator'
 
 export function dailyReferences(session:CloudSession,id:string){
  if(!process.env.FIRESTORE_EMULATOR_HOST||session.db.app.options.projectId!=='demo-meallife'||!/^[a-zA-Z0-9_-]{1,64}$/.test(id))throw Error('エミュレーター専用です。')
@@ -15,13 +16,13 @@ export function dailyReferences(session:CloudSession,id:string){
 
 // Returns verified seed payloads to the test harness; no real administrator
 // reads personal records and no source document is overwritten.
-export async function prepareDailySeed(session:CloudSession,id:string){
+export async function prepareDailySeed(session:CloudSession,id:string,sourceRefs=cloudReferences(session)){
  dailyReferences(session,id)
- await verifyOwnArchiveTrial(session,id)
+ await verifyOwnArchiveTrial(session,id,sourceRefs)
  const [publicDoc,privateDoc,legacy]=await Promise.all([
   getDocFromServer(doc(session.db,'households',session.household,'archiveTrials',id)),
   getDocFromServer(doc(session.db,'households',session.household,'private',session.uid,'archiveTrials',id)),
-  getDocFromServer(cloudReferences(session).shared),
+  getDocFromServer(sourceRefs.shared),
  ])
  const sharedManifest=parseArchiveManifest(publicDoc.data()!.json)
  const personalManifest=parseArchiveManifest(privateDoc.data()!.json)
@@ -69,4 +70,18 @@ export async function updateDailyTrial(session:CloudSession,id:string,expected:{
   }
   return result
  })
+}
+
+// A frozen generation is re-partitioned under a new immutable trial ID.
+// Each member reads and prepares only their own private document.
+export async function prepareRollover(session:CloudSession,previous:string,next:string,today:string){
+ const source=dailyReferences(session,previous)
+ dailyReferences(session,next)
+ if(previous===next)throw Error('新しい世代IDが必要です。')
+ const lock=(await getDocFromServer(doc(session.db,'households',session.household,'migrationControl','lock'))).data()
+ if(lock?.mode!=='rollover'||lock.trial!==previous||lock.next!==next||typeof lock.cutoff!=='string')throw Error('繰越の保守停止が必要です。')
+ if(addDays(today,-90)<=lock.cutoff)throw Error('繰越の基準日を進めてください。')
+ if(session.member==='m1')await saveArchiveTrial(session,next,today,source)
+ else await saveOwnArchiveTrial(session,next,today,source)
+ return prepareDailySeed(session,next,source)
 }
