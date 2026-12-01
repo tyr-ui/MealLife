@@ -14,7 +14,7 @@ import { HistoryPartitionReview } from './HistoryPartitionReview'
 import type { storageCapacity } from '../data/storageCapacity'
 import type { ScreenProps } from './context'
 
-export function Settings({ state, today, commit, revision, cloudMember, capacity }: ScreenProps & { revision: number; capacity: ReturnType<typeof storageCapacity> }) {
+export function Settings({ state, today, commit, revision, cloudMember, capacity,dailyCutoff }: ScreenProps & { revision: number; capacity: ReturnType<typeof storageCapacity>; dailyCutoff?:string }) {
   const [issue, setIssue] = useState('')
   const [backupIssue, setBackupIssue] = useState('')
   const evidence = preferenceEvidence(state, today)
@@ -140,9 +140,9 @@ export function Settings({ state, today, commit, revision, cloudMember, capacity
     <section className="panel">
       <h2>バックアップ</h2>
       <StorageCapacity report={capacity} shared={Boolean(cloudMember)}/>
-      {cloudMember&&<HistoryPartitionReview state={state} today={today} me={cloudMember}/>}
+      {cloudMember&&!dailyCutoff&&<HistoryPartitionReview state={state} today={today} me={cloudMember}/>}
       <p>予定、在庫、食事記録、設定をJSONに保存できます。{cloudMember ? '共有データと自分の栄養情報を含みます。' : '復元すると、この端末のMealLifeデータが置き換わります。'}</p>
-      <button type="button" onClick={() => exportBackup(state, today)}>JSONを書き出す</button>
+      {dailyCutoff?<p className="notice">分割保存試験中は全期間のJSON書き出しが未対応のため、バックアップの書き出しを停止しています。</p>:<button type="button" onClick={() => exportBackup(state, today)}>JSONを書き出す</button>}
       {!cloudMember && <>
       <label className="upload">JSONを読み込む
         <input type="file" accept=".json,application/json" onChange={async (event) => {
