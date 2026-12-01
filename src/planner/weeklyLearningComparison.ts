@@ -6,11 +6,12 @@ import { pricesWithHistory } from '../domain/pricing'
 import { getSlot, portions, type State } from '../domain/state'
 import { fillWeek, plannedRecipe } from './planner'
 import { evaluateWeek } from './weekly'
+import { cookingTimeEvidence, estimatedCookingTime } from './cookingTime'
 
 function simulate(input: State, today: string, adaptive: boolean) {
   const start = weekStarting(today)
   const end = addDays(start, 6)
-  const { state } = fillWeek({ ...input, settings: { ...input.settings, adaptivePreference: adaptive } }, start, today)
+  const { state } = fillWeek({ ...input, settings: { ...input.settings, adaptivePreference: adaptive, adaptiveCookingTime: adaptive } }, start, today)
   const entries = state.slots.flatMap(slot => {
     if (slot.date < start || slot.date > end) return []
     const recipe = plannedRecipe(state, slot)
@@ -47,12 +48,16 @@ function simulate(input: State, today: string, adaptive: boolean) {
     const rating = state.recipePreferences?.[recipe.id]?.rating
     return rating == null ? [] : [rating]
   })
+  const timeEvidence = cookingTimeEvidence(input, today)
+  const estimates = future.map(({slot,recipe})=>estimatedCookingTime(recipe,slot,portions(state,slot).total,timeEvidence,true))
   return {
     filled: future.length,
     unfilled: expected.filter(slot => !plannedRecipe(state,slot)).length,
     cost: unknownPrices ? null : cost,
     unknownPrices,
     minutes: future.reduce((sum,{recipe})=>sum+recipe.minutes,0),
+    estimatedMinutes: estimates.reduce((sum,estimate)=>sum+estimate.minutes,0),
+    measuredMenuCount: estimates.filter(estimate=>estimate.count>=3).length,
     stockCoverage: demand ? (demand-shortage)/demand : null,
     expiringRemaining: pool.reduce((sum,{lot,remaining})=>sum+(lot.expiry&&lot.expiry.date>=today&&lot.expiry.date<=end?remaining:0),0),
     distinct: new Set(future.map(({recipe})=>recipe.id)).size,
