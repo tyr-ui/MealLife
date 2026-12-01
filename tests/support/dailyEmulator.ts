@@ -4,7 +4,7 @@ import { cloudReferences,updateCloudDocuments,type CloudSession } from '../../sr
 import { decodePersonal,decodeShared,joinShared,splitSharedState,encodeShared,sharedDocumentSchema,personalLimit,dataJson } from '../../src/data/sharedState'
 import { addDays } from '../../src/domain/dates'
 import { stateSchema } from '../../src/domain/state'
-import { mergeGenerationMonth,validateGenerations,type Generation } from '../../src/data/generationHistory'
+import { mergeGenerationMonth,validateGenerations,activeGenerationIndex,type Generation } from '../../src/data/generationHistory'
 import type { Update } from '../../src/data/local'
 import { parseArchiveManifest,verifyArchiveManifest } from '../../src/data/archiveSnapshot'
 import { verifyOwnArchiveTrial,saveArchiveTrial,saveOwnArchiveTrial,readArchiveTrialMonth } from './archiveEmulator'
@@ -87,21 +87,21 @@ export async function prepareRollover(session:CloudSession,previous:string,next:
  return prepareDailySeed(session,next,source)
 }
 
-export async function readGenerationMonth(session:CloudSession,generations:Generation[],month:string){
- const chain=validateGenerations(generations)
- const latest=chain.at(-1)!
+export async function readGenerationMonth(session:CloudSession,generations:Generation[]|undefined,month:string){
  const lockRef=doc(session.db,'households',session.household,'migrationControl','lock')
  const before=(await getDocFromServer(lockRef)).data()
+ const index=before?.index!==undefined?activeGenerationIndex(before):undefined
+ const chain=generations?validateGenerations(generations):activeGenerationIndex(before).generations
+ const latest=chain.at(-1)!
  if(before?.mode!=='daily'||before.trial!==latest.id||before.cutoff!==latest.cutoff)throw Error('現行の履歴世代が一致しません。')
- const periods=await Promise.all(chain.map(async generation=>{
-  const ref=doc(session.db,'households',session.household,'archiveTrials',generation.id)
-  const manifest=parseArchiveManifest((await getDocFromServer(ref)).data()?.json)
-  if(manifest.cutoff!==generation.cutoff)throw Error('履歴世代の基準日が一致しません。')
-  return readArchiveTrialMonth(session,generation.id,month)
- }))
+ if(index&&JSON.stringify(chain)!==JSON.stringify(index.generations))throw Error('履歴索引と指定世代が一致しません。')
+ const periods=await Promise.all(chain.map(generation=>readArchiveTrialMonth(session,generation.id,month,generation.cutoff)))
  const current=await readDailyTrial(session,latest.id)
  const after=(await getDocFromServer(lockRef)).data()
  if(JSON.stringify(before)!==JSON.stringify(after))throw Error('履歴世代が変更されました。')
  const result=mergeGenerationMonth(chain,periods,splitSharedState(current.state,session.member),session.member,month)
  return {...result,generations:chain.length,partReads:periods.reduce((sum,p)=>sum+p.reads.sharedParts+p.reads.personalParts,0)}
+}
+export function readIndexedGenerationMonth(session:CloudSession,month:string){
+ return readGenerationMonth(session,undefined,month)
 }

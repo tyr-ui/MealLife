@@ -8,7 +8,8 @@ import { findRecipe } from '../src/domain/catalog'
 import { finishCooking, recordPurchase, shoppingList } from '../src/domain/inventory'
 import { defaultState,getSlot,saveSlot,recipeAmounts,type Lot } from '../src/domain/state'
 import { saveArchiveTrial,readArchiveTrial,readArchiveTrialMonth,saveOwnArchiveTrial,verifyOwnArchiveTrial } from './support/archiveEmulator'
-import { dailyReferences,prepareDailySeed,readDailyTrial,updateDailyTrial,prepareRollover,readGenerationMonth } from './support/dailyEmulator'
+import { dailyReferences,prepareDailySeed,readDailyTrial,updateDailyTrial,prepareRollover,readGenerationMonth,readIndexedGenerationMonth } from './support/dailyEmulator'
+import { appendGeneration,type GenerationIndex } from '../src/data/generationHistory'
 import { archiveTestRules } from './support/archiveTrialRules'
 
 const group='archive-test-household',today='2026-12-01'
@@ -246,16 +247,18 @@ it('分割後の通常操作を新版の文書に保存し、購入・調理・�
 it('次の世代へ古い記録を繰り越しても元の履歴と個人記録を保持する',async()=>{
  const {owner,partner}=await fixture()
  const first='roll-first',second='roll-second'
+ let index:GenerationIndex|undefined
  await saveArchiveTrial(owner,first,today)
  await saveOwnArchiveTrial(partner,first,today)
  async function install(id:string,a:Awaited<ReturnType<typeof prepareDailySeed>>,b:Awaited<ReturnType<typeof prepareDailySeed>>){
   expect(a.shared).toEqual(b.shared)
+  index=appendGeneration(index,{id,cutoff:a.cutoff})
   await emulator.withSecurityRulesDisabled(async ctx=>{
    const db=ctx.firestore()
    await setDoc(doc(db,dailyReferences(owner,id).shared.path),a.shared)
    await setDoc(doc(db,dailyReferences(owner,id).personal.path),a.personal)
    await setDoc(doc(db,dailyReferences(partner,id).personal.path),b.personal)
-   await setDoc(doc(db,'households',group,'migrationControl','lock'),{trial:id,mode:'daily',cutoff:a.cutoff})
+   await setDoc(doc(db,'households',group,'migrationControl','lock'),{trial:id,mode:'daily',cutoff:a.cutoff,index})
   })
  }
  await install(first,await prepareDailySeed(owner,first),await prepareDailySeed(partner,first))
@@ -299,5 +302,14 @@ it('次の世代へ古い記録を繰り越しても元の履歴と個人記録�
  expect(april.shared.slots.map(s=>s.date)).toEqual(['2027-04-01'])
  await expect(readGenerationMonth(owner,[...chain].reverse(),'2026-12')).rejects.toThrow('順序')
  await expect(readGenerationMonth(owner,[chain[0]!],'2026-12')).rejects.toThrow('現行の履歴世代')
+ expect((await readIndexedGenerationMonth(owner,'2026-05')).shared.slots.map(s=>s.date)).toEqual(['2026-05-01'])
+ expect((await readIndexedGenerationMonth(partner,'2026-12')).personal.activityDays).toEqual([{date:today,kind:'training',extraKcal:100}])
+ await expect(readGenerationMonth(owner,[chain[1]!],'2026-05')).rejects.toThrow('履歴索引')
+ await assertFails(setDoc(doc(partner.db,'households',group,'migrationControl','lock'),{trial:second,mode:'daily',cutoff:a.cutoff,index:{version:1,revision:1,generations:[chain[1]]}}))
+ await emulator.withSecurityRulesDisabled(async ctx=>{
+  await setDoc(doc(ctx.firestore(),'households',group,'migrationControl','lock'),{trial:second,mode:'daily',cutoff:a.cutoff,index:{version:1,revision:2,generations:[chain[1]]}})
+ })
+ await expect(readIndexedGenerationMonth(owner,'2026-05')).rejects.toThrow('世代数')
+
 
 })
