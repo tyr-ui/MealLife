@@ -15,9 +15,8 @@ function references(session:CloudSession,id:string){
  return {shared:doc(session.db,'households',session.household,'archiveTrials',id),
   personal:doc(session.db,'households',session.household,'private',session.uid,'archiveTrials',id)}
 }
-export async function saveArchiveTrial(session:CloudSession,id:string,today:string){
+export async function saveArchiveTrial(session:CloudSession,id:string,today:string,source=cloudReferences(session)){
  const refs=references(session,id)
- const source=cloudReferences(session)
  return runTransaction(session.db,async tx=>{
   const [shared,personal,existingShared,existingPersonal]=await Promise.all([tx.get(source.shared),tx.get(source.personal),tx.get(refs.shared),tx.get(refs.personal)])
   if(existingShared.exists()||existingPersonal.exists())throw Error('試験保存は既に存在します。')
@@ -71,8 +70,8 @@ export async function readArchiveTrialMonth(session:CloudSession,id:string,month
 
 // The second member prepares only their own immutable archive against the owner's
 // existing shared snapshot. No cross-user private reads, and no cutover.
-export async function saveOwnArchiveTrial(session:CloudSession,id:string,today:string){
- const refs=references(session,id),source=cloudReferences(session)
+export async function saveOwnArchiveTrial(session:CloudSession,id:string,today:string,source=cloudReferences(session)){
+ const refs=references(session,id)
  await getDocFromServer(source.shared)
  return runTransaction(session.db,async tx=>{
   const [shared,personal,trial,existing]=await Promise.all([tx.get(source.shared),tx.get(source.personal),tx.get(refs.shared),tx.get(refs.personal)])
@@ -95,8 +94,8 @@ export async function saveOwnArchiveTrial(session:CloudSession,id:string,today:s
 
 // Verify a complete immutable snapshot against the current source documents.
 // The result is an observation, not a durable migration authorization.
-export async function verifyOwnArchiveTrial(session:CloudSession,id:string){
- const refs=references(session,id),source=cloudReferences(session)
+export async function verifyOwnArchiveTrial(session:CloudSession,id:string,source=cloudReferences(session)){
+ const refs=references(session,id)
  const [shared,personal]=await Promise.all([readSnapshot(refs.shared),readSnapshot(refs.personal)])
  const restored=await restoreArchiveSnapshots(shared,personal,session.member)
  return runTransaction(session.db,async tx=>{
