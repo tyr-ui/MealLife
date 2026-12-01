@@ -195,3 +195,10 @@ it('外食の記録は本人専用文書にのみ書き込み、相手の読み�
  await updateCloudHousehold(owner,{shared:1,personal:0},state=>({state:{...state,members:state.members.map(m=>m.id==='m1'?{...m,externalMeals:[meal]}:m)}}));
  expect((await getDocFromServer(refs.shared)).data()).toEqual(before);expect(decodePersonal((await getDocFromServer(refs.personal)).data()!.json).externalMeals).toEqual([meal]);await assertFails(getDocFromServer(doc(partner.db,refs.personal.path)));
 });
+
+it('活動量の記録も本人の文書に保存し共有文書を更新しない',async()=>{
+ const owner=await readMembership(client('sample-a'),group,'sample-a');const partner=await readMembership(client('sample-b'),group,'sample-b');await createCloudHousehold(owner);const refs=cloudReferences(owner);const before=(await getDocFromServer(refs.shared)).data();
+ const day={date:today,kind:'training' as const,extraKcal:200};
+ await updateCloudHousehold(owner,{shared:1,personal:0},state=>({state:{...state,members:state.members.map(m=>m.id==='m1'?{...m,activityDays:[day]}:m)}}));
+ expect((await getDocFromServer(refs.shared)).data()).toEqual(before);expect(decodePersonal((await getDocFromServer(refs.personal)).data()!.json).activityDays).toEqual([day]);await assertFails(getDocFromServer(doc(partner.db,refs.personal.path)));
+});

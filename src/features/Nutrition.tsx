@@ -6,6 +6,7 @@ import { nutrients, nutrientLabels, nutritionWeek, totalNutrient, type Nutrient 
 import type { ScreenProps } from './context'
 import { WeekNavigation } from './Plan'
 import { ExternalMeals } from './ExternalMeals'
+import { Activity } from './Activity'
 import { externalTotal, combinedTotal } from '../domain/externalMeals'
 
 function formatTotal(total: {value:number|null;missing:number}, key:Nutrient) {
@@ -56,7 +57,8 @@ export function Nutrition({ state, week, today, cloudMember, commit, shiftWeek }
       </table>
       <p className="muted">「一部」は欠損や微量値を除いて算出した合計です。記録合計には記録した自宅の料理と外食・間食が含まれます。外食・間食の記録件数は上の食事カバー率とは別に表示します。未入力は0ではありません。</p>
       <ExternalMeals key={member.id} member={member} today={today} week={week} commit={commit} />
-      <h3>1日当たりの設定目標</h3>
+      <Activity key={'activity-'+member.id} member={member} today={today} week={week} commit={commit}/>
+      <h3>通常日1日当たりの設定目標</h3>
       {targetNutrients.some((key) => member.nutritionTargets?.[key]) ? <ul>
         {targetNutrients.map((key) => {
           const target = member.nutritionTargets?.[key]

@@ -3,6 +3,7 @@ import { meals, type Recipe } from './catalog'
 import { totalNutrient } from './composition'
 import { combinedTotal, externalTotal } from './externalMeals'
 import { targetNutrients } from './targets'
+import {activityTarget} from './activity'
 import { weekDates } from './dates'
 import { getAttendance, getSlot, membersOn, portions, type Member, type State } from './state'
 import { plannedRecipe } from '../planner/planner'
@@ -30,7 +31,7 @@ export function nutritionWeek(state: State, start: string, today: string, member
     }
   }
   const dailyLimitAlerts = weekDates(start).flatMap((date) => targetNutrients.flatMap((nutrient) => {
-    const target = member.nutritionTargets?.[nutrient]
+    const target = activityTarget(member,nutrient,date)
     if (!target || !('max' in target)) return []
     const total = combinedTotal(totalNutrient([...actual, ...planned].filter((entry) => entry.date === date), nutrient),externalTotal((member.externalMeals??[]).filter(row=>row.date===date&&row.date<=today),nutrient))
     return total.value !== null && total.value > target.max ? [{ date, nutrient, amount: total.value, limit: target.max }] : []

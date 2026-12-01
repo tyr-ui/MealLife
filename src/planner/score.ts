@@ -6,6 +6,7 @@ import { addDays, weekStarting } from '../domain/dates'
 import { pricesWithHistory } from '../domain/pricing'
 import { portions, recipeAmounts, type Slot, type State } from '../domain/state'
 import { targetDeviation, targetNutrients } from '../domain/targets'
+import {activityTarget,periodTarget} from '../domain/activity'
 
 export const scoreKeys = ['nutrition', 'price', 'preference', 'stock', 'time', 'variety'] as const
 export const scoreWeights = { nutrition: 30, price: 20, preference: 15, stock: 15, time: 15, variety: 5 }
@@ -72,7 +73,7 @@ export function scoreRecipe(state: State, slot: Slot, recipe: Recipe, context: R
     for (const row of outside) dates.add(row.date)
     const outsideToday = outside.filter(row => row.date === slot.date)
     for (const nutrient of targetNutrients) {
-      const target = member.nutritionTargets[nutrient]
+      const target = activityTarget(member,nutrient,slot.date)
       if (!target) continue
       const previous = combinedTotal(totalNutrient(entries, nutrient), externalTotal(outside,nutrient))
       const daily = combinedTotal(totalNutrient(sameDay,nutrient), externalTotal(outsideToday,nutrient))
@@ -88,12 +89,13 @@ export function scoreRecipe(state: State, slot: Slot, recipe: Recipe, context: R
       }
       // When today's external intake is recorded, prefer a same-day energy/protein fit.
       // Unknown recorded nutrients cannot be treated as a deficit.
-      const useDaily = outsideToday.length > 0 && (nutrient === 'kcal' || nutrient === 'protein')
+      const useDaily = (outsideToday.length > 0 && (nutrient === 'kcal' || nutrient === 'protein')) || (nutrient === 'kcal' && member.activityDays?.some(row=>row.date===slot.date))
       const base = useDaily ? daily : previous
       const days = useDaily ? 1 : dates.size
       if (extra.value === null || extra.missing || base.missing) continue
       const before = base.value ?? 0
-      const gain = targetDeviation(target, before, days) - targetDeviation(target, before + extra.value, days)
+      const evaluationTarget=useDaily?target:periodTarget(member,nutrient,[...dates])!
+      const gain = targetDeviation(evaluationTarget, before, days) - targetDeviation(evaluationTarget, before + extra.value, days)
       nutrition.push(Math.max(0, Math.min(1, 0.5 + gain * days / 2)))
     }
   }

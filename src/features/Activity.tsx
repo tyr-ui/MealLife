@@ -1,0 +1,60 @@
+import {useState,type FormEvent} from 'react'
+import {activityKinds,activityLabels,activityDaySchema,activityTarget,type ActivityDay} from '../domain/activity'
+import {targetText} from '../domain/targets'
+import {addDays,formatDay} from '../domain/dates'
+import type {Member} from '../domain/state'
+import type {Commit} from '../data/useHousehold'
+export function Activity({member,today,week,commit}:{member:Member;today:string;week:string;commit:Commit}){
+ const [date,setDate]=useState(today)
+ const [kind,setKind]=useState<ActivityDay['kind']>('usual')
+ const [extra,setExtra]=useState('0')
+ const [busy,setBusy]=useState(false)
+ const [error,setError]=useState('')
+ const rows=member.activityDays??[]
+ const base=member.nutritionTargets?.kcal
+ const canAdjust=!!base&&base.kind!=='max'
+ const current=rows.find(r=>r.date===date)
+ const selectDate=(day:string)=>{const row=rows.find(r=>r.date===day);setDate(day);setKind(row?.kind??'usual');setExtra(String(row?.extraKcal??0));setError('')}
+ const selectRecord=(row:ActivityDay)=>{setDate(row.date);setKind(row.kind);setExtra(String(row.extraKcal));setError('')}
+ async function write(row:ActivityDay|null){
+  if(busy)return
+  const previous=current
+  setBusy(true);setError('')
+  try{
+   const ok=await commit(state=>{
+    const own=state.members.find(m=>m.id===member.id)
+    if(!own)throw Error('メンバーが見つかりません。')
+    const old=own.activityDays??[]
+    if(JSON.stringify(old.find(r=>r.date===date))!==JSON.stringify(previous))throw Error('別の端末で変更されました。日付を選び直してください。')
+    if(row&&!previous&&old.length>=365)throw Error('活動記録の上限365件です。不要な記録を整理してください。')
+    if(row&&row.extraKcal>0&&(!own.nutritionTargets?.kcal||own.nutritionTargets.kcal.kind==='max'))throw Error('エネルギーの下限または範囲目標を設定してください。')
+    const updated=[...old.filter(r=>r.date!==date),...(row?[row]:[])].sort((a,b)=>a.date.localeCompare(b.date))
+    return {state:{...state,members:state.members.map(m=>m.id===member.id?{...m,activityDays:updated}:m)}}
+   })
+   if(!ok)setError('保存できませんでした。画面のエラーを確認してください。')
+   else if(!row){setKind('usual');setExtra('0')}
+  }finally{setBusy(false)}
+ }
+ function submit(e:FormEvent<HTMLFormElement>){
+  e.preventDefault()
+  const parsed=activityDaySchema.safeParse({date,kind,extraKcal:canAdjust?Number(extra):0})
+  if(!parsed.success){setError('日付・活動区分・追加エネルギー（0〜1000の整数）を確認してください。');return}
+  void write(parsed.data)
+ }
+ const adjusted=activityTarget(member,'kcal',date)
+ return <section>
+ <h3>活動量と日別エネルギー目標</h3>
+ <p className="muted">通常日の目標に、自分で設定した追加摂取目標を上乗せします。消費カロリーそのものではありません。活動区分から自動推定せず、Appleヘルスケアはまだ接続しません。上限のみの目標は変更しません。</p>
+ <form className="stacked-form" onSubmit={submit}>
+ <label>対象日<input type="date" required value={date} onChange={e=>selectDate(e.currentTarget.value)}/></label>
+ <label>活動区分<select value={kind} onChange={e=>setKind(e.currentTarget.value as ActivityDay['kind'])}>{activityKinds.map(k=><option key={k} value={k}>{activityLabels[k]}</option>)}</select></label>
+ <label>通常日からの追加摂取目標（kcal）<input type="number" min={0} max={1000} step={1} required disabled={!canAdjust} value={canAdjust?extra:'0'} onChange={e=>setExtra(e.currentTarget.value)}/></label>
+ <p>通常日の設定：{base?targetText(base,'kcal'):'未設定'} ／ 保存済みの日別目標：{adjusted?targetText(adjusted,'kcal'):'未設定'}</p>
+ {!canAdjust&&<p className="muted">上乗せには設定でエネルギーの下限または範囲目標を登録してください。</p>}
+ <div className="button-row"><button type="submit" className="primary" disabled={busy}>活動記録を保存</button>{current&&<button type="button" disabled={busy} onClick={()=>{if(window.confirm('この日の活動記録を削除しますか？'))void write(null)}}>削除</button>}</div>
+ </form>
+ {error&&<p className="notice error" role="alert">{error}</p>}
+ <p className="muted">週の活動記録（本人専用・最大365日）。共有献立の候補選択に反映しますが、記録自体は相手に共有しません。分量は自動変更しません。</p>
+ {rows.filter(r=>r.date>=week&&r.date<=addDays(week,6)).map(r=><div key={r.date} className="button-row"><span>{formatDay(r.date)} {activityLabels[r.kind]} ／ 設定 +{r.extraKcal} kcal</span><button type="button" disabled={busy} onClick={()=>selectRecord(r)}>編集</button></div>)}
+ </section>
+}
