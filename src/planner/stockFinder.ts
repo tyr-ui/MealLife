@@ -5,7 +5,7 @@ import {availableRecipes,plannedRecipe} from './planner'
 import {scoreContext,scoreRecipe,comparisonTolerance} from './score'
 import {weekStarting,addDays} from '../domain/dates'
 
-export function stockRecipeCandidates(state:State,slot:Slot,today:string,required:FoodId[]=[],onlyStock=false){
+export function stockRecipeCandidates(state:State,slot:Slot,today:string,required:FoodId[]=[],onlyStock=false,preferExpiry=false){
  if(slot.date<today||slot.fixed||slot.preparation||slot.guests||!portions(state,slot).total)return []
  const selection={...slot,componentIds:[]}
  const before=state.slots.filter(s=>s.date>=today&&!s.preparation&&(s.date<slot.date||(s.date===slot.date&&meals.indexOf(s.meal)<meals.indexOf(slot.meal)))).sort((a,b)=>a.date.localeCompare(b.date)||meals.indexOf(a.meal)-meals.indexOf(b.meal))
@@ -24,6 +24,7 @@ export function stockRecipeCandidates(state:State,slot:Slot,today:string,require
   if(stats.dailyExcess>comparisonTolerance)return []
   const available=pool.map(p=>({...p}))
   const amounts=recipeAmounts(recipe.grams,portions(state,slot).total)
+  const urgent=new Map(available.filter(p=>p.lot.expiry&&p.lot.expiry.date>=slot.date&&p.lot.expiry.date<=addDays(slot.date,2)).map(p=>[p.lot.id,p.remaining]))
   const ingredients=foodIds().flatMap(food=>{
    const needed=amounts[food]
    if(!needed)return []
@@ -32,7 +33,8 @@ export function stockRecipeCandidates(state:State,slot:Slot,today:string,require
   })
   const missing=ingredients.filter(r=>r.missing>0)
   if(onlyStock&&missing.length)return []
-  return [{recipe,ingredients,missing,dailyMissing:stats.dailyMissing,coverage:ingredients.filter(r=>!r.missing).length/ingredients.length}]
+  const urgentUsed=available.reduce((sum,p)=>sum+(urgent.has(p.lot.id)?urgent.get(p.lot.id)!-p.remaining:0),0)
+  return [{recipe,ingredients,missing,dailyMissing:stats.dailyMissing,urgentUsed,coverage:ingredients.filter(r=>!r.missing).length/ingredients.length}]
  })
- return candidates.sort((a,b)=>a.dailyMissing-b.dailyMissing||a.missing.length-b.missing.length||b.coverage-a.coverage||a.recipe.minutes-b.recipe.minutes||a.recipe.id.localeCompare(b.recipe.id))
+ return candidates.sort((a,b)=>a.dailyMissing-b.dailyMissing||(preferExpiry?b.urgentUsed-a.urgentUsed:0)||a.missing.length-b.missing.length||b.coverage-a.coverage||a.recipe.minutes-b.recipe.minutes||a.recipe.id.localeCompare(b.recipe.id))
 }
