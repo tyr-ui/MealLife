@@ -10,6 +10,7 @@ import { resolveSlotRecipe } from '../domain/externalPlan'
 import { PortionSuggestion } from './PortionSuggestion'
 import { StockFinder } from './StockFinder'
 import { stockRecipeCandidates } from '../planner/stockFinder'
+import { queryMatches } from '../domain/recipeQuery'
 import { portionSuggestion } from '../domain/energyEstimate'
 import type { ScreenProps } from './context'
 
@@ -214,8 +215,8 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
     <section className="panel">
       <h2>料理</h2>
       {!slot.preparation && date >= today && <>
-        {!slot.fixed&&!slot.guests&&total>0&&<StockFinder key={date+meal} state={state} slot={slot} today={today} choose={(id,required,onlyStock,allowAlternatives,preferTimed)=>void changePlan((previous,latest)=>{
-          if(!stockRecipeCandidates(latest,previous,today,required,onlyStock,false,allowAlternatives,preferTimed).some(row=>row.recipe.id===id))throw Error('在庫または献立の条件が変わりました。候補を確認してください。')
+        {!slot.fixed&&!slot.guests&&total>0&&<StockFinder key={date+meal} state={state} slot={slot} today={today} choose={(id,required,onlyStock,allowAlternatives,preferTimed,criteria)=>void changePlan((previous,latest)=>{
+          if(!stockRecipeCandidates(latest,previous,today,required,onlyStock,false,allowAlternatives,preferTimed).some(row=>row.recipe.id===id&&(!criteria||queryMatches(row.recipe,criteria))))throw Error('在庫または献立の条件が変わりました。候補を確認してください。')
           return {...previous,recipeId:id,componentIds:[]}
         })}/>}
         {!slot.fixed&&!slot.guests&&total>0&&<ExternalPlanPicker key={date+meal} state={state} meal={meal} apply={(snapshot)=>void changePlan((previous,latest)=>{

@@ -589,3 +589,17 @@ it('外部レシピを献立に適用し、材料メモの編集・削除後も�
  const split=splitSharedState(edited,'m1')
  expect(decodeShared({revision:1,...encodeShared(split.shared,'m1')}).slots[0]?.externalPlan).toEqual(snapshot)
 });
+
+import {parseRecipeQuery,queryMatches} from '../src/domain/recipeQuery'
+it('文章条件は認識済みの条件のみ適用し、否定や不明な語句を無視しない',()=>{
+ const q=parseRecipeQuery('鶏むね肉と卵 １５分以内 高たんぱく')
+ expect(q.foods).toEqual(expect.arrayContaining(['chickenBreast','egg']))
+ expect(q).toMatchObject({maxMinutes:15,highProtein:true,unknown:''})
+ expect(parseRecipeQuery('卵なし').unknown).not.toBe('')
+ expect(parseRecipeQuery('鶏むね肉 または 卵').unknown).not.toBe('')
+ expect(parseRecipeQuery('麻婆豆腐').unknown).not.toBe('')
+ expect(parseRecipeQuery('買い足しなし').onlyStock).toBe(true)
+ expect(parseRecipeQuery('買い足しなし 特売').unknown).not.toBe('')
+ expect(queryMatches(findRecipe('natto-rice')!,parseRecipeQuery('5分以内'))).toBe(false)
+ expect(queryMatches(findRecipe('natto-rice')!,parseRecipeQuery('たんぱく質200g以上'))).toBe(false)
+});
