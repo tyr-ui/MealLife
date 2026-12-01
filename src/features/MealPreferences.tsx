@@ -4,6 +4,8 @@ import { adultAgeBands, adultReference, referenceSexes } from '../domain/referen
 import { getTemplate, statuses, statusLabels, templateSchema } from '../domain/state'
 import { dietReference, targetsSchema, targetNutrients, trackedTargets, type Target, type TargetNutrient } from '../domain/targets'
 import type { ScreenProps } from './context'
+import { EnergyEstimate } from './EnergyEstimate'
+import { weightSummary } from '../domain/wellness'
 
 const days = ['日曜', '月曜', '火曜', '水曜', '木曜', '金曜', '土曜']
 
@@ -82,6 +84,7 @@ export function MealPreferences({ state, today, commit, cloudMember }: Pick<Scre
         <button type="submit">曜日テンプレートを保存</button>
       </form>
     </details>
+    <EnergyEstimate key={'energy-'+member.id} weight={weightSummary(member.wellness?.weights??[],today).latest?.kg}/>
     <details>
       <summary>1日当たりの栄養目標</summary>
       <p className="muted">設定した値を計画に反映します。エネルギー・PFCの目標は各自で入力します。脂質・炭水化物の上限を厳しく設定すると候補が見つからない場合があります。値が不要な欄は空けてください。医師・管理栄養士の指示がある場合はその値を使ってください。</p>

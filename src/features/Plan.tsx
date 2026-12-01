@@ -4,6 +4,8 @@ import { finishCooking, shoppingList, undoCooking } from '../domain/inventory'
 import { getAttendance, getSlot, membersOn, portions, recipeAmounts, saveSlot, statusLabels, statuses, type Slot, type State } from '../domain/state'
 import { availableRecipes, constraints, fillWeek, plannedRecipe, propose } from '../planner/planner'
 import { RecipeLibrary } from './RecipeLibrary'
+import { PortionSuggestion } from './PortionSuggestion'
+import { portionSuggestion } from '../domain/energyEstimate'
 import type { ScreenProps } from './context'
 
 export function WeekNavigation({ week, shiftWeek }: { week: string; shiftWeek: (delta: number) => void }) {
@@ -144,7 +146,7 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
           ? `${result.filled} 食に料理を提案しました。候補なし ${result.missing} 食。`
           : '今日以降に提案が必要な空き枠はありません。' }
       })}>週の空き枠を提案</button>
-      <p className="muted">本人の外食・間食を含めた当日の記録と予定を足し、分かる範囲で設定上限を超える候補を除きます。外食記録のある当日はエネルギー・たんぱく質の目標も考慮します。不明な栄養量は不足と断定しません。候補なしの場合も食事を抜く指示ではありません。設定値や食事制約を確認して手動で選択してください。週の栄養目標、在庫の期限・余り、概算価格、好み、時間、重複を見ながら料理を組み合わせます。</p>
+      <p className="muted">本人の外食・間食を含めた当日の記録と予定を足し、分かる範囲で設定上限を超える候補を除きます。外食記録のある当日はエネルギー・PFCの目標も考慮します。不明な栄養量は不足と断定しません。候補なしの場合も食事を抜く指示ではありません。設定値や食事制約を確認して手動で選択してください。週の栄養目標、在庫の期限・余り、概算価格、好み、時間、重複を見ながら料理を組み合わせます。</p>
     </section>
     <section className="panel" id="daily-plan" tabIndex={-1} aria-label="選択した日の献立">
       <div className="segmented" role="group" aria-label="食事区分">
@@ -262,6 +264,22 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
             {[1, 2, 3, 4, 5].map((score) => <option key={score}>{score}</option>)}
           </select>
         </label>
+        {!slot.fixed && !slot.preparation && !slot.guests && date>=today && !reasons.length && members.filter(member=>(!cloudMember||member.id===cloudMember)&&people[member.id]).map(member=><section key={member.id}>
+          <h4>{member.name}の分量</h4>
+          <PortionSuggestion key={date+meal+recipe.id+(slot.componentIds??[]).join(',')+member.id} menu={menu} servings={people[member.id]!} apply={target=>void changePlan((previous,latest)=>{
+            if(previous.fixed||previous.guests||previous.recipeId!==slot.recipeId||(previous.componentIds??[]).join()!==(slot.componentIds??[]).join())throw Error('献立が変更されました。再試算してください。')
+            const own=latest.members.find(m=>m.id===member.id)
+            const primary=findRecipe(previous.recipeId)
+            if(!own||!primary||(cloudMember&&own.id!==cloudMember)||!portions(latest,previous).people[own.id])throw Error('食事予定が変更されました。')
+            const attendance=getAttendance(previous,own)
+            if(attendance.servings!==people[member.id])throw Error('分量が変更されました。')
+            const result=portionSuggestion(combineMenu(primary,previous.componentIds),target)
+            if(!result||result.limited)throw Error('分量を再試算してください。')
+            const updated={...previous,people:{...previous.people,[own.id]:{...attendance,servings:result.servings}}}
+            if(constraints(latest,updated,primary).length)throw Error('食事の条件を満たしません。')
+            return updated
+          })}/>
+        </section>)}
         <p className="muted">調理時間の目安 合計{menu.minutes}分 ／ {menu.tools.join('・') || '加熱器具なし'}</p>
         <details>
           <summary>材料と作り方</summary>
