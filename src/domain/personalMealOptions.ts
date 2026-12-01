@@ -16,7 +16,7 @@ export function mealEnergyShare(target: Target | undefined, share: MealShare) {
   return low > 0 && high <= 3000 ? { low, high } : null
 }
 
-const easyFoods = ['rice', 'brownRice', 'bread', 'banana', 'yogurt'] as const satisfies readonly FoodId[]
+export const easyFoods = ['rice', 'brownRice', 'bread', 'banana', 'yogurt'] as const satisfies readonly FoodId[]
 
 export function personalMealOptions(state: State, slot: Slot, menu: Recipe, member: Member, today: string, requestedKcal: number, nextServings?: number) {
   const servings = portions(state, slot).people[member.id]
