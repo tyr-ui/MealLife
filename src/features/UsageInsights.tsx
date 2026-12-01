@@ -42,7 +42,7 @@ export function UsageInsights({state,today}:{state:State;today:string}){
    <p className="muted">実際の調理に使った食材と主料理を集計します。評価は調理当時の記録ではなく現在の評価です。</p>
    <label className="check"><input type="checkbox" checked={showTrend} onChange={e=>setShowTrend(e.currentTarget.checked)}/>過去8週間の推移を表示</label>
    {showTrend&&<><p>完了した週のみ。金額・時間の記録件数も比較してください。</p>
-    <table><caption>購入支出と調理時間</caption><thead><tr><th>週</th><th>入力済み支出</th><th>実績時間</th></tr></thead><tbody>{trend.map(row=><tr key={row.start}><th scope="row">{formatDay(row.start)}</th><td>{yen(row.purchaseYen)}<br/>{row.knownPurchaseCount}/{row.purchaseCount}件</td><td>{minutes(row.actualMinutes)}<br/>{row.timed}/{row.cooked}件</td></tr>)}</tbody></table>
+    <div className="table-scroll"><table><caption>購入支出と調理時間</caption><thead><tr><th>週</th><th>入力済み支出</th><th>実績時間</th></tr></thead><tbody>{trend.map(row=><tr key={row.start}><th scope="row">{formatDay(row.start)}</th><td>{yen(row.purchaseYen)}<br/>{row.knownPurchaseCount}/{row.purchaseCount}件</td><td>{minutes(row.actualMinutes)}<br/>{row.timed}/{row.cooked}件</td></tr>)}</tbody></table></div>
    </>}
   </details>
  </section>

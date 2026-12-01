@@ -47,17 +47,17 @@ export function Nutrition({ state, week, today, cloudMember, commit, shiftWeek }
       </div>
       {summary.due > 0 && <p>記録カバー率 {Math.round(summary.actual.length * 100 / summary.due)}%</p>}
       <p className="muted">記録と予定はどちらもレシピ・食品成分からの推定です。予定列には未消化の追加購入予定も含みます。未記録分や調理による変化は反映しません。</p>
-      <table>
+      <div className="table-scroll"><table>
         <caption>週間の栄養量（概算）</caption>
         <thead><tr><th scope="col">項目</th><th scope="col">記録合計</th><th scope="col">予定</th></tr></thead>
         <tbody>{nutrients.map((key) => <tr key={key}>
           <th scope="row">{nutrientLabels[key][0]}</th>
           <td>{summary.actual.length||external.length?formatTotal(combinedTotal(totalNutrient(summary.actual,key),externalTotal(external,key)),key):'—'}</td><td>{summary.planned.length||summary.snacks.length?formatTotal(combinedTotal(totalNutrient(summary.planned,key),snackPlanTotal(summary.snacks,key)),key):'—'}</td>
         </tr>)}</tbody>
-      </table>
+      </table></div>
       <p className="muted">「一部」は欠損や微量値を除いて算出した合計です。記録合計には記録した自宅の料理と外食・間食が含まれます。外食・間食の記録件数は上の食事カバー率とは別に表示します。未入力は0ではありません。</p>
       <h3>{formatDay(focus,true)}のエネルギー・PFC</h3>
-      <table><caption>記録・予定・設定目標（概算）</caption><thead><tr><th>項目</th><th>記録</th><th>予定</th><th>目標</th></tr></thead><tbody>{(['kcal','protein','fat','carb'] as const).map(key=>{const target=activityTarget(member,key,focus);return <tr key={key}><th scope="row">{nutrientLabels[key][0]}</th><td>{actualDay.length||externalDay.length?formatTotal(combinedTotal(totalNutrient(actualDay,key),externalTotal(externalDay,key)),key):'—'}</td><td>{plannedDay.length||snacksDay.length?formatTotal(combinedTotal(totalNutrient(plannedDay,key),snackPlanTotal(snacksDay,key)),key):'—'}</td><td>{target?targetText(target,nutrientLabels[key][1]):'未設定'}</td></tr>})}</tbody></table>
+      <div className="table-scroll"><table><caption>記録・予定・設定目標（概算）</caption><thead><tr><th>項目</th><th>記録</th><th>予定</th><th>目標</th></tr></thead><tbody>{(['kcal','protein','fat','carb'] as const).map(key=>{const target=activityTarget(member,key,focus);return <tr key={key}><th scope="row">{nutrientLabels[key][0]}</th><td>{actualDay.length||externalDay.length?formatTotal(combinedTotal(totalNutrient(actualDay,key),externalTotal(externalDay,key)),key):'—'}</td><td>{plannedDay.length||snacksDay.length?formatTotal(combinedTotal(totalNutrient(plannedDay,key),snackPlanTotal(snacksDay,key)),key):'—'}</td><td>{target?targetText(target,nutrientLabels[key][1]):'未設定'}</td></tr>})}</tbody></table></div>
       <p className="muted">記録がない食事は集計されません。目標との差を実際の不足量として断定しません。</p>
       <StockSnack key={'stock-snack-'+member.id} state={state} member={member} today={today} commit={commit} />
       <ExternalMeals key={member.id} member={member} today={today} week={week} commit={commit} />

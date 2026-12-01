@@ -42,7 +42,7 @@ export function WeeklyLearningComparison({state,today}:{state:State;today:string
   {snapshot&&!result&&<p>データまたは日付が変わりました。再試算してください。</p>}
   {result&&<>
    <p>{formatDay(result.start)}〜{formatDay(result.end)} ／ 内容が変わった食事枠：{result.changed}件</p>
-   <table><caption>同じ入力条件による試算</caption><thead><tr><th>指標</th><th>学習なし</th><th>学習あり</th></tr></thead><tbody>{rows.map(([label,a,b])=><tr key={label}><th scope="row">{label}</th><td>{a}</td><td>{b}</td></tr>)}</tbody></table>
+   <div className="table-scroll"><table><caption>同じ入力条件による試算</caption><thead><tr><th>指標</th><th>学習なし</th><th>学習あり</th></tr></thead><tbody>{rows.map(([label,a,b])=><tr key={label}><th scope="row">{label}</th><td>{a}</td><td>{b}</td></tr>)}</tbody></table></div>
    <h3>献立の比較</h3>
    <ul>{Array.from(new Set([...result.baseline.meals,...result.learned.meals].map(row=>row.date+'/'+row.meal))).sort().map(key=>{
     const a=result.baseline.meals.find(row=>row.date+'/'+row.meal===key)
