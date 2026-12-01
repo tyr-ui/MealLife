@@ -197,8 +197,8 @@ describe('家庭料理カタログと組み合わせ', () => {
         expect(nutrientAmount(ingredient as FoodId, 'kcal', 100)).not.toBeNull()
       }
     }
-    expect(indexed.size).toBe(100)
-    expect(foodIds().length).toBe(52)
+    expect(indexed.size).toBe(106)
+    expect(foodIds().length).toBe(55)
     expect(safetyNotes(findRecipe('pork-ginger')!).join(' ')).toContain('75℃で1分間')
     expect(safetyNotes(findRecipe('egg-omelet')!).join(' ')).toContain('白身と黄身')
     expect(nutrientAmount('chickenBreast', 'protein', 100)).toBeCloseTo(23.3)
