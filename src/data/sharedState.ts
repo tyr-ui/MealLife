@@ -15,8 +15,9 @@ const privateSchema = z.strictObject({
 type Personal = z.infer<typeof privateSchema>
 export type HouseholdMember = Extract<MemberId, 'm1' | 'm2'>
 
-const sharedLimit = 750_000
-const memberLimit = 60_000
+export const sharedLimit = 750_000
+export const memberLimit = 60_000
+export const personalLimit = 150_000
 export const sharedDocumentSchema = z.strictObject({
   revision: z.number().int().min(1).max(2_147_483_647),
   json: z.string(),

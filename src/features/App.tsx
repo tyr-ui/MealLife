@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useHousehold } from '../data/useHousehold'
+import { storageCapacity } from '../data/storageCapacity'
 import type { HouseholdMember } from '../data/sharedState'
 import type { Meal } from '../domain/catalog'
 import { addDays, todayJst, weekStarting } from '../domain/dates'
@@ -36,6 +37,7 @@ function LocalApp() {
 
 function AppInterface({ controller, cloudMember, cloudConnected, logout, returnToBeta }: AppOptions) {
   const { saved, commit, busy, message, error } = controller
+  const capacity=useMemo(()=>saved?storageCapacity(saved.state,cloudMember):null,[saved,cloudMember])
   const [screen, setScreen] = useState<Tab | 'settings'>(() => window.location.hash === '#health-import' ? 'nutrition' : 'home')
   const [today, setToday] = useState(todayJst)
   const [date, setDate] = useState(today)
@@ -110,6 +112,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
         {error && <p className="notice error" role="alert">{error}</p>}
         <div role="status">{busy ? (cloudMember ? '世帯に保存中…' : '端末に保存中…') : message && <p className="notice success">{message}</p>}</div>
       </div>
+      {capacity&&capacity.alerts.length>0&&screen!=='settings'&&<div className="notice"><p>保存上限に近い記録があります（{capacity.alerts.length}項目）。</p><button type="button" onClick={()=>navigate('settings')}>保存容量・バックアップを確認</button></div>}
       {!context && !error && <p role="status">端末内データを読み込んでいます…</p>}
       {context && <fieldset className="screen-content" disabled={busy || Boolean(cloudMember && (offline || !cloudConnected))}>
         {screen === 'home' && <Home {...context} openPlan={openPlan} openStock={() => navigate('stock')} openShopping={() => {
@@ -120,7 +123,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
         {screen === 'shopping' && <Shopping {...context} shiftWeek={shiftWeek} />}
         {screen === 'stock' && <Stock {...context} />}
         {screen === 'nutrition' && <Nutrition {...context} shiftWeek={shiftWeek} />}
-        {screen === 'settings' && <Settings {...context} revision={saved.revision} />}
+        {screen === 'settings' && capacity && <Settings {...context} revision={saved.revision} capacity={capacity} />}
       </fieldset>}
     </main>
     <nav className="bottom-nav" aria-label="メインナビゲーション">

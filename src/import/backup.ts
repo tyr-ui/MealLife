@@ -15,8 +15,12 @@ export async function loadBackup(file: Blob) {
   return decoded.data
 }
 
+export function backupJson(state: State) {
+  return JSON.stringify(state)
+}
+
 export function exportBackup(state: State, date: string) {
-  const data = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' })
+  const data = new Blob([backupJson(state)], { type: 'application/json' })
   const url = URL.createObjectURL(data)
   const link = document.createElement('a')
   link.href = url

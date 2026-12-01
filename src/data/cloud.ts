@@ -3,11 +3,10 @@ import { browserPopupRedirectResolver, browserSessionPersistence, connectAuthEmu
 import {
   connectFirestoreEmulator, doc, getDocFromServer, initializeFirestore, memoryLocalCache, runTransaction, type Firestore,
 } from 'firebase/firestore'
-import { decodePersonal, decodeShared, dataJson, encodeShared, joinShared, migrationState, sharedDocumentSchema, splitSharedState, type HouseholdMember } from './sharedState'
+import { decodePersonal, decodeShared, dataJson, encodeShared, personalLimit, joinShared, migrationState, sharedDocumentSchema, splitSharedState, type HouseholdMember } from './sharedState'
 import { stateSchema, type State } from '../domain/state'
 import type { Update } from './local'
 
-const personalLimit = 150_000
 
 export function openCloud() {
   const options = {
