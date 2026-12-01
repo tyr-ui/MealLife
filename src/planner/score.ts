@@ -1,3 +1,4 @@
+import { learnedPreference, preferenceEvidence } from './adaptivePreference'
 import { eligibleSnackPlans } from '../domain/snackPlans'
 import { snackPlanTotal } from '../domain/snackNutrition'
 import { allocate, inventoryPool } from '../domain/allocation'
@@ -31,7 +32,7 @@ export function scoreContext(state: State, slot: Slot, planned: { slot: Slot; re
     const rate = 100 * offer.price / offer.packGrams
     marketRates[offer.foodId] = Math.min(rate, marketRates[offer.foodId] ?? Infinity)
   }
-  return { week, pool, marketRates, servings: portions(state, slot), deadline: addDays(slot.date, 3), today }
+  return { week, pool, marketRates, preferenceEvidence: preferenceEvidence(state, today), servings: portions(state, slot), deadline: addDays(slot.date, 3), today }
 }
 
 export function scoreRecipe(state: State, slot: Slot, recipe: Recipe, context: ReturnType<typeof scoreContext>) {
@@ -109,11 +110,10 @@ export function scoreRecipe(state: State, slot: Slot, recipe: Recipe, context: R
     const other = findRecipe(item.recipe.id) ?? item.recipe
     return other && ingredientIds.filter((id) => (menu.grams[id] ?? 0) >= 40 && (other.grams[id] ?? 0) >= 40).length >= 2
   }).length
-  const preference = state.recipePreferences?.[recipe.id]
   return {
     nutrition: nutrition.length ? nutrition.reduce((total, value) => total + value, 0) / nutrition.length : 0.5,
     cost: costsKnown ? cost : null,
-    preference: (Number(preference?.favorite ?? false) + (preference?.rating ?? 3) / 5) / 2,
+    preference: learnedPreference(state, recipe, context.preferenceEvidence).value,
     stock: (coverage * 0.65 + perishables * 0.35) / Math.max(1, ingredientIds.length),
     time: Math.max(0, 1 - menu.minutes / 60),
     variety: 1 / (1 + repeats + 0.4 * similar),
