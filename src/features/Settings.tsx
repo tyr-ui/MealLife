@@ -8,6 +8,7 @@ import { scoreKeys, scoreWeights } from '../planner/score'
 import { MealPreferences } from './MealPreferences'
 import { PreferenceEvaluation } from './PreferenceEvaluation'
 import { WeeklyLearningComparison } from './WeeklyLearningComparison'
+import { WeightReview } from './WeightReview'
 import type { ScreenProps } from './context'
 
 export function Settings({ state, today, commit, revision, cloudMember }: ScreenProps & { revision: number }) {
@@ -110,7 +111,7 @@ export function Settings({ state, today, commit, revision, cloudMember }: Screen
         <button type="submit" className="primary">世帯設定を保存</button>
       </form>
     </section>
-    <section className="panel"><h2>献立提案の自己改善の検証</h2><PreferenceEvaluation state={state} today={today}/><WeeklyLearningComparison state={state} today={today}/></section>
+    <section className="panel"><h2>献立提案の自己改善の検証</h2><PreferenceEvaluation state={state} today={today}/><WeeklyLearningComparison state={state} today={today}/><WeightReview state={state} today={today} commit={commit}/></section>
     <MealPreferences state={state} today={today} commit={commit} cloudMember={cloudMember} />
     <section className="panel">
       <h2>料理から除外する食材</h2>
