@@ -34,3 +34,19 @@ export function proteinRank(recipe:Recipe){
  const p=totalNutrient([{recipe,servings:1}],'protein')
  return p.missing||p.value===null?-1:p.value
 }
+
+/** Literal recipe-name search, not an ingredient or allergy inference. */
+const nameAliases:Record<string,readonly string[]>={
+ 'pork-ginger':['生姜焼き','しょうが焼き'],
+ 'chicken-teriyaki':['鶏の照り焼き','鶏肉の照り焼き'],
+ 'beef-potato':['肉じゃが'],
+ 'egg-omelet':['卵焼き','玉子焼き','たまご焼き'],
+ 'tofu-steak':['豆腐ステーキ'],
+ 'chicken-egg-oyako':['親子煮','親子とじ'],
+}
+function nameKey(s:string){return s.normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60)).replace(/[\s・]/g,'')}
+export function recipeNameMatches(recipe:Recipe,raw:string){
+ const words=raw.normalize('NFKC').trim().split(/\s+/).map(nameKey).filter(Boolean)
+ const haystack=[recipe.name,...(nameAliases[recipe.id]??[])].map(nameKey).join(' ')
+ return words.every(word=>haystack.includes(word))
+}
