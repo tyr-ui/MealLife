@@ -10,15 +10,12 @@ export function checkReceiptImage(file: Pick<File, 'size' | 'type'>) {
 
 function bounded<T>(promise: Promise<T>, signal: AbortSignal, ms: number): Promise<T> {
   return new Promise((resolve, reject) => {
-    const cancel = () => reject(Error('読み取りを中止しました。'))
-    const timer = setTimeout(() => reject(Error('読み取りが時間内に完了しませんでした。')), ms)
+    const cleanup = () => { clearTimeout(timer); signal.removeEventListener('abort', cancel) }
+    const cancel = () => { cleanup(); reject(Error('読み取りを中止しました。')) }
+    const timer = setTimeout(() => { cleanup(); reject(Error('読み取りが時間内に完了しませんでした。')) }, ms)
     signal.addEventListener('abort', cancel, { once: true })
     if (signal.aborted) cancel()
-    promise.then(resolve, reject)
-    const cleanup = () => { clearTimeout(timer); signal.removeEventListener('abort', cancel) }
-    // Cleanup on both settlement paths, without creating an unhandled rejection.
-    promise.then(cleanup, cleanup)
-    signal.addEventListener('abort', cleanup, { once: true })
+    promise.then(value => { cleanup(); resolve(value) }, error => { cleanup(); reject(error) })
   })
 }
 
