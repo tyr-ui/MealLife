@@ -1,7 +1,6 @@
 import { z } from 'zod'
 import { allergenFoods, type FoodId } from './catalog'
 import { addDays } from './dates'
-import { membersOn } from './state'
 import type { Member, MemberId, State } from './state'
 
 export const easyFoods = ['rice', 'brownRice', 'bread', 'banana', 'yogurt'] as const satisfies readonly FoodId[]
@@ -56,7 +55,7 @@ export function repeatSnackDates(dates: string[], weeks: number, today: string) 
 
 export function eligibleSnackPlans(state: State, member: Member, start: string, end: string, today: string) {
   return (member.snackPlans ?? []).filter(row => row.date >= today && row.date >= start && row.date <= end &&
-    membersOn(state, row.date).some(m => m.id === member.id) && canUseSnack(member, row.foodId))
+    (state.settings.roster?.filter(entry => entry.from <= row.date).at(-1)?.people.includes(member.id) ?? member.active) && canUseSnack(member, row.foodId))
 }
 
 export function cancelFutureSnackPlans(state: State, memberId: MemberId, foodId: FoodId, from: string, expected: SnackPlan[]) {
