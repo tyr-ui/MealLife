@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { allergens, foodIds, foods, tools, type FoodId } from '../domain/catalog'
 import { defaultState, memberIds, newMember, stateSchema, toggleAllergen } from '../domain/state'
 import { exportBackup, loadBackup } from '../import/backup'
+import { cookingTimeEvidence } from '../planner/cookingTime'
 import { preferenceEvidence } from '../planner/adaptivePreference'
 import { scoreKeys, scoreWeights } from '../planner/score'
 import { MealPreferences } from './MealPreferences'
@@ -36,6 +37,7 @@ export function Settings({ state, today, commit, revision, cloudMember }: Screen
     ]
     const options = {
       adaptivePreference: form.has('adaptivePreference'),
+      adaptiveCookingTime: form.has('adaptiveCookingTime'),
       plannerWeights: Object.fromEntries(scoreKeys.flatMap((key) => form.get('weight-' + key) ? [[key, Number(form.get('weight-' + key))]] : [])),
       roster,
       weekdayMinutes: Number(form.get('weekday')),
@@ -89,6 +91,8 @@ export function Settings({ state, today, commit, revision, cloudMember }: Screen
           <summary>献立提案で重視する項目</summary>
           <label><input type="checkbox" name="adaptivePreference" defaultChecked={state.settings.adaptivePreference ?? false} />調理履歴と料理評価から未評価の料理の好みを推定する（世帯共通）</label>
           <p className="muted">過去56日間の調理済み料理 {evidence.preparedCount}件、評価済み料理 {evidence.rated.length}種類。3種類以上の評価があり、共通食材のある評価済み料理が2種類以上の場合のみ推定します。明示的な評価・お気に入りを優先し、栄養上限や食事制約は変更しません。</p>
+          <label><input type="checkbox" name="adaptiveCookingTime" defaultChecked={state.settings.adaptiveCookingTime ?? false} />実際の調理時間から候補の順位を補正する（世帯共通）</label>
+          <p className="muted">過去56日間の対象記録：{cookingTimeEvidence(state,today).count}件。同じ料理・組み合わせ・人前で3件以上の記録がある場合のみ補正します。設定済みの時間上限は変更しません。</p>
           <p className="muted">0〜100の重みを指定します。空欄は初期値です。アレルギー・器具・時間上限の条件は常に適用します。</p>
           <div className="two-columns">{scoreKeys.map((key, index) => <label key={key}>
             {['栄養', '価格', '好み', '在庫・期限', '調理時間', '多様性'][index]}
