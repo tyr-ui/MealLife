@@ -1,6 +1,7 @@
 import {foodIds,foods,type FoodId} from './catalog'
 export type PasteRow={source:string;food:FoodId|'';grams:string;omit:boolean}
 const aliases:Partial<Record<FoodId,readonly string[]>>={
+ pasta:['乾燥パスタ','乾燥スパゲティ'],milk:['牛乳'],maitake:['舞茸'],
  chickenBreast:['鶏むね肉','鶏胸肉','鶏胸肉（皮なし）'],chickenThigh:['鶏もも','鶏モモ肉'],
  groundPork:['豚挽肉','豚挽き肉'],beanSprouts:['もやし'],enoki:['えのき','エノキ'],
  egg:['卵','たまご'],onion:['玉ねぎ','玉葱'],carrot:['人参'],ginger:['生姜'],
