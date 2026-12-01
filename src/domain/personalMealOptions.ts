@@ -31,7 +31,7 @@ export function personalMealOptions(state: State, slot: Slot, menu: Recipe, memb
   const outside = (member.externalMeals ?? []).filter(row => row.date === slot.date && row.date <= today)
   const otherEnergy = combinedTotal(totalNutrient(otherMeals, 'kcal'), externalTotal(outside, 'kcal'))
   // Bounds are comparisons of the known recorded/planned amounts, never proof of actual intake.
-  function limits(candidateServings: number, supplement?: { foodId: FoodId; grams: number }) {
+  const limits = (candidateServings: number, supplement?: { foodId: FoodId; grams: number }) => {
     const exceeded: string[] = []
     let incomplete = false
     for (const key of targetNutrients) {
