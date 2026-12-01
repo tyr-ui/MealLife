@@ -6,6 +6,7 @@ import { addDays } from '../domain/dates'
 import { lotSchema, type Lot } from '../domain/state'
 import type { ScreenProps } from './context'
 import { ReceiptStockImport } from './ReceiptStockImport'
+import { ReceiptImageOcr } from './ReceiptImageOcr'
 
 const japaneseDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo', dateStyle: 'short' })
 const purchaseDate = (lot: Lot) => japaneseDate.format(new Date(lot.at))
@@ -53,8 +54,9 @@ export function PurchaseHistory({ state, week, commit }: Pick<ScreenProps, 'stat
     <p>入力済みの食材支出 {spent.toLocaleString('ja-JP')}円 ／ 金額未入力 {records.length - recorded.length}件</p>
     <details>
       <summary>レシートの認識テキストから金額を入力</summary>
-      <p>iPhoneの写真・カメラのテキスト認識表示で、商品名と金額をコピーして貼り付けます。画像の直接認識は未対応です。写真・元テキストは保存・外部送信しません。</p>
+      <p>iPhoneの写真・カメラのテキスト認識表示で、商品名と金額をコピーして貼り付けます。画像の直接認識も試験利用できます。写真・元テキストは保存・外部送信しません。</p>
       <p><a href="https://support.apple.com/ja-jp/120004" target="_blank" rel="noreferrer">Apple公式の操作方法</a></p>
+      <ReceiptImageOcr onText={text => { setOcrText(text); setOcrIssue('') }} />
       <label>商品名と金額の認識テキスト<textarea rows={5} maxLength={20000} value={ocrText} onChange={e => setOcrText(e.currentTarget.value)} placeholder={'鶏むね肉 298\n豆腐 98円'} /></label>
       <button type="button" disabled={!ocrText.trim()} onClick={analyse}>金額候補を抽出</button>
       <button type="button" onClick={clearOcr}>認識内容・未保存の金額入力を消去</button>
