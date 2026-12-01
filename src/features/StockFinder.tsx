@@ -3,7 +3,8 @@ import {foodIds,foods,type FoodId} from '../domain/catalog'
 import type {State,Slot} from '../domain/state'
 import {stockRecipeCandidates} from '../planner/stockFinder'
 import {totalNutrient,nutrientLabels} from '../domain/composition'
-export function StockFinder({state,slot,today,choose}:{state:State;slot:Slot;today:string;choose:(id:string,required:FoodId[],onlyStock:boolean,allowAlternatives:boolean,preferTimed:boolean)=>void}){
+import {parseRecipeQuery,queryMatches,proteinRank,recipeNameMatches,type RecipeQuery} from '../domain/recipeQuery'
+export function StockFinder({state,slot,today,choose}:{state:State;slot:Slot;today:string;choose:(id:string,required:FoodId[],onlyStock:boolean,allowAlternatives:boolean,preferTimed:boolean,criteria?:RecipeQuery,name?:string)=>void}){
  const [required,setRequired]=useState<FoodId[]>([])
  const [query,setQuery]=useState('')
  const [onlyStock,setOnlyStock]=useState(false)
@@ -12,12 +13,31 @@ export function StockFinder({state,slot,today,choose}:{state:State;slot:Slot;tod
  const [preferTimed,setPreferTimed]=useState(false)
  const [show,setShow]=useState(false)
  const [limit,setLimit]=useState(8)
- const rows=show?stockRecipeCandidates(state,slot,today,required,onlyStock,preferExpiry,allowAlternatives,preferTimed):[]
+ const [phrase,setPhrase]=useState('')
+ const [name,setName]=useState('')
+ const [criteria,setCriteria]=useState<RecipeQuery|undefined>()
+ const parsed=parseRecipeQuery(phrase)
+ const recognized=parsed.foods.length>0||parsed.maxMinutes!==null||parsed.minProtein!==null||parsed.highProtein||parsed.onlyStock||parsed.preferExpiry||parsed.preferTimed
+ const effectiveFoods=[...new Set([...required,...(criteria?.foods??[])])]
+ const effectiveStock=onlyStock||!!criteria?.onlyStock
+ const effectiveTimed=!effectiveStock&&(preferTimed||!!criteria?.preferTimed)
+ const rows=show?stockRecipeCandidates(state,slot,today,effectiveFoods,effectiveStock,preferExpiry||!!criteria?.preferExpiry,allowAlternatives,effectiveTimed).filter(r=>recipeNameMatches(r.recipe,name)&&(!criteria||queryMatches(r.recipe,criteria))):[]
+ if(criteria?.highProtein)rows.sort((a,b)=>a.dailyMissing-b.dailyMissing||proteinRank(b.recipe)-proteinRank(a.recipe))
  const options=foodIds().filter(id=>!required.includes(id)&&foods[id].name.normalize('NFKC').toLowerCase().includes(query.trim().normalize('NFKC').toLowerCase()))
  const selected=(id:FoodId)=>{setRequired(old=>[...old,id]);setQuery('');setLimit(8)}
  return <details onToggle={e=>setShow(e.currentTarget.open)}>
   <summary>冷蔵庫・食材から料理を探す</summary>
   <p className="muted">登録済みの在庫と、選択した食材を使う主菜・一皿料理を表示します。対象日時より前の未調理献立への割当を差し引き、期限切れや量が不明な在庫は充足として数えません。調味料も対象です。</p>
+  <label>内蔵料理の名前<input value={name} maxLength={80} onChange={e=>{setName(e.currentTarget.value);setLimit(8)}} placeholder="例：しょうが焼き、肉じゃが"/></label>
+  <p className="muted">料理名の部分一致と一部の別名に対応します。食材・時間・栄養条件とのAND検索です。外部の材料メモは別の登録欄から選択してください。</p>
+  <fieldset><legend>文章から条件を指定</legend>
+  <label>料理の条件<input value={phrase} maxLength={120} onChange={e=>setPhrase(e.currentTarget.value)} placeholder="鶏むね肉と卵 15分以内 高たんぱく"/></label>
+  <p className="muted">対応：登録食材名、○分以内、たんぱく質○g以上（1人前）、高たんぱく（多い順）、買い足しなし、期限が近い食材、特売。AIではなく固定語句の解釈です。料理名は上の専用欄を使ってください。否定・複雑な条件は未対応です。</p>
+  {recognized&&<p>認識した条件：{[...parsed.foods.map(f=>foods[f].name),parsed.maxMinutes!==null?parsed.maxMinutes+'分以内':'',parsed.minProtein!==null?'たんぱく質'+parsed.minProtein+'g以上':'',parsed.highProtein?'高たんぱく順':'',parsed.onlyStock?'在庫のみ':'',parsed.preferExpiry?'期限優先':'',parsed.preferTimed?'期限付き価格':''].filter(Boolean).join(' ／ ')}</p>}
+  {parsed.unknown&&<p className="notice">未対応の条件：{parsed.unknown}。内容を修正してください。</p>}
+  <div className="button-row"><button type="button" disabled={!recognized||!!parsed.unknown} onClick={()=>{setCriteria(parsed);setLimit(8)}}>認識した条件で検索</button><button type="button" onClick={()=>{setPhrase('');setCriteria(undefined);setLimit(8)}}>文章条件を解除</button></div>
+  {criteria&&<p>文章条件を適用中。手動条件と組み合わせます。変更後は再度検索ボタンを押してください。</p>}
+  </fieldset>
   <label>使いたい食材の検索<input value={query} onChange={e=>setQuery(e.currentTarget.value)} placeholder="例：鶏むね、キャベツ"/></label>
   <label>使いたい食材（任意）<select value="" onChange={e=>{const id=options.find(x=>x===e.currentTarget.value);if(id)selected(id)}}><option value="">食材を追加</option>{options.map(id=><option key={id} value={id}>{foods[id].name}</option>)}</select></label>
   {required.map(id=><button key={id} type="button" onClick={()=>{setRequired(old=>old.filter(x=>x!==id));setLimit(8)}}>{foods[id].name} ×</button>)}
@@ -37,7 +57,7 @@ export function StockFinder({state,slot,today,choose}:{state:State;slot:Slot;tod
       {o.excess>0&&' ／ 余り '+o.excess+' g'}
       {o.difference!==null&&(' ／ 以前の登録価格（'+o.previous!.checkedOn+'）比 '+(o.difference>0?o.difference+'円安い':o.difference<0?(-o.difference)+'円高い':'同額'))}
       {o.offer.source&&<> <a href={o.offer.source} target="_blank" rel="noreferrer noopener">出典</a></>}</li>)}</ul><p className="muted">各食材の候補の商品代のみです。送料・クーポン・最低注文額等を含む購入先全体の比較は買い物画面で確認してください。価格未登録・量不明の食材は集計していません。</p></details>}
-    <button type="button" onClick={()=>{if(window.confirm('この料理を選択しますか？現在の副菜・汁物・主食は解除されます。'))choose(row.recipe.id,required,onlyStock,allowAlternatives,preferTimed)}}>この料理を選択</button>
+    <button type="button" onClick={()=>{if(window.confirm('この料理を選択しますか？現在の副菜・汁物・主食は解除されます。'))choose(row.recipe.id,effectiveFoods,effectiveStock,allowAlternatives,effectiveTimed,criteria,name)}}>この料理を選択</button>
   </article>)}
   {rows.length>limit&&<button type="button" onClick={()=>setLimit(n=>n+8)}>さらに表示</button>}
   <p className="muted">これは在庫の登録値による試算で、安全性や実際の残量は保証しません。期限・保存状態は調理前に確認してください。選択後は副菜等を追加できます。その後の献立の材料は買い物リストで確認してください。</p>
