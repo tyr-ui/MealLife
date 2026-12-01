@@ -73,7 +73,11 @@ export async function createCloudHousehold(session: CloudSession, local?: State)
 }
 
 export async function updateCloudHousehold(session: CloudSession, expected: { shared: number; personal: number }, update: Update) {
-  const refs = cloudReferences(session)
+  return updateCloudDocuments(session,cloudReferences(session),expected,update)
+}
+
+// Shared transaction implementation for the legacy store and the isolated daily-store prototype.
+export async function updateCloudDocuments(session: CloudSession, refs: ReturnType<typeof cloudReferences>, expected: { shared: number; personal: number }, update: Update) {
   // Transactions can contact Firestore separately from the snapshot stream.
   await getDocFromServer(refs.shared)
   return runTransaction(session.db, async (transaction) => {
