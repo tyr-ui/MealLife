@@ -1,4 +1,5 @@
-import type { FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
+import { parseReceiptText, type ReceiptCandidate } from '../domain/receiptText'
 import { foods } from '../domain/catalog'
 import { addDays } from '../domain/dates'
 import { lotSchema, type Lot } from '../domain/state'
@@ -8,7 +9,23 @@ const japaneseDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo', 
 const purchaseDate = (lot: Lot) => japaneseDate.format(new Date(lot.at))
 
 export function PurchaseHistory({ state, week, commit }: Pick<ScreenProps, 'state' | 'week' | 'commit'>) {
+  const [ocrText, setOcrText] = useState('')
+  const [candidates, setCandidates] = useState<ReceiptCandidate[]>([])
+  const [ocrIssue, setOcrIssue] = useState('')
+  const [drafts, setDrafts] = useState<Record<string, { amount: string; line?: number }>>({})
   const end = addDays(week, 6)
+  function clearOcr() {
+    setOcrText(''); setCandidates([]); setOcrIssue(''); setDrafts({})
+  }
+  function analyse() {
+    setCandidates([]); setDrafts({}); setOcrIssue('')
+    try {
+      const parsed = parseReceiptText(ocrText)
+      setCandidates(parsed)
+      setOcrText('')
+      if (!parsed.length) setOcrIssue('商品名と金額が同じ行にある候補がありません。手動で入力してください。')
+    } catch (error) { setOcrIssue(error instanceof Error ? error.message : '認識テキストを確認してください。') }
+  }
   const records = state.lots.filter((lot) => lot.source === 'purchase' && purchaseDate(lot) >= week && purchaseDate(lot) <= end)
     .sort((a, b) => b.at.localeCompare(a.at))
   const stores = state.stores ?? []
@@ -17,12 +34,39 @@ export function PurchaseHistory({ state, week, commit }: Pick<ScreenProps, 'stat
   return <section className="panel">
     <h2>週の購入履歴</h2>
     <p>入力済みの食材支出 {spent.toLocaleString('ja-JP')}円 ／ 金額未入力 {records.length - recorded.length}件</p>
+    <details>
+      <summary>レシートの認識テキストから金額を入力</summary>
+      <p>iPhoneの写真・カメラのテキスト認識表示で、商品名と金額をコピーして貼り付けます。画像の直接認識は未対応です。写真・元テキストは保存・外部送信しません。</p>
+      <p><a href="https://support.apple.com/ja-jp/120004" target="_blank" rel="noreferrer">Apple公式の操作方法</a></p>
+      <label>商品名と金額の認識テキスト<textarea rows={5} maxLength={20000} value={ocrText} onChange={e => setOcrText(e.currentTarget.value)} placeholder={'鶏むね肉 298\n豆腐 98円'} /></label>
+      <button type="button" disabled={!ocrText.trim()} onClick={analyse}>金額候補を抽出</button>
+      <button type="button" onClick={clearOcr}>認識内容・未保存の金額入力を消去</button>
+      {ocrIssue && <p role="alert">{ocrIssue}</p>}
+      {candidates.length > 0 && <><p>{candidates.length}件の候補。税抜・税込、値引き、数量、商品対応は自動判定しません。元のレシートを見て確認してください。</p>
+        <ul>{candidates.map(c => <li key={c.line}>{c.name} ／ {c.amount.toLocaleString('ja-JP')}円（候補）</li>)}</ul>
+        <p>下の購入履歴で対象食材を開き、候補を選んで修正・保存してください。購入記録がない食材は先に通常の購入操作で登録してください。</p>
+      </>}
+    </details>
     {records.length === 0 && <p>この週の購入記録はありません。</p>}
     {records.map((lot) => <details key={lot.id}>
       <summary>{purchaseDate(lot)} {foods[lot.foodId].name}{lot.purchase?.spent != null ? ` ／ ${lot.purchase.spent}円` : ''}</summary>
       <form key={JSON.stringify(lot.purchase)} className="stacked-form" onSubmit={(event) => void save(event, lot)}>
         <label>購入時の正味量（g）<input type="number" name="grams" min="0.25" max="1000000" step=".25" required defaultValue={lot.purchase?.grams} /></label>
-        <label>実際に支払った商品代（税込円）<input type="number" name="spent" min="0" max="1000000" step="1" defaultValue={lot.purchase?.spent ?? ''} /></label>
+        {candidates.length > 0 && <label>認識した金額候補<select value={drafts[lot.id]?.line ?? ''} onChange={e => {
+          const c = candidates.find(item => item.line === Number(e.currentTarget.value))
+          setDrafts(old => {
+            if (c) return { ...old, [lot.id]: { amount: String(c.amount), line: c.line } }
+            const next = { ...old }; delete next[lot.id]; return next
+          })
+        }}>
+          <option value="">選択しない</option>
+          {candidates.map(c => <option key={c.line} value={c.line} disabled={Object.entries(drafts).some(([id, draft]) => id !== lot.id && draft.line === c.line)}>{c.name} ／ {c.amount}円</option>)}
+        </select></label>}
+        <label>実際に支払った商品代（税込円）<input type="number" name="spent" min="0" max="1000000" step="1" value={drafts[lot.id]?.amount ?? lot.purchase?.spent ?? ''} onChange={e => {
+          const amount = e.currentTarget.value
+          setDrafts(old => ({ ...old, [lot.id]: { ...old[lot.id], amount } }))
+        }} /></label>
+        {drafts[lot.id]?.line !== undefined && <p className="muted">認識候補です。税込の実支払額を確認・修正してから保存してください。</p>}
         <label>購入先<select name="store" defaultValue={lot.purchase?.storeId ?? ''}>
           <option value="">未記録</option>
           {stores.map(({ id, name }) => <option value={id} key={id}>{name}</option>)}
@@ -33,11 +77,11 @@ export function PurchaseHistory({ state, week, commit }: Pick<ScreenProps, 'stat
     </details>)}
   </section>
 
-  function save(event: FormEvent<HTMLFormElement>, original: Lot) {
+  async function save(event: FormEvent<HTMLFormElement>, original: Lot) {
     event.preventDefault()
     const fields = new FormData(event.currentTarget)
     const spent = String(fields.get('spent') ?? '')
-    return commit((latest) => {
+    const saved = await commit((latest) => {
       const current = latest.lots.find((lot) => lot.id === original.id)
       if (!current || JSON.stringify(original.purchase) !== JSON.stringify(current.purchase)) {
         throw new Error('購入実績が更新されました。最新の内容を確認してください。')
@@ -49,5 +93,10 @@ export function PurchaseHistory({ state, week, commit }: Pick<ScreenProps, 'stat
       return { state: { ...latest, lots: latest.lots.map((lot) => lot.id === original.id ? decoded.data : lot) },
         message: '購入実績を保存しました。' }
     })
+    if (saved) {
+      const used = drafts[original.id]?.line
+      if (used !== undefined) setCandidates(old => old.filter(c => c.line !== used))
+      setDrafts(old => { const next = { ...old }; delete next[original.id]; return next })
+    }
   }
 }
