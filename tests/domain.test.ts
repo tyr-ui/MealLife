@@ -481,3 +481,26 @@ it('在庫候補は前の献立・期限切れ・量不明・除外食材を考�
  expect(stockRecipeCandidates(state,{...slot,fixed:true},monday)).toEqual([])
  expect(stockRecipeCandidates(state,{...slot,guests:1},monday)).toEqual([])
 });
+
+import {expiryForecast} from '../src/domain/inventory'
+it('期限予測は期限前の予定割当だけを数え、実在庫を更新しない',()=>{
+ let state=dinner()
+ state=stock(stock(stock(stock(stock(state,'rice',400,301,monday),'rice',999,302,addDays(monday,-1)),'natto',null,303,monday),'tomato',200,304,addDays(monday,6)),'rice',100,305,addDays(monday,7))
+ state=saveSlot(state,{...getSlot(state,addDays(monday,1),'dinner'),recipeId:'natto-rice'})
+ const before=JSON.stringify(state)
+ const rows=expiryForecast(state,monday)
+ expect(rows.find(r=>r.lot.id===uuid(301))).toMatchObject({left:100,assigned:300,passed:false})
+ expect(rows.find(r=>r.lot.id===uuid(302))).toMatchObject({left:999,assigned:0,passed:true})
+ expect(rows.find(r=>r.lot.id===uuid(303))).toMatchObject({left:null,assigned:null})
+ expect(rows.find(r=>r.lot.id===uuid(304))).toMatchObject({left:0,assigned:200})
+ expect(rows.some(r=>r.lot.id===uuid(305))).toBe(false)
+ expect(JSON.stringify(state)).toBe(before)
+});
+it('期限優先は使用可能な期限間近のロットのみ数え、除外条件を維持する',()=>{
+ const state=stock(stock(defaultState(),'rice',300,311,monday),'rice',500,312,addDays(monday,-1))
+ const slot=getSlot(state,monday,'dinner')
+ const rows=stockRecipeCandidates(state,slot,monday,[],false,true)
+ expect(rows.find(r=>r.recipe.id==='natto-rice')?.urgentUsed).toBe(300)
+ expect(rows.find(r=>r.recipe.id==='salmon-shio')?.urgentUsed).toBe(0)
+ expect(stockRecipeCandidates({...state,members:[{...state.members[0]!,allergens:['大豆']},state.members[1]!]},slot,monday,[],false,true).some(r=>r.recipe.id==='natto-rice')).toBe(false)
+});

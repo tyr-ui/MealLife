@@ -93,3 +93,23 @@ export function undoCooking(state: State, slot: Slot, expectedId: string) {
   })
   return saveSlot({ ...state, lots }, { ...slot, preparation: null })
 }
+
+/** Read-only estimate based on current lots and confirmed, unprepared meals. */
+export function expiryForecast(state:State,today:string){
+ const end=addDays(today,6)
+ const pool=inventoryPool(state.lots)
+ const planned=state.slots.filter(s=>s.date>=today&&s.date<=end&&!s.preparation)
+  .sort((a,b)=>a.date.localeCompare(b.date)||meals.indexOf(a.meal)-meals.indexOf(b.meal))
+ for(const slot of planned){
+  const recipe=plannedRecipe(state,slot)
+  if(!recipe)continue
+  const amounts=recipeAmounts(recipe.grams,portions(state,slot).total)
+  for(const food of foodIds())if(amounts[food])allocate(pool,food,amounts[food]!,slot.date)
+ }
+ const remaining=new Map(pool.map(p=>[p.lot.id,p.remaining]))
+ return state.lots.filter(l=>l.grams!==0&&l.expiry&&l.expiry.date<=end).map(lot=>{
+  const left=lot.grams===null?null:remaining.get(lot.id)??lot.grams
+  const assigned=lot.grams===null||left===null?null:lot.grams-left
+  return {lot,left,assigned,passed:lot.expiry!.date<today}
+ }).sort((a,b)=>a.lot.expiry!.date.localeCompare(b.lot.expiry!.date)||a.lot.id.localeCompare(b.lot.id))
+}
