@@ -17,6 +17,42 @@ export const scoreKeys = ['nutrition', 'price', 'preference', 'stock', 'time', '
 export const scoreWeights = { nutrition: 30, price: 20, preference: 15, stock: 15, time: 15, variety: 5 }
 export const comparisonTolerance = 1e-8
 
+// Compute candidate-independent nutrition inputs once per slot/context.
+// The context is a short-lived snapshot, never a persistent cache of household data.
+function nutritionContext(state: State, slot: Slot, week: {slot:Slot;recipe:Recipe}[], today: string, servings: ReturnType<typeof portions>) {
+  const start = weekStarting(slot.date)
+  const end = addDays(start,6)
+  return state.members.flatMap(member => {
+    const quantity = servings.people[member.id]
+    if (!quantity || !member.nutritionTargets) return []
+    const dates = new Set([slot.date])
+    const entries = week.flatMap(({slot:other,recipe}) => {
+      const count = portions(state,other).people[member.id]
+      if (!count || (other.date < today && !other.preparation?.eatenBy.includes(member.id))) return []
+      dates.add(other.date)
+      return [{recipe,servings:count,date:other.date}]
+    })
+    const sameDay = entries.filter(entry=>entry.date===slot.date)
+    const outside = (member.externalMeals ?? []).filter(row=>row.date>=start&&row.date<=end&&row.date<=today)
+    for (const row of outside) dates.add(row.date)
+    const outsideToday = outside.filter(row=>row.date===slot.date)
+    const snacks = eligibleSnackPlans(state,member,start,end,today)
+    const snacksToday = snacks.filter(row=>row.date===slot.date)
+    for (const row of snacks) dates.add(row.date)
+    return targetNutrients.flatMap(nutrient=>{
+      const target = activityTarget(member,nutrient,slot.date)
+      if (!target) return []
+      const previous = combinedTotal(combinedTotal(totalNutrient(entries,nutrient),externalTotal(outside,nutrient)),snackPlanTotal(snacks,nutrient))
+      const daily = combinedTotal(combinedTotal(totalNutrient(sameDay,nutrient),externalTotal(outsideToday,nutrient)),snackPlanTotal(snacksToday,nutrient))
+      const useDaily = ((outsideToday.length>0||snacksToday.length>0)&&['kcal','protein','fat','carb'].includes(nutrient))||(nutrient==='kcal'&&member.activityDays?.some(row=>row.date===slot.date))
+      const base = useDaily?daily:previous
+      const days = useDaily?1:dates.size
+      const evaluationTarget = useDaily?target:periodTarget(member,nutrient,[...dates])!
+      return [{nutrient,target,daily,base,days,evaluationTarget,servings:quantity}]
+    })
+  })
+}
+
 export function scoreContext(state: State, slot: Slot, planned: { slot: Slot; recipe: Recipe }[], today: string) {
   const start = weekStarting(slot.date)
   const end = addDays(start, 6)
@@ -34,7 +70,8 @@ export function scoreContext(state: State, slot: Slot, planned: { slot: Slot; re
     const rate = 100 * offer.price / offer.packGrams
     marketRates[offer.foodId] = Math.min(rate, marketRates[offer.foodId] ?? Infinity)
   }
-  return { week, pool, marketRates, preferenceEvidence: preferenceEvidence(state, today), cookingTimeEvidence: cookingTimeEvidence(state, today), servings: portions(state, slot), deadline: addDays(slot.date, 3), today }
+  const servings = portions(state,slot)
+  return { week, pool, marketRates, nutrition: nutritionContext(state,slot,week,today,servings), preferenceEvidence: preferenceEvidence(state, today), cookingTimeEvidence: cookingTimeEvidence(state, today), servings, deadline: addDays(slot.date, 3), today }
 }
 
 export function scoreRecipe(state: State, slot: Slot, recipe: Recipe, context: ReturnType<typeof scoreContext>) {
@@ -62,50 +99,22 @@ export function scoreRecipe(state: State, slot: Slot, recipe: Recipe, context: R
   const nutrition: number[] = []
   let dailyExcess = 0
   let dailyMissing = 0
-  for (const member of state.members) {
-    const servings = context.servings.people[member.id]
-    if (!servings || !member.nutritionTargets) continue
-    const dates = new Set([slot.date])
-    const entries = context.week.flatMap(({ slot: other, recipe }) => {
-      const quantity = portions(state, other).people[member.id]
-      if (!quantity || (other.date < context.today && !other.preparation?.eatenBy.includes(member.id))) return []
-      dates.add(other.date)
-      return [{ recipe, servings: quantity, date: other.date }]
-    })
-    const sameDay = entries.filter((entry) => entry.date === slot.date)
-    const start = weekStarting(slot.date)
-    const outside = (member.externalMeals ?? []).filter(row => row.date >= start && row.date <= addDays(start,6) && row.date <= context.today)
-    for (const row of outside) dates.add(row.date)
-    const outsideToday = outside.filter(row => row.date === slot.date)
-    const snacks = eligibleSnackPlans(state,member,start,addDays(start,6),context.today)
-    const snacksToday = snacks.filter(row=>row.date===slot.date)
-    for (const row of snacks) dates.add(row.date)
-    for (const nutrient of targetNutrients) {
-      const target = activityTarget(member,nutrient,slot.date)
-      if (!target) continue
-      const previous = combinedTotal(combinedTotal(totalNutrient(entries, nutrient), externalTotal(outside,nutrient)),snackPlanTotal(snacks,nutrient))
-      const daily = combinedTotal(combinedTotal(totalNutrient(sameDay,nutrient), externalTotal(outsideToday,nutrient)),snackPlanTotal(snacksToday,nutrient))
-      const extra = totalNutrient([{ recipe: menu, servings }], nutrient)
-      if ('max' in target) {
-        dailyMissing += extra.missing
-        if (extra.value !== null) {
-          const known = daily.value ?? 0
-          const before = Math.max(0, known / target.max - 1)
-          const after = Math.max(0, (known + extra.value) / target.max - 1)
-          dailyExcess += after - before
-        }
+  for (const {nutrient,target,daily,base,days,evaluationTarget,servings} of context.nutrition) {
+    const extra = totalNutrient([{recipe:menu,servings}],nutrient)
+    if ('max' in target) {
+      dailyMissing += extra.missing
+      if (extra.value !== null) {
+        const known = daily.value ?? 0
+        const before = Math.max(0,known/target.max-1)
+        const after = Math.max(0,(known+extra.value)/target.max-1)
+        dailyExcess += after-before
       }
-      // When today's external intake is recorded, prefer a same-day energy/protein fit.
-      // Unknown recorded nutrients cannot be treated as a deficit.
-      const useDaily = ((outsideToday.length > 0 || snacksToday.length > 0) && (['kcal','protein','fat','carb'].includes(nutrient))) || (nutrient === 'kcal' && member.activityDays?.some(row=>row.date===slot.date))
-      const base = useDaily ? daily : previous
-      const days = useDaily ? 1 : dates.size
-      if (extra.value === null || extra.missing || base.missing) continue
-      const before = base.value ?? 0
-      const evaluationTarget=useDaily?target:periodTarget(member,nutrient,[...dates])!
-      const gain = targetDeviation(evaluationTarget, before, days) - targetDeviation(evaluationTarget, before + extra.value, days)
-      nutrition.push(Math.max(0, Math.min(1, 0.5 + gain * days / 2)))
     }
+    // Unknown recorded nutrients cannot be treated as a deficit.
+    if (extra.value === null || extra.missing || base.missing) continue
+    const before = base.value ?? 0
+    const gain = targetDeviation(evaluationTarget,before,days)-targetDeviation(evaluationTarget,before+extra.value,days)
+    nutrition.push(Math.max(0,Math.min(1,0.5+gain*days/2)))
   }
   const repeats = context.week.filter((item) => item.recipe.id === recipe.id).length
   const similar = context.week.filter((item) => {
