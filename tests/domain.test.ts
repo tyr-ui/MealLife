@@ -504,3 +504,22 @@ it('期限優先は使用可能な期限間近のロットのみ数え、除外�
  expect(rows.find(r=>r.recipe.id==='salmon-shio')?.urgentUsed).toBe(0)
  expect(stockRecipeCandidates({...state,members:[{...state.members[0]!,allergens:['大豆']},state.members[1]!]},slot,monday,[],false,true).some(r=>r.recipe.id==='natto-rice')).toBe(false)
 });
+
+import {ingredientMatches} from '../src/domain/ingredientAlternatives'
+it('代替候補は明示した時だけ別食材を検索し、同じ食材を重複充足しない',()=>{
+ const recipe=findRecipe('chicken-teriyaki')!
+ expect(ingredientMatches(recipe,['chickenBreast'])).toBeUndefined()
+ expect(ingredientMatches(recipe,['chickenBreast'],true)).toEqual([{requested:'chickenBreast',actual:'chickenThigh'}])
+ expect(ingredientMatches(recipe,['chickenBreast','chickenThigh'],true)).toBeUndefined()
+ expect(ingredientMatches(recipe,['chickenThigh'],true)).toEqual([])
+ expect(ingredientMatches(recipe,['pork'],true)).toBeUndefined()
+ const state=stock(defaultState(),'chickenThigh',300,401,monday),slot=getSlot(state,monday,'dinner')
+ expect(stockRecipeCandidates(state,slot,monday,['chickenBreast']).some(r=>r.recipe.id===recipe.id)).toBe(false)
+ const candidate=stockRecipeCandidates(state,slot,monday,['chickenBreast'],false,false,true).find(r=>r.recipe.id===recipe.id)
+ expect(candidate?.substitutions).toEqual([{requested:'chickenBreast',actual:'chickenThigh'}])
+ expect(candidate?.ingredients.find(r=>r.food==='chickenThigh')).toMatchObject({needed:260,missing:0})
+ const excluded={...state,members:[{...state.members[0]!,excludedFoods:['chickenThigh' as const]},state.members[1]!]}
+ expect(stockRecipeCandidates(excluded,slot,monday,['chickenBreast'],false,false,true).some(r=>r.recipe.id===recipe.id)).toBe(false)
+ const allergic={...state,members:[{...state.members[0]!,allergens:['鶏肉' as const]},state.members[1]!]}
+ expect(stockRecipeCandidates(allergic,slot,monday,['chickenBreast'],false,false,true)).toEqual([])
+});
