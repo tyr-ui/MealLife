@@ -15,6 +15,7 @@ import { buildArchiveSnapshots } from '../src/data/archiveSnapshot'
 import { encodeArchiveBackup,readArchiveBackup,type ArchiveBackup } from '../src/data/archiveBackup'
 import { backupUsage } from '../src/data/archiveRecovery'
 import { archiveTestRules } from './support/archiveTrialRules'
+import { approveInitialMigration,activateInitialMigration } from '../src/data/archiveMigration'
 
 const group='archive-test-household',today='2026-12-01'
 const uuid=(i:number)=>'00000000-0000-4000-8000-'+String(i).padStart(12,'0')
@@ -354,4 +355,33 @@ it('両者のバックアップから別の世帯に復元し、履歴閲覧・�
  const tomorrow='2026-12-02'
  await updateDailyTrial(owner,restored.latest,active.revisions,state=>({state:saveSlot(state,{...getSlot(state,tomorrow,'dinner'),recipeId:'natto-rice'})}))
  expect(getSlot((await readDailyTrial(partner,restored.latest)).state,tomorrow,'dinner').recipeId).toBe('natto-rice')
+})
+
+it('初回移行の両者承認は本人別に保存し、両者揃うまで切替を拒否する',async()=>{
+ const {owner,partner}=await fixture(),id='consent-one'
+ const saved=await saveArchiveTrial(owner,id,today)
+ await saveOwnArchiveTrial(partner,id,today)
+ const lock=doc(owner.db,'households',group,'migrationControl','lock')
+ const old=cloudReferences(owner),original=(await getDocFromServer(old.shared)).data()
+ const approval=(db:Firestore,uid:string)=>doc(db,'households',group,'migrationApprovals',id,'members',uid)
+ await emulator.withSecurityRulesDisabled(async ctx=>{await setDoc(doc(ctx.firestore(),lock.path),{mode:'consent',trial:id,cutoff:saved.shared.cutoff})})
+ await expect(approveInitialMigration(partner,id)).rejects.toThrow('先に共有側')
+ await assertFails(activateInitialMigration(owner,id))
+ await assertFails(setDoc(approval(owner.db,'sample-b'),{trial:id,cutoff:saved.shared.cutoff,sharedRevision:1,sourceRevision:0}))
+ await assertFails(setDoc(dailyReferences(owner,id).personal,{revision:1,json:'{"eaten":[]}'}))
+ await expect(approveInitialMigration(owner,id)).resolves.toEqual({approved:true,alreadyApproved:false})
+ await expect(approveInitialMigration(owner,id)).resolves.toEqual({approved:true,alreadyApproved:true})
+ await assertFails(activateInitialMigration(owner,id))
+ await assertFails(getDocFromServer(approval(partner.db,'sample-a')))
+ await assertFails(getDocFromServer(doc(partner.db,dailyReferences(owner,id).personal.path)))
+ await assertFails(setDoc(approval(owner.db,'sample-a'),{trial:id,cutoff:saved.shared.cutoff,sharedRevision:1,sourceRevision:1}))
+ await expect(activateInitialMigration(partner,id)).rejects.toThrow('世帯管理者')
+ await expect(approveInitialMigration(partner,id)).resolves.toEqual({approved:true,alreadyApproved:false})
+ await assertSucceeds(activateInitialMigration(owner,id))
+ const current=await readDailyTrial(partner,id)
+ await assertSucceeds(updateDailyTrial(partner,id,current.revisions,state=>({state:saveSlot(state,{...getSlot(state,today,'dinner'),recipeId:'natto-rice'})})))
+ expect((await getDocFromServer(old.shared)).data()).toEqual(original)
+ await assertFails(updateCloudHousehold(owner,{shared:1,personal:1},state=>({state:saveSlot(state,{...getSlot(state,today,'dinner'),recipeId:'natto-rice'})})))
+ await assertFails(deleteDoc(lock))
+ expect((await readIndexedGenerationMonth(owner,'2026-05')).shared.slots.map(s=>s.date)).toEqual(['2026-05-01'])
 })
