@@ -8,6 +8,7 @@ import { WeekNavigation } from './Plan'
 import { ExternalMeals } from './ExternalMeals'
 import { Activity } from './Activity'
 import { WellnessSettings } from './WellnessSettings'
+import { NutritionTrendReview } from './NutritionTrendReview'
 import { activityTarget } from '../domain/activity'
 import { externalTotal, combinedTotal } from '../domain/externalMeals'
 
@@ -66,6 +67,7 @@ export function Nutrition({ state, week, today, cloudMember, commit, shiftWeek }
       <ExternalMeals key={member.id} member={member} today={today} week={week} commit={commit} />
       <Activity key={'activity-'+member.id} member={member} today={today} week={week} commit={commit}/>
       <WellnessSettings key={'wellness-'+member.id} member={member} today={today} commit={commit}/>
+      <NutritionTrendReview state={state} member={member} today={today} />
       <h3>通常日1日当たりの設定目標</h3>
       {targetNutrients.some((key) => member.nutritionTargets?.[key]) ? <ul>
         {targetNutrients.map((key) => {
