@@ -5,7 +5,8 @@ import type { CloudSession } from './cloud'
 import { parseArchiveManifest } from './archiveSnapshot'
 import { readArchivePeriod } from './archivePeriod'
 import { activeGenerationIndex,mergeGenerationMonth } from './generationHistory'
-import { decodeShared,decodePersonal } from './sharedState'
+import { encodeArchiveBackup,archiveBackupLimit } from './archiveBackup'
+import { decodeShared,decodePersonal,sharedDocumentSchema } from './sharedState'
 
 export function archiveBrowserEnabled(){
  return import.meta.env.VITE_MEALLIFE_EMULATORS==='1'&&import.meta.env.VITE_FIREBASE_PROJECT_ID==='demo-meallife'&&['127.0.0.1','localhost'].includes(location.hostname)
@@ -40,4 +41,51 @@ export async function readBrowserHistory(session:CloudSession,month:string){
  const after=(await getDocFromServer(lockRef)).data()
  if(JSON.stringify(before)!==JSON.stringify(after))throw Error('履歴世代が変更されました。')
  return mergeGenerationMonth(chain,periods,current,member,month)
+}
+
+export async function downloadBrowserArchive(session:CloudSession){
+ if(!archiveBrowserEnabled()||session.db.app.options.projectId!=='demo-meallife')throw Error('バックアップは試験環境専用です。')
+ const {db,household,uid,member}=session
+ const lockRef=doc(db,'households',household,'migrationControl','lock')
+ const before=(await getDocFromServer(lockRef)).data()
+ const index=activeGenerationIndex(before)
+ const latest=index.generations.at(-1)!
+ let total=0
+ async function json(ref:DocumentReference){
+  const value=(await getDocFromServer(ref)).data()?.json
+  if(typeof value!=='string')throw Error('履歴文書が見つかりません。')
+  total+=new TextEncoder().encode(value).length
+  if(total>archiveBackupLimit)throw Error('試験バックアップの容量上限に達しました。')
+  return value
+ }
+ async function snapshot(ref:DocumentReference){
+  const manifest=parseArchiveManifest(await json(ref))
+  const parts:Record<string,string>={}
+  for(const {key} of manifest.parts){
+   if(key in parts)throw Error('分割索引が重複しています。')
+   parts[key]=await json(doc(ref,'parts',key))
+  }
+  return {manifest,parts}
+ }
+ const generations=[]
+ for(const generation of index.generations){
+  generations.push({id:generation.id,
+   shared:await snapshot(doc(db,'households',household,'archiveTrials',generation.id)),
+   personal:await snapshot(doc(db,'households',household,'private',uid,'archiveTrials',generation.id))})
+ }
+ const current=await runTransaction(db,async tx=>{
+  const [lock,a,b]=await Promise.all([tx.get(lockRef),tx.get(doc(db,'households',household,'dailyTrials',latest.id)),tx.get(doc(db,'households',household,'private',uid,'dailyTrials',latest.id))])
+  if(JSON.stringify(lock.data())!==JSON.stringify(before)||!a.exists()||!b.exists())throw Error('保存世代が変更されたか、現行文書がありません。')
+  const own=b.data()
+  return {shared:sharedDocumentSchema.parse(a.data()),personal:{revision:own.revision as number,json:own.json as string}}
+ },{maxAttempts:3})
+ const exportedAt=new Date().toISOString()
+ const data=await encodeArchiveBackup({format:'meallife-archive-backup',version:1,member,exportedAt,index,generations,current})
+ if(JSON.stringify((await getDocFromServer(lockRef)).data())!==JSON.stringify(before))throw Error('保存世代が変更されました。')
+ const url=URL.createObjectURL(new Blob([data],{type:'application/json'}))
+ const link=document.createElement('a')
+ link.href=url;link.download='MealLife-archive-'+exportedAt.slice(0,10)+'.json'
+ link.click()
+ window.setTimeout(()=>URL.revokeObjectURL(url),1000)
+ return generations.length
 }
