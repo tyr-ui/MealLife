@@ -3,6 +3,7 @@ import { foodIds, foods, type FoodId } from '../domain/catalog'
 import { addDays } from '../domain/dates'
 import { compareAdvancePurchase, compareBaskets, isShelfStaple, offerSchema, pricesWithHistory, storeSchema, type Offer, type BasketPriority } from '../domain/pricing'
 import type { ScreenProps } from './context'
+import { appendOfferFeed, parseOfferFeed } from '../domain/offerFeed'
 
 const number = (fields: FormData, name: string) => Number(fields.get(name) || 0)
 const money = (value: number) => value.toLocaleString('ja-JP') + '円'
@@ -24,6 +25,11 @@ export function PriceComparison({ state, commit, week, today, needs, future }: S
   const stores = state.stores ?? []
   const offers = state.priceOffers ?? []
   const [editing, setEditing] = useState('')
+  const [feedStore, setFeedStore] = useState('')
+  const [feedText, setFeedText] = useState('')
+  const [feedPreview, setFeedPreview] = useState<Offer[]>([])
+  const [feedReviewed, setFeedReviewed] = useState(false)
+  const [feedConfirmed, setFeedConfirmed] = useState(false)
   const [issue, setIssue] = useState('')
   const [show, setShow] = useState(false)
   const [priority,setPriority]=useState<BasketPriority>('burden')
@@ -89,6 +95,29 @@ export function PriceComparison({ state, commit, week, today, needs, future }: S
       return { state: { ...latest, priceOffers: [...history, item.data] }, message: '販売価格を保存しました。' }
     })
     if (saved) form.reset()
+  }
+
+  function resetFeedPreview() {
+    setFeedPreview([]); setFeedReviewed(false); setFeedConfirmed(false)
+  }
+
+  function previewFeed() {
+    resetFeedPreview(); setIssue('')
+    try {
+      if (!stores.some(s => s.id === feedStore)) throw new Error('対象店舗を選択してください。')
+      setFeedPreview(parseOfferFeed(feedText, feedStore, today))
+    } catch (error) { setIssue(error instanceof SyntaxError ? 'JSONの形式を確認してください。' : error instanceof Error ? error.message : '取込に失敗しました。') }
+  }
+
+  async function saveFeed() {
+    if (!feedReviewed || !feedPreview.length) return
+    setIssue('')
+    const saved = await commit(latest => {
+      if (!(latest.stores ?? []).some(s => s.id === feedStore)) throw new Error('対象店舗が存在しません。')
+      if (feedPreview.some(o => o.storeId !== feedStore || !o.until || o.until < today)) throw new Error('対象店舗と有効期限を再確認してください。')
+      return { state: { ...latest, priceOffers: appendOfferFeed(latest.priceOffers ?? [], feedPreview, feedConfirmed) }, message: '販売価格を一括保存しました。' }
+    })
+    if (saved) { setFeedText(''); resetFeedPreview() }
   }
 
   return <section className="panel">
@@ -205,6 +234,27 @@ export function PriceComparison({ state, commit, week, today, needs, future }: S
           {offer.checkedOn} {stores.find(({ id }) => id === offer.storeId)?.name} {foods[offer.foodId].name} {offer.packGrams} g／{money(offer.price)}（{offer.confirmed ? '確認済み' : '推定'}{offer.until && `、期限 ${offer.until}`}）
         </li>)}</ul>
       </details>}
+    </details>
+    <details>
+      <summary>許諾済みの特売価格データを一括取込</summary>
+      <p>利用許可のあるJSONのみ。店舗別の税込価格・可食部・期限・在庫条件を確認してください。自動収集は行いません。</p>
+      <label>対象店舗<select value={feedStore} onChange={e => { setFeedStore(e.currentTarget.value); resetFeedPreview() }}>
+        <option value="">選択する</option>
+        {stores.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+      </select></label>
+      <label>JSONデータ<textarea rows={5} maxLength={100000} value={feedText} onChange={e => { setFeedText(e.currentTarget.value); resetFeedPreview() }} /></label>
+      <details><summary>形式と食材IDを確認</summary>
+        <pre>{JSON.stringify([{ foodId: 'tofu', packGrams: 150, price: 98, available: true, checkedOn: today, until: today, source: 'https://example.com/' }], null, 2)}</pre>
+        <p>上記は架空の価格・出典です。実データに置き換えてください。</p>
+        <ul>{foodIds().map(id => <li key={id}>{id}：{foods[id].name}</li>)}</ul>
+      </details>
+      <button type="button" onClick={previewFeed} disabled={!feedStore || !feedText.trim()}>取込内容を確認</button>
+      {feedPreview.length > 0 && <>
+        <ul>{feedPreview.map(o => <li key={o.id}>{foods[o.foodId].name} {o.packGrams} g／{money(o.price)}（{o.available ? '購入可能' : '購入不可'}、確認日 {o.checkedOn}、期限 {o.until}） {o.source && <a href={o.source} target="_blank" rel="noreferrer">出典</a>}</li>)}</ul>
+        <label className="check"><input type="checkbox" checked={feedReviewed} onChange={e => setFeedReviewed(e.currentTarget.checked)} />利用許可・対象店舗・販売条件を確認した</label>
+        <label className="check"><input type="checkbox" checked={feedConfirmed} onChange={e => setFeedConfirmed(e.currentTarget.checked)} />全件の価格を確認済みとして登録する（未選択は推定）</label>
+        <button type="button" disabled={!feedReviewed} onClick={() => void saveFeed()}>確認した価格を一括保存</button>
+      </>}
     </details>
     {issue && <p role="alert">{issue}</p>}
   </section>
