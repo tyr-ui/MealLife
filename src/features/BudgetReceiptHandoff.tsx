@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { budgetReceiptDraft } from '../domain/budgetReceiptDraft'
+import { formatLedgerTransfer } from '../domain/ledgerTransfer'
 import { foods } from '../domain/catalog'
 import type { Lot, State } from '../domain/state'
 
@@ -16,6 +17,8 @@ export function BudgetReceiptHandoff({state,records}:{state:State;records:Lot[]}
   try{draft=budgetReceiptDraft(state,selected,Number(total))}
   catch(e){problem=e instanceof Error?e.message:'購入情報を確認してください。'}
  }
+ let transfer=''
+ if(draft){try{transfer=formatLedgerTransfer(draft)}catch{/* legacy receipt text remains available */}}
  // Confirmation is tied to the exact preview, including changes from another device.
  const signature=draft?JSON.stringify([selected,draft]):''
  const [confirmedSignature,setConfirmedSignature]=useState('')
@@ -38,6 +41,9 @@ export function BudgetReceiptHandoff({state,records}:{state:State;records:Lot[]}
    <p>{draft.date} ／ {draft.store}</p><p>支払総額 {draft.receiptTotal.toLocaleString('ja-JP')}円 ／ 食費内訳 {draft.foodSubtotal.toLocaleString('ja-JP')}円 ／ その他・未分類 {draft.unallocated.toLocaleString('ja-JP')}円</p>
    <label className="check"><input type="checkbox" checked={confirmed} onChange={e=>{setReviewed(e.currentTarget.checked);setConfirmedSignature(signature);setCopied('')}}/>元のレシートで日付・店舗・税込支払総額・値引き後の食費内訳を確認した</label>
    {confirmed&&<>
+    {transfer&&<><label>一括連携用データ<textarea readOnly rows={4} value={transfer}/></label>
+    <button type="button" onClick={()=>void copy(transfer,'日付・店舗・支払総額・食費内訳')}>家計簿連携データを一括コピー</button>
+    <p className="muted">現在の家計簿のレシート欄でも日付・総額を読める形式です。店舗と食費内訳の一括取込には家計簿側の対応が必要です。</p></>}
     <label>家計簿のレシート文字認識欄用<textarea readOnly rows={2} value={draft.text}/></label>
     <button type="button" onClick={()=>void copy(draft.text,'日付・支払総額')}>日付・支払総額をコピー</button>
     <label>既存明細の内訳確認用メモ<textarea readOnly rows={3} value={draft.memo}/></label>
