@@ -23,6 +23,8 @@
 
 - [ ] 特売情報の優先方針：チラシ画像OCRより許諾済みデータの直接取得を優先。利用許可を確認した公開HTTPS JSONフィードを本人操作で取得し、既存の価格取込へ渡す。CORSを尊重し、認証・クエリ・リダイレクト・外部プロキシなし、15秒・300KB・10万文字上限。URLの永続保存、定期巡回、実提供元の専用アダプタは未対応。テスト4件追加、CI未確認。2026-12-01調査：トクバイの一般向け公開API・個人アプリへの自動取得許諾は未確認（https://kufu.jp/terms/tokubai 第13・14条）。Shufoo! AIは法人向けで無料API未確認（https://biz.shufoo.net/news/news_release/24052/）。トクレピは2026-11-26にメディア向け無償データ提供を発表したが個人アプリ・機械取得の条件未確認（https://zero-press.net/p/r-mwxhj1h0wb6z）。提供元の明示許可とサンプル・店舗対応・価格/期限仕様を確認してから専用連携を実装する。実データ取得は未検証。
 
+- [ ] ヘルスケア連携第一段階：iPhoneのショートカット等で作成した日別集計（version/date/steps/activeKcalのみ）をJSON貼付して一時表示。未来日、不正な数値、追加の個人情報は拒否し、欠損とゼロを区別。普段のアクティブエネルギーとの差を参考表示し、本人が従来の活動フォームで調整値を決める。生データの保存・送信なし、自動摂取目標変更なし。Apple公式 https://developer.apple.com/documentation/healthkit/setting-up-healthkit 、https://support.apple.com/ja-jp/guide/shortcuts/-apd3c845e881/ios 。ショートカットの実機作成・重複のない日別集計・自動受渡しは未確認。単体テスト3件追加、CI未確認。
+
 ## 検証
 
 2026-11-27、Node.js 24.22.3で実行。
