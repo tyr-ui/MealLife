@@ -28,7 +28,7 @@ test('ホームの今日の献立から材料・買い物・食事記録に直�
  await nav.getByRole('button',{name:'ホーム',exact:true}).click()
  await page.getByRole('button',{name:'夕食の予定を開く'}).click()
  await expect(page.locator('#meal-record')).toBeFocused()
- await page.getByRole('checkbox',{name:'メンバー1'}).check()
+ await page.getByRole('checkbox',{name:'メンバー1'}).click()
  await expect(page.getByRole('checkbox',{name:'メンバー1'})).toBeChecked()
  await page.getByRole('button',{name:'次の週'}).click()
  await page.getByRole('button',{name:'今日に戻る'}).click()
