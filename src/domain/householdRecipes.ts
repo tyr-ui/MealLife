@@ -4,7 +4,7 @@ const stove = ['コンロ'] as const
 const microwave = ['電子レンジ'] as const
 const noHeat = [] as const
 
-function dish(id: string, name: string, category: RecipeCategory, minutes: number, tools: Recipe['tools'],
+function dish(id: string, name: string, category: RecipeCategory | undefined, minutes: number, tools: Recipe['tools'],
   grams: Recipe['grams'], steps: Recipe['steps'], description: string, meals: Recipe['meals'] = ['lunch', 'dinner']): Recipe {
   return { id, name, category, minutes, tools, grams, steps, description, meals }
 }
@@ -138,16 +138,16 @@ export const householdRecipes: readonly Recipe[] = [
   dish('tofu-egg-cabbage', '豆腐とキャベツの卵炒め', 'main', 15, stove,
     { firmTofu: 150, egg: 50, cabbage: 80, soy: 5, canola: 4 },
     ['豆腐の水気を拭き、洗ったキャベツを切る。卵を調理直前に溶く。', '豆腐とキャベツを炒めて十分加熱し、卵を加えて全体が固まるまで火を通す。しょうゆを絡める。'], '豆腐と卵を合わせた主菜。'),
-  dish('chicken-rice-bowl', '鶏むね肉のしょうが丼', 'main', 20, ['コンロ','電子レンジ'],
+  dish('chicken-rice-bowl', '鶏むね肉のしょうが丼', undefined, 20, ['コンロ','電子レンジ'],
     { chickenBreast: 115, rice: 150, onion: 50, ginger: 5, soy: 7, mirin: 6, canola: 3 },
     ['鶏肉をそぎ切りにし、たまねぎを薄切りにする。', 'フライパンで鶏肉とたまねぎを炒め、肉の中心まで加熱する。しょうがと調味料を煮絡め、商品表示どおり加熱したごはんに盛る。'], 'ごはんと主菜を一皿で用意する丼。'),
-  dish('egg-tomato-rice', 'トマトと卵の炒めごはん', 'main', 16, ['コンロ','電子レンジ'],
+  dish('egg-tomato-rice', 'トマトと卵の炒めごはん', undefined, 16, ['コンロ','電子レンジ'],
     { rice: 150, egg: 100, tomato: 80, onion: 30, canola: 4, soy: 4 },
     ['トマトを洗って切り、たまねぎを刻む。卵は調理直前に溶く。ごはんは商品表示どおり加熱する。', 'たまねぎとトマトを炒め、ごはんと卵を加えて卵が全体に固まるまで十分加熱し、しょうゆで味を調える。'], '卵と野菜で作る温かい一皿料理。', ['breakfast','lunch','dinner']),
-  dish('tuna-egg-toast-style', 'ツナ卵と食パン', 'main', 12, stove,
+  dish('tuna-egg-toast-style', 'ツナ卵と食パン', undefined, 12, stove,
     { bread: 60, tuna: 35, egg: 50, tomato: 65, canola: 3 },
     ['卵を調理直前に溶き、汁を切ったツナを混ぜる。トマトを洗って切る。', '油を敷いたフライパンで卵とツナを全体が固まるまで加熱する。そのまま食べられる食パンとトマトを添える。'], 'パンと卵のおかずを組み合わせた朝食。', ['breakfast','lunch']),
-  dish('oats-egg-porridge', '卵と小松菜のオートミール粥', 'main', 12, stove,
+  dish('oats-egg-porridge', '卵と小松菜のオートミール粥', undefined, 12, stove,
     { oats: 40, egg: 50, komatsuna: 45, soy: 4 },
     ['小松菜を洗って刻む。オートミールを商品表示を目安に水で煮る。', '小松菜と溶き卵を加え、卵が全体に固まるまで煮てしょうゆで味付けする。'], '野菜と卵を加えた温かい朝食。', ['breakfast','lunch']),
   dish('cabbage-vinegar-side', 'キャベツとにんじんの甘酢あえ', 'side', 10, microwave,

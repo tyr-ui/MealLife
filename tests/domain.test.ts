@@ -463,4 +463,5 @@ it('追加の日常料理を検索・組み合わせ・食材量・栄養計算�
  const excluded={...state,members:[{...state.members[0]!,allergens:['鶏肉' as const]},state.members[1]!]};
  expect(availableRecipes(excluded,slot).some(r=>r.id===main.id)).toBe(false);
  expect(findRecipe('tuna-egg-toast-style')?.meals).toContain('breakfast');
+ expect(findRecipe('chicken-rice-bowl')?.category).toBeUndefined();
 });
