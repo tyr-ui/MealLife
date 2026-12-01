@@ -29,7 +29,7 @@ export const trialRules = `
 `
 
 // Apply only inside the emulator. Administrator-controlled freeze; no client
-// can create, modify, or remove the lock. A present lock fails closed.
+// can create or remove the lock; only approved cutover updates are allowed.
 export function archiveTestRules(original:string){
  const marker='      // Household membership is provisioned'
  if(!original.includes(marker))throw Error('Rules marker missing')
@@ -46,27 +46,37 @@ export function archiveTestRules(original:string){
       // user must create their own private seed and immutable approval.
       function preparing(trial) {
         let lock = get(/databases/$(database)/documents/households/$(household)/migrationControl/lock).data;
-        return lock.mode == 'consent' && lock.trial == trial && lock.cutoff is string;
+        return (lock.mode == 'consent' && lock.trial == trial && lock.cutoff is string) ||
+          (lock.mode == 'rolloverConsent' && lock.next == trial && lock.next != lock.trial &&
+            lock.nextCutoff is string && lock.nextCutoff > lock.cutoff);
       }
       function originalPlan() {
-        return get(/databases/$(database)/documents/households/$(household)/plans/active).data;
+        let lock = get(/databases/$(database)/documents/households/$(household)/migrationControl/lock).data;
+        return lock.mode == 'rolloverConsent' ?
+          get(/databases/$(database)/documents/households/$(household)/dailyTrials/$(lock.trial)).data :
+          get(/databases/$(database)/documents/households/$(household)/plans/active).data;
       }
       function sourcePrivateRevision(uid) {
-        let path = /databases/$(database)/documents/households/$(household)/private/$(uid);
+        let lock = get(/databases/$(database)/documents/households/$(household)/migrationControl/lock).data;
+        let path = lock.mode == 'rolloverConsent' ?
+          /databases/$(database)/documents/households/$(household)/private/$(uid)/dailyTrials/$(lock.trial) :
+          /databases/$(database)/documents/households/$(household)/private/$(uid);
         return exists(path) ? get(path).data.revision : 0;
       }
-      function approvedSeed(uid, trial, cutoff, revision) {
+      function approvedSeed(uid, trial, cutoff, revision, sourceTrial) {
         let approval = get(/databases/$(database)/documents/households/$(household)/migrationApprovals/$(trial)/members/$(uid)).data;
         return approval.trial == trial && approval.cutoff == cutoff &&
-          approval.sharedRevision == revision && approval.sourceRevision == sourcePrivateRevision(uid) &&
+          approval.sharedRevision == revision && approval.sourceRevision == sourcePrivateRevision(uid) && approval.get('sourceTrial','') == sourceTrial &&
           exists(/databases/$(database)/documents/households/$(household)/private/$(uid)/dailyTrials/$(trial));
       }
       function validApproval(trial, uid) {
         let d = request.resource.data;
         let lock = get(/databases/$(database)/documents/households/$(household)/migrationControl/lock).data;
         return d.keys().hasAll(['trial','cutoff','sharedRevision','sourceRevision']) &&
-          d.keys().hasOnly(['trial','cutoff','sharedRevision','sourceRevision']) &&
-          d.trial == trial && d.cutoff == lock.cutoff &&
+          d.keys().hasOnly(['trial','cutoff','sharedRevision','sourceRevision','sourceTrial']) &&
+          d.trial == trial &&
+          (lock.mode == 'rolloverConsent' ? (d.cutoff == lock.nextCutoff && d.sourceTrial == lock.trial) :
+            (d.cutoff == lock.cutoff && !('sourceTrial' in d))) &&
           d.sharedRevision == originalPlan().revision && d.sourceRevision == sourcePrivateRevision(uid) &&
           existsAfter(/databases/$(database)/documents/households/$(household)/dailyTrials/$(trial)) &&
           existsAfter(/databases/$(database)/documents/households/$(household)/private/$(uid)/dailyTrials/$(trial)) &&
@@ -84,8 +94,27 @@ export function archiveTestRules(original:string){
           d.index.version == 1 && d.index.revision == 1 &&
           d.index.generations == [{'id': prior.trial, 'cutoff': prior.cutoff}] &&
           exists(/databases/$(database)/documents/households/$(household)/dailyTrials/$(prior.trial)) &&
-          approvedSeed(members.ownerUid, prior.trial, prior.cutoff, revision) &&
-          approvedSeed(members.partnerUid, prior.trial, prior.cutoff, revision);
+          approvedSeed(members.ownerUid, prior.trial, prior.cutoff, revision, '') &&
+          approvedSeed(members.partnerUid, prior.trial, prior.cutoff, revision, '');
+      }
+      function rolloverCutover() {
+        let d = request.resource.data;
+        let prior = resource.data;
+        let members = membership(household);
+        let revision = originalPlan().revision;
+        let generations = prior.index.generations;
+        return prior.mode == 'rolloverConsent' && preparing(prior.next) &&
+          prior.index.version == 1 && prior.index.revision == generations.size() &&
+          generations.size() > 0 && generations.size() < 120 &&
+          generations[generations.size()-1] == {'id': prior.trial, 'cutoff': prior.cutoff} &&
+          d.keys().hasAll(['mode','trial','cutoff','index']) && d.keys().hasOnly(['mode','trial','cutoff','index']) &&
+          d.mode == 'daily' && d.trial == prior.next && d.cutoff == prior.nextCutoff &&
+          d.index.keys().hasOnly(['version','revision','generations']) &&
+          d.index.version == 1 && d.index.revision == prior.index.revision + 1 &&
+          d.index.generations == generations.concat([{'id': prior.next, 'cutoff': prior.nextCutoff}]) &&
+          exists(/databases/$(database)/documents/households/$(household)/dailyTrials/$(prior.next)) &&
+          approvedSeed(members.ownerUid, prior.next, prior.nextCutoff, revision, prior.trial) &&
+          approvedSeed(members.partnerUid, prior.next, prior.nextCutoff, revision, prior.trial);
       }
       match /migrationApprovals/{trial}/members/{uid} {
         allow get: if isMember(household) && request.auth.uid == uid;
@@ -112,7 +141,7 @@ export function archiveTestRules(original:string){
       }
       match /migrationControl/lock {
         allow get: if isMember(household);
-        allow update: if isOwner(household) && initialCutover();
+        allow update: if isOwner(household) && ((resource.data.mode == 'consent' && initialCutover()) || (resource.data.mode == 'rolloverConsent' && rolloverCutover()));
       }
  `
  const legacy=original.replace('allow create: if isOwner(household) && validPlan()', 'allow create: if legacyWritable() && isOwner(household) && validPlan()')
