@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { parseReceiptText, type ReceiptCandidate } from '../domain/receiptText'
 import { foods } from '../domain/catalog'
+import { receiptFood, uniqueReceiptMatches } from '../domain/receiptFoodMatch'
 import { addDays } from '../domain/dates'
 import { lotSchema, type Lot } from '../domain/state'
 import type { ScreenProps } from './context'
@@ -28,6 +29,20 @@ export function PurchaseHistory({ state, week, commit }: Pick<ScreenProps, 'stat
   }
   const records = state.lots.filter((lot) => lot.source === 'purchase' && purchaseDate(lot) >= week && purchaseDate(lot) <= end)
     .sort((a, b) => b.at.localeCompare(a.at))
+  const suggestions = uniqueReceiptMatches(candidates, records.map(lot => ({
+    id: lot.id, foodId: lot.foodId, missingAmount: lot.purchase?.spent == null,
+  }))).filter(({ targetId, candidate }) => !drafts[targetId] && !Object.values(drafts).some(d => d.line === candidate.line))
+  function fillSuggestions() {
+    setDrafts(old => {
+      const next = { ...old }
+      for (const { targetId, candidate } of suggestions) {
+        if (!next[targetId] && !Object.values(next).some(d => d.line === candidate.line)) {
+          next[targetId] = { amount: String(candidate.amount), line: candidate.line }
+        }
+      }
+      return next
+    })
+  }
   const stores = state.stores ?? []
   const recorded = records.filter((lot) => lot.purchase && lot.purchase.spent !== null)
   const spent = recorded.reduce((total, item) => total + (item.purchase?.spent ?? 0), 0)
@@ -42,8 +57,13 @@ export function PurchaseHistory({ state, week, commit }: Pick<ScreenProps, 'stat
       <button type="button" disabled={!ocrText.trim()} onClick={analyse}>金額候補を抽出</button>
       <button type="button" onClick={clearOcr}>認識内容・未保存の金額入力を消去</button>
       {ocrIssue && <p role="alert">{ocrIssue}</p>}
-      {candidates.length > 0 && <><p>{candidates.length}件の候補。税抜・税込、値引き、数量、商品対応は自動判定しません。元のレシートを見て確認してください。</p>
-        <ul>{candidates.map(c => <li key={c.line}>{c.name} ／ {c.amount.toLocaleString('ja-JP')}円（候補）</li>)}</ul>
+      {candidates.length > 0 && <><p>{candidates.length}件の候補。税抜・税込、値引き、数量は自動判定しません。食材の一致は候補にすぎません。元のレシートを見て確認してください。</p>
+        <ul>{candidates.map(c => {
+          const food = receiptFood(c.name)
+          return <li key={c.line}>{c.name} ／ {c.amount.toLocaleString('ja-JP')}円（候補）／ {food ? foods[food].name + 'と一致候補' : '食材未照合'}</li>
+        })}</ul>
+        <button type="button" disabled={!suggestions.length} onClick={fillSuggestions}>一意に一致した{suggestions.length}件の金額を入力欄に反映</button>
+        <p>同じ食材が複数ある場合や金額登録済みの場合は自動入力しません。反映しても保存されません。</p>
         <p>下の購入履歴で対象食材を開き、候補を選んで修正・保存してください。購入記録がない食材は先に通常の購入操作で登録してください。</p>
       </>}
     </details>
@@ -60,7 +80,7 @@ export function PurchaseHistory({ state, week, commit }: Pick<ScreenProps, 'stat
           })
         }}>
           <option value="">選択しない</option>
-          {candidates.map(c => <option key={c.line} value={c.line} disabled={Object.entries(drafts).some(([id, draft]) => id !== lot.id && draft.line === c.line)}>{c.name} ／ {c.amount}円</option>)}
+          {candidates.map(c => <option key={c.line} value={c.line} disabled={Object.entries(drafts).some(([id, draft]) => id !== lot.id && draft.line === c.line)}>{c.name} ／ {c.amount}円{receiptFood(c.name) === lot.foodId ? '（食材一致候補）' : ''}</option>)}
         </select></label>}
         <label>実際に支払った商品代（税込円）<input type="number" name="spent" min="0" max="1000000" step="1" value={drafts[lot.id]?.amount ?? lot.purchase?.spent ?? ''} onChange={e => {
           const amount = e.currentTarget.value
