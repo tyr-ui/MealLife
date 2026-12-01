@@ -7,9 +7,9 @@ const maxChunkBytes = 500_000
 const jstDate = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo'})
 type Indexed<T> = { index:number; value:T }
 type Chunk<T> = { month:string; part:number; records:Indexed<T>[] }
-type Partition<T> = { active:T[]; archived:Chunk<T>[]; count:number }
+export type Partition<T> = { active:T[]; archived:Chunk<T>[]; count:number }
 
-function partition<T>(rows:T[], keep:(row:T)=>boolean, monthOf:(row:T)=>string):Partition<T>{
+export function partition<T>(rows:T[], keep:(row:T)=>boolean, monthOf:(row:T)=>string):Partition<T>{
  const active:T[]=[]
  const groups=new Map<string,Indexed<T>[]>()
  rows.forEach((value,index)=>{
@@ -41,7 +41,7 @@ function partition<T>(rows:T[], keep:(row:T)=>boolean, monthOf:(row:T)=>string):
  return {active,archived,count:rows.length}
 }
 
-function restore<T>(part:Partition<T>):T[]{
+export function restore<T>(part:Partition<T>):T[]{
  if(part.active.length+part.archived.reduce((n,chunk)=>n+chunk.records.length,0)!==part.count)throw Error('履歴件数が一致しません。')
  const rows=new Map<number,T>()
  for(const chunk of part.archived){
