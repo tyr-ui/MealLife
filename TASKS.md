@@ -21,6 +21,8 @@
 
 - [ ] OCR第四段階：Tesseract.js 6.0.0・core 6.0.0・日本語モデル1.0.0の固定版をビルド時にnpm packで取得し、配信元の静的資材として同梱。利用時に外部CDNやOCR APIへ接続しない。JPEG/PNG/WebP最大12MB、本人操作で端末内認識し、編集可能なテキスト欄に反映。中止・時間制限・失敗時の手動入力を維持。HEIC、完全オフライン、実レシートでの認識精度、iPhone実機性能、配信無料枠への影響は未検証。入力チェック2件・合成画像のChromium/WebKit E2Eを追加（未実行）。出典：https://github.com/naptha/tesseract.js/blob/master/docs/local-installation.md 、https://cdn.jsdelivr.net/npm/@tesseract.js-data/jpn@1.0.0/4.0.0_best_int/ 。
 
+- [ ] 特売情報の優先方針：チラシ画像OCRより許諾済みデータの直接取得を優先。利用許可を確認した公開HTTPS JSONフィードを本人操作で取得し、既存の価格取込へ渡す。CORSを尊重し、認証・クエリ・リダイレクト・外部プロキシなし、15秒・300KB・10万文字上限。URLの永続保存、定期巡回、実提供元の専用アダプタは未対応。テスト4件追加、CI未確認。2026-12-01調査：トクバイの一般向け公開API・個人アプリへの自動取得許諾は未確認（https://kufu.jp/terms/tokubai 第13・14条）。Shufoo! AIは法人向けで無料API未確認（https://biz.shufoo.net/news/news_release/24052/）。トクレピは2026-11-26にメディア向け無償データ提供を発表したが個人アプリ・機械取得の条件未確認（https://zero-press.net/p/r-mwxhj1h0wb6z）。提供元の明示許可とサンプル・店舗対応・価格/期限仕様を確認してから専用連携を実装する。実データ取得は未検証。
+
 ## 検証
 
 2026-11-27、Node.js 24.22.3で実行。
