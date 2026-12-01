@@ -140,3 +140,5 @@
 - 公開特売APIの無償利用許諾は確認できていない。Shufoo!の利用条件・楽天ウェブサービスのAPI仕様を確認。楽天市場のAPIは実店舗の特売・会員クーポンの代替ではない。https://www.shufoo.net/contents/notice/20250604_1.html 、https://webservice.rakuten.co.jp/index.php/documentation/ichiba-product-search 。自動取得、クーポン自動適用、OCRは未対応。実店舗価格・CI・iPhone実機は確認前。
 
 - [ ] ヘルスケア連携第一段階：iPhoneのショートカット等で作成した日別集計（version/date/steps/activeKcalのみ）をJSON貼付して一時表示。未来日、不正な数値、追加の個人情報は拒否し、欠損とゼロを区別。普段のアクティブエネルギーとの差を参考表示し、本人が従来の活動フォームで調整値を決める。生データの保存・送信なし、自動摂取目標変更なし。Apple公式 https://developer.apple.com/documentation/healthkit/setting-up-healthkit 、https://support.apple.com/ja-jp/guide/shortcuts/-apd3c845e881/ios 。ショートカットの実機作成・重複のない日別集計・自動受渡しは未確認。単体テスト3件追加、CI未確認。
+
+- [ ] ヘルスケア連携第二段階：健康情報を含まない固定フラグメント #health-import で栄養画面と取込欄を開き、本人のボタン操作でクリップボードの最小JSONを検証・一時表示。読み取り拒否時は手動ペースト。データの自動保存や目標の自動変更なし。HEALTH_SHORTCUT.md に作成方針・権限・重複集計・クリップボードの注意を記載。合成データによるE2E 2件追加（未実行）。ショートカット配布・実機・定期同期未確認。
