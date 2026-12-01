@@ -8,10 +8,10 @@ import { fillWeek, plannedRecipe } from './planner'
 import { evaluateWeek } from './weekly'
 import { cookingTimeEvidence, estimatedCookingTime } from './cookingTime'
 
-function simulate(input: State, today: string, adaptive: boolean) {
+export function simulateWeek(input: State, today: string, adaptive?: boolean) {
   const start = weekStarting(today)
   const end = addDays(start, 6)
-  const { state } = fillWeek({ ...input, settings: { ...input.settings, adaptivePreference: adaptive, adaptiveCookingTime: adaptive } }, start, today)
+  const { state } = fillWeek(adaptive === undefined ? input : { ...input, settings: { ...input.settings, adaptivePreference: adaptive, adaptiveCookingTime: adaptive } }, start, today)
   const entries = state.slots.flatMap(slot => {
     if (slot.date < start || slot.date > end) return []
     const recipe = plannedRecipe(state, slot)
@@ -67,14 +67,15 @@ function simulate(input: State, today: string, adaptive: boolean) {
     nutritionMeasurements: metrics.measurements,
     unknownMeasurements: metrics.unknownMeasurements,
     dailyExcess: metrics.dailyExcess,
+    dailyLimits: metrics.dailyLimits,
     meals: future.map(({slot,recipe})=>({date:slot.date,meal:slot.meal,recipeId:recipe.id,name:recipe.name,components:(slot.componentIds??[]).join(',')}))
       .sort((a,b)=>a.date.localeCompare(b.date)||a.meal.localeCompare(b.meal)),
   }
 }
 
 export function compareWeeklyLearning(state: State, today: string) {
-  const baseline = simulate(state,today,false)
-  const learned = simulate(state,today,true)
+  const baseline = simulateWeek(state,today,false)
+  const learned = simulateWeek(state,today,true)
   const prior = new Map(baseline.meals.map(row=>[row.date+'/'+row.meal,row.recipeId+'/'+row.components]))
   const changed = learned.meals.filter(row=>prior.get(row.date+'/'+row.meal)!==row.recipeId+'/'+row.components).length
     + baseline.meals.filter(row=>!learned.meals.some(next=>next.date===row.date&&next.meal===row.meal)).length
