@@ -41,8 +41,61 @@ export function archiveTestRules(original:string){
         let lock = get(/databases/$(database)/documents/households/$(household)/migrationControl/lock).data;
         return lock.trial == trial && lock.mode == 'daily';
       }
+
+      // Initial consent path: administrator freezes legacy writes, but each
+      // user must create their own private seed and immutable approval.
+      function preparing(trial) {
+        let lock = get(/databases/$(database)/documents/households/$(household)/migrationControl/lock).data;
+        return lock.mode == 'consent' && lock.trial == trial && lock.cutoff is string;
+      }
+      function originalPlan() {
+        return get(/databases/$(database)/documents/households/$(household)/plans/active).data;
+      }
+      function sourcePrivateRevision(uid) {
+        let path = /databases/$(database)/documents/households/$(household)/private/$(uid);
+        return exists(path) ? get(path).data.revision : 0;
+      }
+      function approvedSeed(uid, trial, cutoff, revision) {
+        let approval = get(/databases/$(database)/documents/households/$(household)/migrationApprovals/$(trial)/members/$(uid)).data;
+        return approval.trial == trial && approval.cutoff == cutoff &&
+          approval.sharedRevision == revision && approval.sourceRevision == sourcePrivateRevision(uid) &&
+          exists(/databases/$(database)/documents/households/$(household)/private/$(uid)/dailyTrials/$(trial));
+      }
+      function validApproval(trial, uid) {
+        let d = request.resource.data;
+        let lock = get(/databases/$(database)/documents/households/$(household)/migrationControl/lock).data;
+        return d.keys().hasAll(['trial','cutoff','sharedRevision','sourceRevision']) &&
+          d.keys().hasOnly(['trial','cutoff','sharedRevision','sourceRevision']) &&
+          d.trial == trial && d.cutoff == lock.cutoff &&
+          d.sharedRevision == originalPlan().revision && d.sourceRevision == sourcePrivateRevision(uid) &&
+          existsAfter(/databases/$(database)/documents/households/$(household)/dailyTrials/$(trial)) &&
+          existsAfter(/databases/$(database)/documents/households/$(household)/private/$(uid)/dailyTrials/$(trial)) &&
+          !exists(/databases/$(database)/documents/households/$(household)/private/$(uid)/dailyTrials/$(trial));
+      }
+      function initialCutover() {
+        let d = request.resource.data;
+        let prior = resource.data;
+        let members = membership(household);
+        let revision = originalPlan().revision;
+        return prior.mode == 'consent' && prior.trial is string && prior.cutoff is string &&
+          d.keys().hasAll(['mode','trial','cutoff','index']) && d.keys().hasOnly(['mode','trial','cutoff','index']) &&
+          d.mode == 'daily' && d.trial == prior.trial && d.cutoff == prior.cutoff &&
+          d.index.keys().hasOnly(['version','revision','generations']) &&
+          d.index.version == 1 && d.index.revision == 1 &&
+          d.index.generations == [{'id': prior.trial, 'cutoff': prior.cutoff}] &&
+          exists(/databases/$(database)/documents/households/$(household)/dailyTrials/$(prior.trial)) &&
+          approvedSeed(members.ownerUid, prior.trial, prior.cutoff, revision) &&
+          approvedSeed(members.partnerUid, prior.trial, prior.cutoff, revision);
+      }
+      match /migrationApprovals/{trial}/members/{uid} {
+        allow get: if isMember(household) && request.auth.uid == uid;
+        allow create: if isMember(household) && request.auth.uid == uid && preparing(trial) && validApproval(trial,uid);
+      }
       match /dailyTrials/{trial} {
         allow get: if isMember(household);
+        allow create: if isOwner(household) && preparing(trial) && validPlan() && request.resource.data.revision == 1 &&
+          request.resource.data.m1 == originalPlan().m1 && request.resource.data.m2 == originalPlan().m2 &&
+          existsAfter(/databases/$(database)/documents/households/$(household)/migrationApprovals/$(trial)/members/$(request.auth.uid));
         allow update: if isMember(household) && dailyWritable(trial) && validPlan() &&
           request.resource.data.revision == resource.data.revision + 1 &&
           (isOwner(household) ? request.resource.data.m2 == resource.data.m2 :
@@ -50,12 +103,16 @@ export function archiveTestRules(original:string){
       }
       match /private/{uid}/dailyTrials/{trial} {
         allow get: if isMember(household) && request.auth.uid == uid;
+        allow create: if isMember(household) && request.auth.uid == uid && preparing(trial) &&
+          validEnvelope(['revision', 'json'], 150000) && request.resource.data.revision == 1 &&
+          existsAfter(/databases/$(database)/documents/households/$(household)/migrationApprovals/$(trial)/members/$(uid));
         allow update: if isMember(household) && request.auth.uid == uid && dailyWritable(trial) &&
           validEnvelope(['revision', 'json'], 150000) &&
           request.resource.data.revision == resource.data.revision + 1;
       }
       match /migrationControl/lock {
         allow get: if isMember(household);
+        allow update: if isOwner(household) && initialCutover();
       }
  `
  const legacy=original.replace('allow create: if isOwner(household) && validPlan()', 'allow create: if legacyWritable() && isOwner(household) && validPlan()')
