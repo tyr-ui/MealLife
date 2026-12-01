@@ -3,6 +3,7 @@ import { doc,getDocFromServer,runTransaction,type DocumentReference,type Firesto
 import { buildArchiveSnapshots,parseArchiveManifest,restoreArchiveSnapshots,type ArchiveSnapshot } from '../../src/data/archiveSnapshot'
 import { cloudReferences,type CloudSession } from '../../src/data/cloud'
 import { decodePersonal,decodeShared,joinShared,sharedDocumentSchema,splitSharedState } from '../../src/data/sharedState'
+import { readArchivePeriod } from '../../src/data/archivePeriod'
 import { dataJson } from '../../src/data/sharedState'
 
 function ensureEmulator(db:Firestore){
@@ -50,4 +51,20 @@ export async function readArchiveTrial(session:CloudSession,id:string){
  const refs=references(session,id)
  const [shared,personal]=await Promise.all([readSnapshot(refs.shared),readSnapshot(refs.personal)])
  return restoreArchiveSnapshots(shared,personal,session.member)
+}
+
+export async function readArchiveTrialMonth(session:CloudSession,id:string,month:string){
+ const refs=references(session,id)
+ async function manifest(ref:DocumentReference){
+  const data=(await getDocFromServer(ref)).data()
+  if(typeof data?.json!=='string')throw Error('試験索引がありません。')
+  return parseArchiveManifest(data.json)
+ }
+ async function part(ref:DocumentReference,key:string){
+  const data=(await getDocFromServer(doc(ref,'parts',key))).data()
+  if(typeof data?.json!=='string')throw Error('分割文書がありません。')
+  return data.json
+ }
+ const [shared,personal]=await Promise.all([manifest(refs.shared),manifest(refs.personal)])
+ return readArchivePeriod(shared,personal,session.member,month,key=>part(refs.shared,key),key=>part(refs.personal,key))
 }
