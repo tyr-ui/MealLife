@@ -11,7 +11,7 @@ export function ExternalMeals({member,today,week,commit}:{member:Member;today:st
  const [busy,setBusy]=useState(false)
  const rows=(member.externalMeals??[]).filter(r=>r.date>=week&&r.date<=addDays(week,6)).sort((a,b)=>b.date.localeCompare(a.date))
  async function submit(e:FormEvent<HTMLFormElement>){
-  e.preventDefault();if(busy)return;setError('')
+  e.preventDefault();if(busy||editing?.stockUse)return;setError('')
   const form=new FormData(e.currentTarget)
   const amounts=Object.fromEntries(nutrients.flatMap(k=>{const v=String(form.get(k)??'').trim();return v===''?[]:[[k,Number(v)]]}))
   const parsed=externalMealSchema.safeParse({id:editing?.id??crypto.randomUUID(),date:form.get('date'),title:form.get('title'),kind:form.get('kind'),accuracy:form.get('accuracy'),amounts})
@@ -32,7 +32,7 @@ export function ExternalMeals({member,today,week,commit}:{member:Member;today:st
   }finally{setBusy(false)}
  }
  async function remove(row:ExternalMeal){
-  if(busy||!window.confirm('この食事記録を削除しますか？'))return
+  if(busy||!window.confirm(row.stockUse?'栄養記録を削除しますか？ 使用済みの在庫は戻りません。実物が残っている場合は冷蔵庫で数量を補正してください。':'この食事記録を削除しますか？'))return
   setBusy(true);setError('')
   try{const ok=await commit(current=>{
    const own=current.members.find(m=>m.id===member.id)
@@ -54,7 +54,7 @@ export function ExternalMeals({member,today,week,commit}:{member:Member;today:st
    <details><summary>その他の栄養素</summary>{nutrients.filter(k=>!['kcal','protein','fat','carb'].includes(k)).map(k=><label key={k}>{nutrientLabels[k][0]}（{nutrientLabels[k][1]}）<input name={k} type="number" min={0} max={20000} step="any" defaultValue={editing?.amounts[k]??''}/></label>)}</details>
    <div className="button-row"><button type="submit" className="primary" disabled={busy}>食事記録を保存</button><button type="button" disabled={busy} onClick={()=>{setShow(false);setEditing(null);setError('')}}>閉じる</button></div>
   </form>}
-  {rows.map(row=><article key={row.id} className="panel"><strong>{row.title}</strong><p>{formatDay(row.date)} ・ {externalLabels[row.kind]} ・ {row.accuracy==='label'?'表示値':'概算'}</p><p>{row.amounts.kcal===undefined?'エネルギー不明':row.amounts.kcal+' kcal'} ／ {row.amounts.protein===undefined?'たんぱく質不明':row.amounts.protein+' g'}</p><div className="button-row"><button type="button" disabled={busy} onClick={()=>{setEditing(row);setShow(true);setError('')}}>編集</button><button type="button" disabled={busy} onClick={()=>void remove(row)}>削除</button></div></article>)}
-  <p className="muted">記録上限365件（本人ごと）。共有献立・在庫・買い物リストには反映しません。記録の自動取得は未対応です。本人の設定目標がある栄養素について、分かる範囲で献立評価に反映します。共有献立の選択結果は相手にも見えますが、食事名・栄養記録自体は共有しません。</p>
+  {rows.map(row=><article key={row.id} className="panel"><strong>{row.title}</strong><p>{formatDay(row.date)} ・ {externalLabels[row.kind]} ・ {row.accuracy==='label'?'表示値':'概算'}</p><p>{row.amounts.kcal===undefined?'エネルギー不明':row.amounts.kcal+' kcal'} ／ {row.amounts.protein===undefined?'たんぱく質不明':row.amounts.protein+' g'}</p>{row.stockUse&&<p>在庫連携済み：{row.stockUse.grams}g。編集・自動在庫復元はできません。</p>}<div className="button-row">{!row.stockUse&&<button type="button" disabled={busy} onClick={()=>{setEditing(row);setShow(true);setError('')}}>編集</button>}<button type="button" disabled={busy} onClick={()=>void remove(row)}>削除</button></div></article>)}
+  <p className="muted">記録上限365件（本人ごと）。通常の手入力は共有献立・在庫・買い物リストには反映しません。在庫連携済み補食は別途在庫を減らしています。記録の自動取得は未対応です。本人の設定目標がある栄養素について、分かる範囲で献立評価に反映します。共有献立の選択結果は相手にも見えますが、食事名・栄養記録自体は共有しません。</p>
  </section>
 }
