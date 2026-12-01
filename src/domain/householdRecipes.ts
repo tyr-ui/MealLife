@@ -290,4 +290,23 @@ export const householdRecipes: readonly Recipe[] = [
     {cabbage:70,corn:45,onion:30,salt:1,oil:2},
     ['キャベツとたまねぎを洗って切る。','水190mLで野菜を煮て、冷凍コーンを表示どおり加熱し、塩と油で調える。'],'野菜を使い切る汁物。',['breakfast','lunch','dinner']),
 
+  dish('tuna-tomato-pasta','ツナとトマトのパスタ',undefined,18,stove,
+    {pasta:90,tuna:70,tomato:150,onion:40,oil:5,salt:1},
+    ['乾燥パスタを商品表示どおりにゆでる。トマトとたまねぎを洗って切る。','油でたまねぎを炒め、トマトと汁を切ったツナを加えて煮る。湯を切ったパスタを絡め、塩で調える。'],'缶詰を使うトマトパスタ。'),
+  dish('chicken-maitake-pasta','鶏むね肉とまいたけの和風パスタ',undefined,20,stove,
+    {pasta:90,chickenBreast:100,maitake:70,soy:7,oil:5},
+    ['パスタを商品表示どおりゆでる。まいたけの石づきを除いてほぐし、鶏肉を薄く切る。','油で鶏肉とまいたけを炒め、肉の中心ときのこまで十分加熱する。パスタとしょうゆを加え全体を温める。'],'鶏肉ときのこの一皿料理。'),
+  dish('milk-oats-banana','牛乳とバナナのオートミール',undefined,8,stove,
+    {oats:45,milk:180,banana:80},
+    ['鍋にオートミールと牛乳を入れ、商品表示を目安に混ぜながら煮る。','吹きこぼれに注意し、オーツが軟らかくなったら皮をむいたバナナを添えてすぐ食べる。'],'牛乳を使う朝食。',['breakfast','lunch']),
+  dish('chicken-maitake-milk','鶏肉とまいたけのミルク煮','main',22,stove,
+    {chickenBreast:120,maitake:80,milk:150,onion:45,starch:5,oil:4,salt:1},
+    ['まいたけの石づきを除き、たまねぎと鶏肉を切る。','油で鶏肉と野菜を炒め、牛乳を加え焦げないよう煮る。肉の中心ときのこまで十分加熱してから水溶き片栗粉でとろみを付け、塩で調える。'],'牛乳で作る煮込み。'),
+  dish('maitake-sesame-side','まいたけのごま炒め','side',10,stove,
+    {maitake:90,sesameOil:3,sesame:3,soy:4},
+    ['まいたけの石づきを除いてほぐす。','ごま油で十分に加熱し、しょうゆとごまを絡める。'],'きのこの副菜。'),
+  dish('potato-corn-milk-soup','じゃがいもとコーンのミルクスープ','soup',18,stove,
+    {potato:80,corn:40,milk:150,onion:30,salt:1},
+    ['じゃがいもの芽と緑色の部分を取り除き、皮をむいて小さく切る。たまねぎも切る。','水少量で野菜を軟らかく煮て、冷凍コーンを表示に従って加熱する。牛乳を加え焦げないよう温め、塩で調える。'],'牛乳と根菜の汁物。',['breakfast','lunch','dinner']),
+
 ]
