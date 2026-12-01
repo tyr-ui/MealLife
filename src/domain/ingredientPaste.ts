@@ -8,7 +8,7 @@ const aliases:Partial<Record<FoodId,readonly string[]>>={
  rice:['炊いた白米','炊いたごはん'],firmTofu:['木綿とうふ'],tofu:['絹ごしとうふ'],
 }
 const key=(s:string)=>s.normalize('NFKC').toLowerCase().replace(/\s+/g,'').replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96))
-function foodFor(name:string):FoodId|''{
+export function foodFor(name:string):FoodId|''{
  const normalized=key(name)
  const found=foodIds().filter(id=>[foods[id].name,...(aliases[id]??[])].some(n=>key(n)===normalized))
  return found.length===1?found[0]!:''
