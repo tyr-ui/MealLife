@@ -188,3 +188,10 @@ it('共有と個人の文書形式、リビジョン、列挙と削除を制限�
   await assertFails(setDoc(refs.personal, { revision: 1, json: '{}' }))
   await assertFails(deleteDoc(refs.personal))
 })
+
+it('外食の記録は本人専用文書にのみ書き込み、相手の読み取りを拒否する',async()=>{
+ const owner=await readMembership(client('sample-a'),group,'sample-a');const partner=await readMembership(client('sample-b'),group,'sample-b');await createCloudHousehold(owner);const refs=cloudReferences(owner);const before=(await getDocFromServer(refs.shared)).data();
+ const meal={id:crypto.randomUUID(),date:today,title:'架空コンビニ食',kind:'convenience' as const,accuracy:'label' as const,amounts:{kcal:300}};
+ await updateCloudHousehold(owner,{shared:1,personal:0},state=>({state:{...state,members:state.members.map(m=>m.id==='m1'?{...m,externalMeals:[meal]}:m)}}));
+ expect((await getDocFromServer(refs.shared)).data()).toEqual(before);expect(decodePersonal((await getDocFromServer(refs.personal)).data()!.json).externalMeals).toEqual([meal]);await assertFails(getDocFromServer(doc(partner.db,refs.personal.path)));
+});

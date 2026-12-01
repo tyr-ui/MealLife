@@ -338,3 +338,12 @@ it('成人の参考値を2025年版の年齢・性別区分から取得する', 
   expect(adultReference('75歳以上', '女性')).toEqual({ protein: 50, fiber: 17, calcium: 600 })
   expect(adultReference('', '女性')).toBeUndefined()
 })
+
+import {externalTotal,combinedTotal,externalMealsSchema,type ExternalMeal} from '../src/domain/externalMeals'
+import {splitSharedState,joinShared,decodeShared,encodeShared} from '../src/data/sharedState'
+it('外食の未入力を0と扱わず、個人記録を共有文書から除外する',()=>{
+ const meal:ExternalMeal={id:uuid(91),date:monday,title:'架空外食',kind:'restaurant',accuracy:'label',amounts:{kcal:600,protein:20,salt:0}};
+ const missing:ExternalMeal={...meal,id:uuid(92),amounts:{kcal:100}};
+ expect(externalTotal([meal,missing],'protein')).toEqual({value:20,missing:1});expect(externalTotal([meal],'salt')).toEqual({value:0,missing:0});expect(externalTotal([missing],'fat')).toEqual({value:null,missing:1});expect(combinedTotal({value:null,missing:0},externalTotal([meal],'kcal'))).toEqual({value:600,missing:0});expect(externalMealsSchema.safeParse([meal,meal]).success).toBe(false);
+ const state=defaultState();state.members[0]!.externalMeals=[meal];state.members[1]!.externalMeals=[missing];const split=splitSharedState(state,'m1');expect(split.personal.externalMeals).toEqual([meal]);expect(JSON.stringify(split.shared)).not.toContain('架空外食');const encoded={revision:1,...encodeShared(split.shared,'m1')};const publicState=decodeShared(encoded);expect(joinShared(publicState,split.personal,'m1').members[0]!.externalMeals).toEqual([meal]);expect(joinShared(publicState,{eaten:[]},'m2').members[0]!.externalMeals).toBeUndefined();
+});
