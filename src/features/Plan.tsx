@@ -8,6 +8,7 @@ import { ExternalRecipeDrafts } from './ExternalRecipeDrafts'
 import { ExternalPlanPicker } from './ExternalPlanPicker'
 import { resolveSlotRecipe } from '../domain/externalPlan'
 import { PortionSuggestion } from './PortionSuggestion'
+import { HomeReminders } from './HomeReminders'
 import { StockFinder } from './StockFinder'
 import { stockRecipeCandidates } from '../planner/stockFinder'
 import { queryMatches, recipeNameMatches } from '../domain/recipeQuery'
@@ -23,9 +24,10 @@ export function WeekNavigation({ week, shiftWeek }: { week: string; shiftWeek: (
   </div>
 }
 
-export function Home({ state, today, openPlan, openShopping }: Pick<ScreenProps, 'state' | 'today'> & {
+export function Home({ state, today, openPlan, openShopping, openStock }: Pick<ScreenProps, 'state' | 'today'> & {
   openPlan: (meal?: Meal) => void
   openShopping: () => void
+  openStock: () => void
 }) {
   const todayMeals = meals.map((meal) => getSlot(state, today, meal))
     .filter((slot) => portions(state, slot).total || portions(state, slot).reserve || Object.keys(slot.people).length)
@@ -52,11 +54,7 @@ export function Home({ state, today, openPlan, openShopping }: Pick<ScreenProps,
         </li>
       })}</ul>
     </section>
-    <section className="panel">
-      <h2>確認事項</h2>
-      <p>{state.lots.filter((item) => item.grams !== 0 && item.expiry && item.expiry.date <= today).length} 件の在庫が表示された期限・目安に達しています。</p>
-      <button type="button" onClick={openShopping}>買い物メモへ</button>
-    </section>
+    <HomeReminders state={state} today={today} openPlan={openPlan} openShopping={openShopping} openStock={openStock} />
   </>
 }
 
