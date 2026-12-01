@@ -3,7 +3,8 @@ import { findRecipe } from '../src/domain/catalog'
 import { finishCooking } from '../src/domain/inventory'
 import { defaultState, getSlot, recipeAmounts, saveSlot, stateSchema, type Lot, type State } from '../src/domain/state'
 import { partitionSharedHistory, restoreSharedHistory } from '../src/data/historyPartition'
-import { splitSharedState } from '../src/data/sharedState'
+import { partitionPersonalHistory, restorePersonalHistory } from '../src/data/personalHistoryPartition'
+import { splitSharedState, decodePersonal } from '../src/data/sharedState'
 import { jsonBytes } from '../src/data/storageCapacity'
 
 const today='2026-12-01'
@@ -59,5 +60,39 @@ describe('shared history partition rehearsal',()=>{
   const chunks=structuredClone(partitioned.lots.archived)
   chunks[0]!.records[1]!.index=chunks[0]!.records[0]!.index
   expect(()=>restoreSharedHistory({...partitioned,lots:{...partitioned.lots,archived:chunks}})).toThrow()
+ })
+})
+
+describe('personal history partition rehearsal',()=>{
+ it('retains own current targets and latest weight, restores archived meal IDs and excludes the partner',()=>{
+  let state=cooked(defaultState(),'2026-05-01',100,true)
+  state=cooked(state,'2026-11-30',200,true)
+  const member=state.members[0]!
+  member.nutritionTargets={kcal:{kind:'min',min:1800}}
+  member.wellness={goal:'maintain',weights:[{date:'2026-05-01',kg:60},{date:'2026-07-01',kg:61}]}
+  member.activityDays=[{date:today,kind:'usual',extraKcal:0},{date:'2026-05-01',kind:'training',extraKcal:200}]
+  member.externalMeals=[{id:uuid(800),date:'2026-05-01',title:'架空の食事',kind:'restaurant',accuracy:'estimate',amounts:{kcal:500}}]
+  state.members[1]!.externalMeals=[{id:uuid(801),date:today,title:'相手の非公開記録',kind:'other',accuracy:'estimate',amounts:{}}]
+  const before=JSON.stringify(state)
+  const {partitioned,report}=partitionPersonalHistory(state,today,'m1')
+  expect(report.archivedEaten).toBe(1)
+  expect(report.archivedExternal).toBe(1)
+  expect(report.archivedActivity).toBe(1)
+  expect(report.archivedWeights).toBe(1)
+  expect(partitioned.active.wellness?.weights).toEqual([{date:'2026-07-01',kg:61}])
+  expect(partitioned.active.targets).toEqual(member.nutritionTargets)
+  expect(partitioned.active.eaten).toEqual([uuid(250)])
+  expect(restorePersonalHistory(partitioned)).toEqual(decodePersonal(JSON.stringify(splitSharedState(state,'m1').personal)))
+  expect(JSON.stringify(partitioned)).not.toContain('相手の非公開記録')
+  expect(JSON.stringify(partitionSharedHistory(state,today,'m1').partitioned)).not.toContain('架空の食事')
+  expect(JSON.stringify(state)).toBe(before)
+ })
+ it('preserves optional histories and rejects incomplete archive sets',()=>{
+  const empty=partitionPersonalHistory(defaultState(),today,'m1').partitioned
+  expect(restorePersonalHistory(empty)).toEqual({eaten:[]})
+  const state=defaultState()
+  state.members[0]!.activityDays=[{date:'2026-05-01',kind:'usual',extraKcal:0}]
+  const {partitioned}=partitionPersonalHistory(state,today,'m1')
+  expect(()=>restorePersonalHistory({...partitioned,activity:{...partitioned.activity!,archived:[]}})).toThrow()
  })
 })
