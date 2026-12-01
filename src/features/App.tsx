@@ -98,7 +98,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
       </div>
       {!context && !error && <p role="status">端末内データを読み込んでいます…</p>}
       {context && <fieldset className="screen-content" disabled={busy || Boolean(cloudMember && (offline || !cloudConnected))}>
-        {screen === 'home' && <Home {...context} openPlan={openPlan} openShopping={() => {
+        {screen === 'home' && <Home {...context} openPlan={openPlan} openStock={() => navigate('stock')} openShopping={() => {
           setDate(today)
           navigate('shopping')
         }} />}
