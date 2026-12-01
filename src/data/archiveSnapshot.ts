@@ -18,7 +18,11 @@ const manifestSchema=z.strictObject({
  parts:z.array(z.strictObject({key:keySchema,digest:z.string().regex(/^[a-f0-9]{64}$/)})).max(maxParts),
  digest:z.string().regex(/^[a-f0-9]{64}$/),
 })
-type Manifest=z.infer<typeof manifestSchema>
+export type Manifest=z.infer<typeof manifestSchema>
+export function parseArchiveManifest(json:string){
+ if(new TextEncoder().encode(json).length>750000)throw Error('履歴索引の容量を超えています。')
+ return manifestSchema.parse(JSON.parse(json))
+}
 export type ArchiveSnapshot={manifest:Manifest;parts:Record<string,string>}
 type SharedTrial=ReturnType<typeof partitionSharedHistory>['partitioned']
 type PersonalTrial=ReturnType<typeof partitionPersonalHistory>['partitioned']
