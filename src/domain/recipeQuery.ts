@@ -2,6 +2,7 @@ import {foodIds,foods,type FoodId,type Recipe} from './catalog'
 import {totalNutrient} from './composition'
 export type RecipeQuery={foods:FoodId[];maxMinutes:number|null;minProtein:number|null;highProtein:boolean;onlyStock:boolean;preferExpiry:boolean;preferTimed:boolean;unknown:string}
 const aliases:Partial<Record<FoodId,string[]>>={
+ pasta:['乾燥パスタ','パスタ','スパゲッティ'],milk:['普通牛乳','牛乳'],maitake:['まいたけ','舞茸'],
  chickenBreast:['鶏むね肉','鶏胸肉','鶏むね','鶏胸'],chickenThigh:['鶏もも肉','鶏モモ肉','鶏もも'],groundPork:['豚ひき肉','豚挽肉','豚挽き肉'],beanSprouts:['緑豆もやし','もやし'],enoki:['えのきたけ','えのき','エノキ'],pork:['豚ロース','豚肉'],beef:['牛もも肉','牛肉'],egg:['鶏卵','卵','たまご'],tofu:['絹ごし豆腐','絹豆腐'],firmTofu:['木綿豆腐'],rice:['白米','ごはん'],spinach:['冷凍ほうれん草','ほうれん草'],pepper:['ピーマン'],onion:['たまねぎ','玉ねぎ','玉葱'],carrot:['にんじん','人参'],tuna:['ツナ'],mackerel:['さば水煮缶','さば缶'],salmon:['生鮭','鮭'],shimeji:['ぶなしめじ','しめじ']
 }
 export function parseRecipeQuery(raw:string):RecipeQuery{
