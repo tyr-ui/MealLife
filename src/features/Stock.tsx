@@ -8,8 +8,9 @@ import type { ScreenProps } from './context'
 import { PriceComparison } from './PriceComparison'
 import { PurchaseHistory } from './PurchaseHistory'
 import { WeekNavigation } from './Plan'
+import { WeeklySnackPlans } from './WeeklySnackPlans'
 
-export function Shopping({ state, commit, week, today, shiftWeek }: ScreenProps & { shiftWeek: (days: number) => void }) {
+export function Shopping({ state, commit, week, today, cloudMember, shiftWeek }: ScreenProps & { shiftWeek: (days: number) => void }) {
   const items = shoppingList(state, week, today)
 
   return <>
@@ -17,8 +18,8 @@ export function Shopping({ state, commit, week, today, shiftWeek }: ScreenProps 
     <section className="panel">
       <WeekNavigation week={week} shiftWeek={shiftWeek} />
       <h2>買い物リスト</h2>
-      <p className="muted">確定した今日以降の献立が対象です。パック量は可食部換算の目安です。</p>
-      {items.length === 0 && <p>この週の献立に不足食材はありません。</p>}
+      <p className="muted">確定した今日以降の献立と追加購入予定が対象です。パック量は可食部換算の目安です。</p>
+      {items.length === 0 && <p>この週の献立・追加予定に不足食材はありません。</p>}
       <ul className="clean-list">{items.map((item) => <li className="summary-row" key={item.foodId}>
         <div><span className="eyebrow">{foods[item.foodId].aisle}</span><strong>{foods[item.foodId].name}</strong>
           <p>不足 {item.needed} g{item.previous > 0 && `（前の週の不足 ${item.previous} g を含む）`} ／ {item.pack} g × {item.packs} パック</p>
@@ -30,6 +31,7 @@ export function Shopping({ state, commit, week, today, shiftWeek }: ScreenProps 
         }))}>購入済み</button>
       </li>)}</ul>
     </section>
+    <WeeklySnackPlans state={state} commit={commit} week={week} today={today} cloudMember={cloudMember}/>
     <PriceComparison state={state} commit={commit} week={week} today={today} needs={items} future={shoppingList(state, addDays(week, 7), today)} />
     <PurchaseHistory state={state} commit={commit} week={week} />
   </>
@@ -131,7 +133,7 @@ export function Stock({ state, commit, today }: ScreenProps) {
     <section className="panel">
       <h2>期限と使い切りの確認</h2>
       <p>今後7日以内に表示期限を迎え、予定後も残る可能性：{atRisk.length} ロット ／ 表示日経過：{forecast.filter(r=>r.passed).length} ロット</p>
-      <p className="muted">全保存場所を対象に、登録済みの未調理献立へ期限順に割り当てた試算です。実際の在庫は変更しません。期限未登録の食材は対象外です。開封・保存状態によっては表示日より前でも食べられない場合があります。</p>
+      <p className="muted">全保存場所を対象に、登録済みの未調理献立・追加購入予定へ期限順に割り当てた試算です。実際の在庫は変更しません。期限未登録の食材は対象外です。開封・保存状態によっては表示日より前でも食べられない場合があります。</p>
       {forecast.length===0&&<p>この期間に表示期限のある残存在庫はありません。</p>}
       <details><summary>期限別の内訳（{forecast.length}件）</summary>
       <ul className="clean-list">{forecast.map(({lot,left,assigned,passed})=><li className="summary-row" key={lot.id}>
