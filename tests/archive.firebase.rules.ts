@@ -5,9 +5,10 @@ import { afterAll,beforeAll,beforeEach,expect,it } from 'vitest'
 import { cloudReferences,createCloudHousehold,readMembership,updateCloudHousehold } from '../src/data/cloud'
 import { decodePersonal,decodeShared } from '../src/data/sharedState'
 import { findRecipe } from '../src/domain/catalog'
-import { finishCooking } from '../src/domain/inventory'
+import { finishCooking, recordPurchase, shoppingList } from '../src/domain/inventory'
 import { defaultState,getSlot,saveSlot,recipeAmounts,type Lot } from '../src/domain/state'
 import { saveArchiveTrial,readArchiveTrial,readArchiveTrialMonth,saveOwnArchiveTrial,verifyOwnArchiveTrial } from './support/archiveEmulator'
+import { dailyReferences,prepareDailySeed,readDailyTrial,updateDailyTrial } from './support/dailyEmulator'
 import { archiveTestRules } from './support/archiveTrialRules'
 
 const group='archive-test-household',today='2026-12-01'
@@ -179,4 +180,65 @@ it('管理者の停止中は旧版の共有・個人書込を拒否し、両者�
  await assertSucceeds(updateCloudHousehold(owner,{shared:1,personal:1},state=>({state:saveSlot(state,{...getSlot(state,today,'dinner'),recipeId:'natto-rice'})})))
  await assertSucceeds(updateCloudHousehold(partner,{shared:2,personal:0},state=>({state:{...state,members:state.members.map(m=>m.id==='m2'?{...m,activityDays:[{date:today,kind:'usual' as const,extraKcal:0}]}:m)}})))
  await expect(verifyOwnArchiveTrial(owner,'freeze-one')).rejects.toThrow('元データが更新')
+})
+
+it('分割後の通常操作を新版の文書に保存し、購入・調理・食事確認・競合を検証する',async()=>{
+ const {owner,partner}=await fixture()
+ const id='daily-one'
+ await saveArchiveTrial(owner,id,today)
+ await saveOwnArchiveTrial(partner,id,today)
+ const oldRefs=cloudReferences(owner)
+ const legacyShared=(await getDocFromServer(oldRefs.shared)).data()
+ const legacyPersonal=(await getDocFromServer(oldRefs.personal)).data()
+ // Freeze the legacy documents before final verification and seed creation.
+ await emulator.withSecurityRulesDisabled(async ctx=>{
+  await setDoc(doc(ctx.firestore(),'households',group,'migrationControl','lock'),{trial:id,mode:'prepare'})
+ })
+ const a=await prepareDailySeed(owner,id)
+ const b=await prepareDailySeed(partner,id)
+ expect(a.shared).toEqual(b.shared)
+ await emulator.withSecurityRulesDisabled(async ctx=>{
+  const db=ctx.firestore()
+  await setDoc(doc(db,dailyReferences(owner,id).shared.path),a.shared)
+  await setDoc(doc(db,dailyReferences(owner,id).personal.path),a.personal)
+  await setDoc(doc(db,dailyReferences(partner,id).personal.path),b.personal)
+ })
+ const initial=await readDailyTrial(owner,id)
+ expect(initial.state.slots).toHaveLength(0)
+ await expect(updateDailyTrial(owner,id,initial.revisions,state=>({state}))).rejects.toThrow('有効ではありません')
+ await emulator.withSecurityRulesDisabled(async ctx=>{
+  await setDoc(doc(ctx.firestore(),'households',group,'migrationControl','lock'),{trial:id,mode:'daily',cutoff:a.cutoff})
+ })
+ await updateDailyTrial(owner,id,initial.revisions,state=>({state:saveSlot(state,{...getSlot(state,today,'dinner'),recipeId:'natto-rice'})}))
+ const planned=await readDailyTrial(partner,id)
+ expect(getSlot(planned.state,today,'dinner').recipeId).toBe('natto-rice')
+ await expect(updateDailyTrial(owner,id,initial.revisions,state=>({state}))).rejects.toThrow('別の端末')
+ await updateDailyTrial(partner,id,planned.revisions,state=>({
+  state:shoppingList(state,today,today).reduce((current,item)=>recordPurchase(current,today,today,item.foodId,item.grams,crypto.randomUUID(),today+'T08:00:00Z',item.needed),state)
+ }))
+ const ready=await readDailyTrial(owner,id)
+ const together=await Promise.allSettled([owner,partner].map(session=>updateDailyTrial(session,id,ready.revisions,state=>({
+  state:finishCooking(state,getSlot(state,today,'dinner'),'natto-rice',2,today,uuid(700),today+'T10:00:00Z')
+ }))))
+ expect(together.filter(r=>r.status==='fulfilled')).toHaveLength(1)
+ const cooked=await readDailyTrial(owner,id)
+ expect(cooked.state.lots.find(l=>l.foodId==='rice')?.grams).toBe(0)
+ const slot=getSlot(cooked.state,today,'dinner')
+ await updateDailyTrial(owner,id,cooked.revisions,state=>({state:saveSlot(state,{...slot,preparation:{...slot.preparation!,locked:true}})}))
+ const locked=await readDailyTrial(owner,id)
+ await updateDailyTrial(owner,id,locked.revisions,state=>{
+  const current=getSlot(state,today,'dinner')
+  return {state:saveSlot(state,{...current,preparation:{...current.preparation!,eatenBy:['m1']}})}
+ })
+ const recorded=await readDailyTrial(owner,id)
+ expect(getSlot(recorded.state,today,'dinner').preparation?.eatenBy).toEqual(['m1'])
+ const other=await readDailyTrial(partner,id)
+ expect(getSlot(other.state,today,'dinner').preparation?.eatenBy).toEqual([])
+ expect(recorded.revisions.shared).toBe(locked.revisions.shared)
+ await assertFails(getDocFromServer(doc(partner.db,dailyReferences(owner,id).personal.path)))
+ await expect(updateDailyTrial(owner,id,recorded.revisions,state=>({state:saveSlot(state,{...getSlot(state,'2026-05-01','dinner'),recipeId:'natto-rice'})}))).rejects.toThrow('分割済み期間')
+ expect((await getDocFromServer(oldRefs.shared)).data()).toEqual(legacyShared)
+ expect((await getDocFromServer(oldRefs.personal)).data()).toEqual(legacyPersonal)
+ expect((await readArchiveTrialMonth(owner,id,'2026-05')).shared.slots.map(s=>s.date)).toEqual(['2026-05-01'])
+ // Once new writes exist, do not unlock legacy writes as a rollback.
 })

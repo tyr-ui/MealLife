@@ -1,0 +1,72 @@
+// Isolated emulator prototype: active-window writes, not a production migration.
+import { doc,getDocFromServer,runTransaction } from 'firebase/firestore'
+import { cloudReferences,updateCloudDocuments,type CloudSession } from '../../src/data/cloud'
+import { decodePersonal,decodeShared,joinShared,encodeShared,sharedDocumentSchema,personalLimit,dataJson } from '../../src/data/sharedState'
+import { stateSchema } from '../../src/domain/state'
+import type { Update } from '../../src/data/local'
+import { parseArchiveManifest,verifyArchiveManifest } from '../../src/data/archiveSnapshot'
+import { verifyOwnArchiveTrial } from './archiveEmulator'
+
+export function dailyReferences(session:CloudSession,id:string){
+ if(!process.env.FIRESTORE_EMULATOR_HOST||session.db.app.options.projectId!=='demo-meallife'||!/^[a-zA-Z0-9_-]{1,64}$/.test(id))throw Error('エミュレーター専用です。')
+ return {shared:doc(session.db,'households',session.household,'dailyTrials',id),
+ personal:doc(session.db,'households',session.household,'private',session.uid,'dailyTrials',id)}
+}
+
+// Returns verified seed payloads to the test harness; no real administrator
+// reads personal records and no source document is overwritten.
+export async function prepareDailySeed(session:CloudSession,id:string){
+ dailyReferences(session,id)
+ await verifyOwnArchiveTrial(session,id)
+ const [publicDoc,privateDoc,legacy]=await Promise.all([
+  getDocFromServer(doc(session.db,'households',session.household,'archiveTrials',id)),
+  getDocFromServer(doc(session.db,'households',session.household,'private',session.uid,'archiveTrials',id)),
+  getDocFromServer(cloudReferences(session).shared),
+ ])
+ const sharedManifest=parseArchiveManifest(publicDoc.data()!.json)
+ const personalManifest=parseArchiveManifest(privateDoc.data()!.json)
+ const source=sharedDocumentSchema.parse(legacy.data())
+ if(source.revision!==sharedManifest.sourceRevision||personalManifest.sharedRevision!==source.revision||personalManifest.cutoff!==sharedManifest.cutoff)throw Error('移行候補が一致しません。')
+ const [shared,personal]=await Promise.all([verifyArchiveManifest(sharedManifest,'shared'),verifyArchiveManifest(personalManifest,'personal')])
+ const active=stateSchema.parse(shared.header.active)
+ // Preserve the source member envelopes verbatim, including unconfirmed m2.
+ const common={...encodeShared(active,session.member,source),m1:source.m1,m2:source.m2}
+ const own=decodePersonal(JSON.stringify(personal.header.active))
+ return {shared:{revision:1,...common},personal:{revision:1,json:dataJson(own,personalLimit)},cutoff:sharedManifest.cutoff}
+}
+
+export async function readDailyTrial(session:CloudSession,id:string){
+ const refs=dailyReferences(session,id)
+ await getDocFromServer(refs.shared)
+ return runTransaction(session.db,async tx=>{
+  const [a,b]=await Promise.all([tx.get(refs.shared),tx.get(refs.personal)])
+  const pub=sharedDocumentSchema.parse(a.data())
+  const own=b.data()
+  if(!own||!Number.isInteger(own.revision)||own.revision<1)throw Error('本人の移行準備が完了していません。')
+  return {state:stateSchema.parse(joinShared(decodeShared(pub),decodePersonal(own.json),session.member)),
+   revisions:{shared:pub.revision,personal:own.revision as number}}
+ },{maxAttempts:3})
+}
+
+// Keep the archived prefix immutable. No history removal, rollover, or edits
+// to old archived dependencies are supported by this prototype.
+export async function updateDailyTrial(session:CloudSession,id:string,expected:{shared:number;personal:number},update:Update){
+ const refs=dailyReferences(session,id)
+ const lock=(await getDocFromServer(doc(session.db,'households',session.household,'migrationControl','lock'))).data()
+ if(lock?.trial!==id||lock.mode!=='daily'||typeof lock.cutoff!=='string')throw Error('新版の試験保存は有効ではありません。')
+ const cutoff=lock.cutoff
+ await getDocFromServer(refs.personal).then(s=>{if(!s.exists())throw Error('本人の移行準備が完了していません。')})
+ return updateCloudDocuments(session,refs,expected,current=>{
+  const result=update(current)
+  const next=result.state
+  if(JSON.stringify(current.slots.filter(s=>s.date<cutoff))!==JSON.stringify(next.slots.filter(s=>s.date<cutoff)))throw Error('分割済み期間は編集できません。')
+  if(current.lots.some(l=>!next.lots.some(n=>n.id===l.id&&n.foodId===l.foodId&&(l.grams===null||n.grams!==null))))throw Error('過去履歴が参照する在庫を削除・変更できません。')
+  if((current.stores??[]).some(s=>!(next.stores??[]).some(n=>n.id===s.id)))throw Error('過去履歴が参照する店舗を削除できません。')
+  const before=current.members.find(m=>m.id===session.member)!
+  const after=next.members.find(m=>m.id===session.member)!
+  for(const [a,b] of [[before.externalMeals??[],after.externalMeals??[]],[before.activityDays??[],after.activityDays??[]],[before.wellness?.weights??[],after.wellness?.weights??[]]] as const){
+   if(JSON.stringify(a.filter(r=>r.date<cutoff))!==JSON.stringify(b.filter(r=>r.date<cutoff)))throw Error('分割済み個人履歴は編集できません。')
+  }
+  return result
+ })
+}
