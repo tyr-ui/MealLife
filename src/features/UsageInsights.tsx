@@ -8,16 +8,18 @@ const yen=(value:number|null)=>value===null?'未集計':Math.round(value).toLoca
 const minutes=(value:number|null)=>value===null?'未記録':value.toLocaleString('ja-JP')+'分'
 
 export function UsageInsights({state,today}:{state:State;today:string}){
+ const [open,setOpen]=useState(false)
  const [period,setPeriod]=useState<'week'|'month'|'previousMonth'>('week')
  const [showTrend,setShowTrend]=useState(false)
  const periods=usagePeriods(today)
  const {start,end}=periods[period]
- const result=useMemo(()=>usageSummary(state,start,end),[state,start,end])
- const trend=useMemo(()=>showTrend?usagePeriods(today).completedWeeks.map(p=>usageSummary(state,p.start,p.end)):[],[state,today,showTrend])
+ const result=useMemo(()=>open?usageSummary(state,start,end):null,[state,start,end,open])
+ const trend=useMemo(()=>open&&showTrend?usagePeriods(today).completedWeeks.map(p=>usageSummary(state,p.start,p.end)):[],[state,today,showTrend,open])
  return <section className="panel">
   <h2>食費・調理の実績</h2>
-  <details>
+  <details onToggle={e=>setOpen(e.currentTarget.open)}>
    <summary>期間別の利用実績を見る</summary>
+   {result&&<>
    <label>集計期間<select value={period} onChange={e=>{const value=e.currentTarget.value;if(value==='week'||value==='month'||value==='previousMonth')setPeriod(value)}}>
     <option value="week">今週（今日まで）</option><option value="month">今月（今日まで）</option><option value="previousMonth">先月（全期間）</option>
    </select></label>
@@ -43,6 +45,7 @@ export function UsageInsights({state,today}:{state:State;today:string}){
    <label className="check"><input type="checkbox" checked={showTrend} onChange={e=>setShowTrend(e.currentTarget.checked)}/>過去8週間の推移を表示</label>
    {showTrend&&<><p>完了した週のみ。金額・時間の記録件数も比較してください。</p>
     <div className="table-scroll"><table><caption>購入支出と調理時間</caption><thead><tr><th>週</th><th>入力済み支出</th><th>実績時間</th></tr></thead><tbody>{trend.map(row=><tr key={row.start}><th scope="row">{formatDay(row.start)}</th><td>{yen(row.purchaseYen)}<br/>{row.knownPurchaseCount}/{row.purchaseCount}件</td><td>{minutes(row.actualMinutes)}<br/>{row.timed}/{row.cooked}件</td></tr>)}</tbody></table></div>
+   </>}
    </>}
   </details>
  </section>
