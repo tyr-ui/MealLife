@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { foodIds, foods, type FoodId } from '../domain/catalog'
 import { addDays } from '../domain/dates'
-import { compareAdvancePurchase, compareBaskets, isShelfStaple, offerSchema, pricesWithHistory, storeSchema, type Offer } from '../domain/pricing'
+import { compareAdvancePurchase, compareBaskets, isShelfStaple, offerSchema, pricesWithHistory, storeSchema, type Offer, type BasketPriority } from '../domain/pricing'
 import type { ScreenProps } from './context'
 
 const number = (fields: FormData, name: string) => Number(fields.get(name) || 0)
@@ -26,14 +26,19 @@ export function PriceComparison({ state, commit, week, today, needs, future }: S
   const [editing, setEditing] = useState('')
   const [issue, setIssue] = useState('')
   const [show, setShow] = useState(false)
+  const [priority,setPriority]=useState<BasketPriority>('burden')
+  const [confirmedOnly,setConfirmedOnly]=useState(false)
+  const [excluded,setExcluded]=useState<string[]>([])
+  const [channel,setChannel]=useState<'all'|'store'|'delivery'>('all')
   const [staple, setStaple] = useState('')
   const [capacity, setCapacity] = useState(0)
   const [expiry, setExpiry] = useState('')
   const store = stores.find(({ id }) => id === editing)
   const quotes = useMemo(() => pricesWithHistory(offers, state.lots, today), [offers, state.lots, today])
-  const choices = useMemo(() => show ? compareBaskets(needs, stores, quotes, today) : null, [needs, stores, quotes, today, show])
+  const selectedStores=useMemo(()=>stores.filter(s=>!excluded.includes(s.id)&&(channel==='all'||s.channel===channel)),[stores,excluded,channel])
+  const choices = useMemo(() => show ? compareBaskets(needs, selectedStores, quotes, today,priority,confirmedOnly) : null, [needs, selectedStores, quotes, today, show,priority,confirmedOnly])
   const staples = quotes.filter((offer) => offer.confirmed && isShelfStaple(offer.foodId) &&
-    stores.some((store) => store.id === offer.storeId && store.channel === 'delivery' && store.freeDeliveryAt !== null) &&
+    selectedStores.some((store) => store.id === offer.storeId && store.channel === 'delivery' && store.freeDeliveryAt !== null) &&
     future.some((need) => need.foodId === offer.foodId))
   const early = staples.find(({ id }) => id === staple)
   const futureNeed = early && future.find(({ foodId }) => foodId === early.foodId)
@@ -91,9 +96,28 @@ export function PriceComparison({ state, commit, week, today, needs, future }: S
     <p>入力した販売価格と購入履歴で、不足食材を買う場合の候補を1〜2店で比較します。購入履歴からの金額と、期限設定がなく確認から14日を超えた価格は推定です。商品代を送料・クーポンの判定基準にします。</p>
     <button type="button" onClick={() => setShow((value) => !value)} aria-expanded={show}>{show ? '比較を閉じる' : '価格と手間を比較する'}</button>
     {choices && <div>
+      <fieldset>
+        <legend>比較条件</legend>
+        <label>優先順位<select value={priority} onChange={e=>setPriority(e.currentTarget.value as BasketPriority)}>
+          <option value="burden">実質負担（保有ポイントの消費も費用、新規還元を差し引く）</option>
+          <option value="cash">今回の現金支払を抑える</option>
+          <option value="time">買い物の所要時間を抑える</option>
+        </select></label>
+        <label>購入方法<select value={channel} onChange={e=>setChannel(e.currentTarget.value as typeof channel)}>
+          <option value="all">実店舗・配送・併用</option><option value="store">実店舗のみ</option><option value="delivery">配送のみ</option>
+        </select></label>
+        <label className="check"><input type="checkbox" checked={confirmedOnly} onChange={e=>setConfirmedOnly(e.currentTarget.checked)}/>確認済み価格だけを比較する</label>
+        <details><summary>比較する購入先（{selectedStores.length}件）</summary>
+          {stores.filter(s=>channel==='all'||s.channel===channel).map(s=><label className="check" key={s.id}><input type="checkbox" checked={!excluded.includes(s.id)} onChange={e=>{const checked=e.currentTarget.checked;setExcluded(old=>checked?old.filter(id=>id!==s.id):[...old,s.id])}}/>{s.name}{s.channel==='delivery'&&!s.deliveryConfirmed?'（配送条件未確認）':''}</label>)}
+          <button type="button" onClick={()=>setExcluded([])}>除外を解除</button>
+        </details>
+        <p className="muted">確認済み価格で全品を満たす候補を推定価格の候補より先に表示します。その中で指定の優先順位で比較します。所要時間は登録した店ごとの合計です。</p>
+      </fieldset>
+      {!selectedStores.length&&<p>比較対象の購入先を選択してください。</p>}
       {!needs.length && <p>比較する不足食材がありません。</p>}
       {needs.length > 0 && !choices.options.length && <p>全品が揃い、配送や最低注文額の条件を満たす候補がありません。</p>}
-      {choices.missing.length > 0 && <p>有効な価格が未登録の食材 {choices.missing.map((food) => foods[food].name).join('、')}</p>}
+      {choices.missing.length > 0 && <p>選択条件で利用できる価格がない食材 {choices.missing.map((food) => foods[food].name).join('、')}</p>}
+      {choices.options.length>0&&<p>比較できた購入先の組み合わせ：{choices.options.length}件（1〜2店）</p>}
       {'truncated' in choices && <p className="muted">候補が多いため、送料・割引の境界を含む一部の組み合わせを比較しています。</p>}
       {choices.options.length > 0 && <p className="muted">登録価格から探索した候補です。購入前に店舗の価格、在庫、配送日時を確認してください。通常の比較には前倒し購入を含めません。</p>}
       <ul className="clean-list">{choices.options.map((plan) => <li key={plan.shops.map(({ store }) => store.id).join(':')} className="comparison">
