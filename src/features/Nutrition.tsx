@@ -5,7 +5,14 @@ import { membersOn } from '../domain/state'
 import { nutrients, nutrientLabels, nutritionWeek, totalNutrient, type Nutrient } from '../domain/nutrition'
 import type { ScreenProps } from './context'
 import { WeekNavigation } from './Plan'
+import { ExternalMeals } from './ExternalMeals'
+import { externalTotal, combinedTotal } from '../domain/externalMeals'
 
+function formatTotal(total: {value:number|null;missing:number}, key:Nutrient) {
+  const {value,missing}=total
+  if(value===null)return 'データなし'
+  return new Intl.NumberFormat('ja-JP',{maximumFractionDigits:2}).format(value)+' '+nutrientLabels[key][1]+(missing?'（一部）':'')
+}
 function totalCell(entries: Parameters<typeof totalNutrient>[0], key: Nutrient) {
   if (!entries.length) return '—'
   const { value, missing } = totalNutrient(entries, key)
@@ -14,7 +21,7 @@ function totalCell(entries: Parameters<typeof totalNutrient>[0], key: Nutrient) 
   return `${number} ${nutrientLabels[key][1]}${missing ? '（一部）' : ''}`
 }
 
-export function Nutrition({ state, week, today, cloudMember, shiftWeek }: ScreenProps & { shiftWeek: (days: number) => void }) {
+export function Nutrition({ state, week, today, cloudMember, commit, shiftWeek }: ScreenProps & { shiftWeek: (days: number) => void }) {
   const [person, setPerson] = useState('')
   const period = [week, addDays(week, 6), ...(state.settings.roster ?? []).map(({ from }) => from)
     .filter((from) => from >= week && from <= addDays(week, 6))]
@@ -23,6 +30,7 @@ export function Nutrition({ state, week, today, cloudMember, shiftWeek }: Screen
     state.slots.some((slot) => slot.date >= week && slot.date <= addDays(week, 6) && slot.preparation?.expected?.includes(member.id))))
   const member = members.find((item) => item.id === person) ?? members[0]!
   const summary = nutritionWeek(state, week, today, member)
+  const external=(member.externalMeals??[]).filter(r=>r.date>=week&&r.date<=addDays(week,6)&&r.date<=today)
 
   return <>
     <header className="screen-title"><h1>栄養</h1><p>メンバーごとの週間記録</p></header>
@@ -40,13 +48,14 @@ export function Nutrition({ state, week, today, cloudMember, shiftWeek }: Screen
       <p className="muted">記録と予定はどちらもレシピ分量からの推定です。未記録分や調理による変化は反映しません。</p>
       <table>
         <caption>週間の栄養量（概算）</caption>
-        <thead><tr><th scope="col">項目</th><th scope="col">記録</th><th scope="col">予定</th></tr></thead>
+        <thead><tr><th scope="col">項目</th><th scope="col">記録合計</th><th scope="col">予定</th></tr></thead>
         <tbody>{nutrients.map((key) => <tr key={key}>
           <th scope="row">{nutrientLabels[key][0]}</th>
-          <td>{totalCell(summary.actual, key)}</td><td>{totalCell(summary.planned, key)}</td>
+          <td>{summary.actual.length||external.length?formatTotal(combinedTotal(totalNutrient(summary.actual,key),externalTotal(external,key)),key):'—'}</td><td>{totalCell(summary.planned, key)}</td>
         </tr>)}</tbody>
       </table>
-      <p className="muted">「一部」は欠損や微量値を除いて算出した合計です。実績には記録した料理だけが含まれます。</p>
+      <p className="muted">「一部」は欠損や微量値を除いて算出した合計です。記録合計には記録した自宅の料理と外食・間食が含まれます。外食・間食の記録件数は上の食事カバー率とは別に表示します。未入力は0ではありません。</p>
+      <ExternalMeals key={member.id} member={member} today={today} week={week} commit={commit} />
       <h3>1日当たりの設定目標</h3>
       {targetNutrients.some((key) => member.nutritionTargets?.[key]) ? <ul>
         {targetNutrients.map((key) => {
@@ -56,7 +65,7 @@ export function Nutrition({ state, week, today, cloudMember, shiftWeek }: Screen
       </ul> : <p>設定で目標を入力できます。</p>}
       {summary.dailyLimitAlerts.length > 0 && <section className="notice">
         <h3>日別上限を超える見込み</h3>
-        <p>各日の記録・予定のうち、成分量が分かる料理の合計です。</p>
+        <p>各日の自宅の記録・予定のうち、成分量が分かる料理の合計です。外食・間食の上限評価と献立への反映は今後追加します。</p>
         <ul>{summary.dailyLimitAlerts.map(({ date, nutrient, amount, limit }) => <li key={date + nutrient}>
           {formatDay(date, true)} {trackedTargets[nutrient][0]} {amount.toFixed(1)} {trackedTargets[nutrient][1]}（上限 {limit}）
         </li>)}</ul>

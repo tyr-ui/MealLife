@@ -1,0 +1,60 @@
+import {useState,type FormEvent} from 'react'
+import {externalKinds,externalLabels,externalMealSchema,type ExternalMeal} from '../domain/externalMeals'
+import {nutrients,nutrientLabels} from '../domain/composition'
+import {addDays,formatDay} from '../domain/dates'
+import type {Member} from '../domain/state'
+import type {Commit} from '../data/useHousehold'
+export function ExternalMeals({member,today,week,commit}:{member:Member;today:string;week:string;commit:Commit}){
+ const [editing,setEditing]=useState<ExternalMeal|null>(null)
+ const [show,setShow]=useState(false)
+ const [error,setError]=useState('')
+ const [busy,setBusy]=useState(false)
+ const rows=(member.externalMeals??[]).filter(r=>r.date>=week&&r.date<=addDays(week,6)).sort((a,b)=>b.date.localeCompare(a.date))
+ async function submit(e:FormEvent<HTMLFormElement>){
+  e.preventDefault();if(busy)return;setError('')
+  const form=new FormData(e.currentTarget)
+  const amounts=Object.fromEntries(nutrients.flatMap(k=>{const v=String(form.get(k)??'').trim();return v===''?[]:[[k,Number(v)]]}))
+  const parsed=externalMealSchema.safeParse({id:editing?.id??crypto.randomUUID(),date:form.get('date'),title:form.get('title'),kind:form.get('kind'),accuracy:form.get('accuracy'),amounts})
+  if(!parsed.success||parsed.data.date>today){setError('日付・名称・栄養量を確認してください。未来の食事は記録できません。');return}
+  const record=parsed.data,original=editing
+  setBusy(true)
+  try{
+   const saved=await commit(current=>{
+    const own=current.members.find(m=>m.id===member.id)
+    if(!own)throw Error('メンバーが見つかりません。')
+    const currentRows=own.externalMeals??[]
+    if(original&&JSON.stringify(currentRows.find(r=>r.id===original.id))!==JSON.stringify(original))throw Error('別の端末で更新されました。開き直してください。')
+    if(!original&&currentRows.length>=365)throw Error('個人記録が365件に達しました。不要な記録を整理してください。')
+    return {state:{...current,members:current.members.map(m=>m.id===member.id?{...m,externalMeals:[...currentRows.filter(r=>r.id!==record.id),record]}:m)}}
+   })
+   if(saved){setShow(false);setEditing(null)}
+   else setError('保存できませんでした。画面のエラーを確認してください。')
+  }finally{setBusy(false)}
+ }
+ async function remove(row:ExternalMeal){
+  if(busy||!window.confirm('この食事記録を削除しますか？'))return
+  setBusy(true);setError('')
+  try{const ok=await commit(current=>{
+   const own=current.members.find(m=>m.id===member.id)
+   if(JSON.stringify(own?.externalMeals?.find(r=>r.id===row.id))!==JSON.stringify(row))throw Error('別の端末で変更されました。')
+   return {state:{...current,members:current.members.map(m=>m.id===member.id?{...m,externalMeals:(m.externalMeals??[]).filter(r=>r.id!==row.id)}:m)}}
+  });if(!ok)setError('削除できませんでした。画面のエラーを確認してください。')}finally{setBusy(false)}
+ }
+ return <section>
+  <h3>外食・間食・コンビニ食（{rows.length}件）</h3>
+  <p className="muted">自宅の食事記録とは別に、実際に食べたものを登録します。同じ食事を二重登録しないでください。共有モードでは本人だけが閲覧できます。栄養量が分からない項目は空欄にしてください。</p>
+  <button type="button" disabled={busy} onClick={()=>{setEditing(null);setShow(true);setError('')}}>外食・間食を記録</button>
+  {error&&<p className="notice error" role="alert">{error}</p>}
+  {show&&<form key={editing?.id??'new'} className="stacked-form" onSubmit={submit}>
+   <label>食べた日<input type="date" name="date" defaultValue={editing?.date??today} max={today} required/></label>
+   <label>食事名<input name="title" required maxLength={100} defaultValue={editing?.title??''}/></label>
+   <label>種類<select name="kind" defaultValue={editing?.kind??'restaurant'}>{externalKinds.map(k=><option key={k} value={k}>{externalLabels[k]}</option>)}</select></label>
+   <label>栄養量の出典<select name="accuracy" defaultValue={editing?.accuracy??'estimate'}><option value="estimate">概算・不明</option><option value="label">商品表示・公式栄養情報</option></select></label>
+   {(['kcal','protein','fat','carb'] as const).map(k=><label key={k}>{nutrientLabels[k][0]}（{nutrientLabels[k][1]}）<input name={k} type="number" min={0} max={20000} step="any" defaultValue={editing?.amounts[k]??''}/></label>)}
+   <details><summary>その他の栄養素</summary>{nutrients.filter(k=>!['kcal','protein','fat','carb'].includes(k)).map(k=><label key={k}>{nutrientLabels[k][0]}（{nutrientLabels[k][1]}）<input name={k} type="number" min={0} max={20000} step="any" defaultValue={editing?.amounts[k]??''}/></label>)}</details>
+   <div className="button-row"><button type="submit" className="primary" disabled={busy}>食事記録を保存</button><button type="button" disabled={busy} onClick={()=>{setShow(false);setEditing(null);setError('')}}>閉じる</button></div>
+  </form>}
+  {rows.map(row=><article key={row.id} className="panel"><strong>{row.title}</strong><p>{formatDay(row.date)} ・ {externalLabels[row.kind]} ・ {row.accuracy==='label'?'表示値':'概算'}</p><p>{row.amounts.kcal===undefined?'エネルギー不明':row.amounts.kcal+' kcal'} ／ {row.amounts.protein===undefined?'たんぱく質不明':row.amounts.protein+' g'}</p><div className="button-row"><button type="button" disabled={busy} onClick={()=>{setEditing(row);setShow(true);setError('')}}>編集</button><button type="button" disabled={busy} onClick={()=>void remove(row)}>削除</button></div></article>)}
+  <p className="muted">記録上限365件（本人ごと）。共有献立・在庫・買い物リストには反映しません。記録の自動取得や献立評価への反映は未対応です。</p>
+ </section>
+}

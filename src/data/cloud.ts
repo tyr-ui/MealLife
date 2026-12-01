@@ -67,7 +67,7 @@ export async function createCloudHousehold(session: CloudSession, local?: State)
     if (existing.exists()) throw new Error('世帯データはすでに作成されています。')
     // A missing personal document is created only if there are personal settings or history.
     transaction.set(refs.shared, { revision: 1, ...encodeShared(shared, session.member) })
-    if (personal.targets || personal.eaten.length) {
+    if (personal.targets || personal.eaten.length || personal.externalMeals?.length) {
       transaction.set(refs.personal, { revision: 1, json: dataJson(personal, personalLimit) })
     }
   })

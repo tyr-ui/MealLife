@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { offerSchema, storeSchema, yen } from './pricing'
 import { stockMeasurement } from './units'
 import { targetsSchema } from './targets'
+import { externalMealsSchema } from './externalMeals'
 import { recipeLinkSchema } from './recipeLinks'
 import { allergens, combineMenu, componentCategories, findRecipe, foodIds, locations, meals, tools, type Allergen, type Meal } from './catalog'
 
@@ -35,6 +36,7 @@ const memberSchema = z.strictObject({
   active: z.boolean(),
   templates: z.array(templateSchema).max(1250).optional(),
   nutritionTargets: targetsSchema.optional(),
+  externalMeals: externalMealsSchema.optional(),
   sharingReady: z.boolean().optional(),
   name: z.string().trim().min(1).max(24),
   allergens: z.array(z.enum(allergens)).max(allergens.length),
