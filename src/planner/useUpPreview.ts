@@ -15,7 +15,7 @@ function shortages(state:State,today:string,end:string){
  return missing
 }
 
-export function useUpPreview(state:State,today:string,lotId:string){
+export function useUpPreview(state:State,today:string,lotId:string,firstSlotDate=today,maxAdditionalTarget=Infinity){
  const target=expiryForecast(state,today).find(row=>row.lot.id===lotId)
  if(!target||target.passed||target.left===null||target.left<=0)throw Error('期限と残量が分かる食材を選んでください。')
  const foodId=target.lot.foodId
@@ -27,7 +27,7 @@ export function useUpPreview(state:State,today:string,lotId:string){
  let next=state
  let left=before
  const proposed:{date:string;meal:typeof meals[number];recipeId:string;name:string;used:number}[]=[]
- for(let day=today;day<=deadline&&left>0&&proposed.length<3;day=addDays(day,1)){
+ for(let day=firstSlotDate;day<=deadline&&left>0&&proposed.length<3;day=addDays(day,1)){
   for(const meal of meals){
    if(left<=0||proposed.length>=3)break
    const slot=getSlot(next,day,meal)
@@ -45,6 +45,7 @@ export function useUpPreview(state:State,today:string,lotId:string){
     const gain=left-after
     if(gain<=0)return []
     const missing=shortages(candidate,today,end)
+    if((missing[foodId]??0)-(initialShortages[foodId]??0)>maxAdditionalTarget)return []
     const additional=foodIds().reduce((sum,id)=>sum+Math.max(0,(missing[id]??0)-(initialShortages[id]??0)),0)
     return [{recipe,candidate,after,gain,additional,points:stats.nutrition+stats.preference+stats.time+stats.stock}]
    }).sort((a,b)=>b.gain-a.gain||a.additional-b.additional||b.points-a.points||a.recipe.id.localeCompare(b.recipe.id))
