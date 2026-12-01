@@ -13,7 +13,7 @@ const names=['slots','lots','external','activity','weights','eaten'] as const
 const partName=z.enum(names)
 const keySchema=z.string().regex(/^(slots|lots|external|activity|weights|eaten)-\d{4}-\d{2}-[1-9]\d*$/)
 const manifestSchema=z.strictObject({
- version:z.literal(1),scope:z.enum(['shared','personal']),sourceRevision:z.number().int().min(0).max(2147483647),
+ version:z.literal(1),scope:z.enum(['shared','personal']),sourceRevision:z.number().int().min(0).max(2147483647),sharedRevision:z.number().int().min(1).max(2147483647),
  cutoff:z.iso.date(),header:z.string().max(partLimit),
  parts:z.array(z.strictObject({key:keySchema,digest:z.string().regex(/^[a-f0-9]{64}$/)})).max(maxParts),
  digest:z.string().regex(/^[a-f0-9]{64}$/),
@@ -28,7 +28,7 @@ async function digest(s:string){
  return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('')
 }
 
-async function encode(scope:Manifest['scope'],revision:number,cutoff:string,input:SharedTrial|PersonalTrial):Promise<ArchiveSnapshot>{
+async function encode(scope:Manifest['scope'],revision:number,sharedRevision:number,cutoff:string,input:SharedTrial|PersonalTrial):Promise<ArchiveSnapshot>{
  const header:Record<string,unknown>={active:input.active}
  const parts:Record<string,string>={}
  for(const name of names){
@@ -43,9 +43,10 @@ async function encode(scope:Manifest['scope'],revision:number,cutoff:string,inpu
  }
  const entries=Object.entries(parts)
  if(entries.length>maxParts)throw Error('試験保存の文書数上限を超えています。')
- const body={version:1 as const,scope,sourceRevision:revision,cutoff,header:dataJson(header,partLimit),
+ const body={version:1 as const,scope,sourceRevision:revision,sharedRevision,cutoff,header:dataJson(header,partLimit),
   parts:await Promise.all(entries.map(async([key,json])=>({key,digest:await digest(json)})))}
  const manifest=manifestSchema.parse({...body,digest:await digest(JSON.stringify(body))})
+ dataJson(manifest,750_000)
  if(bytes(JSON.stringify(manifest))+entries.reduce((sum,[,json])=>sum+bytes(JSON.stringify({json})),0)>batchLimit)throw Error('試験保存の合計容量を超えています。')
  return {manifest,parts}
 }
@@ -79,14 +80,16 @@ async function decode(snapshot:ArchiveSnapshot,scope:Manifest['scope']){
 export async function buildArchiveSnapshots(state:State,today:string,me:HouseholdMember,revisions:{shared:number;personal:number}){
  const shared=partitionSharedHistory(state,today,me)
  const personal=partitionPersonalHistory(state,today,me)
- return {shared:await encode('shared',revisions.shared,shared.report.cutoff,shared.partitioned),
-  personal:await encode('personal',revisions.personal,personal.report.cutoff,personal.partitioned)}
+ return {shared:await encode('shared',revisions.shared,revisions.shared,shared.report.cutoff,shared.partitioned),
+  personal:await encode('personal',revisions.personal,revisions.shared,personal.report.cutoff,personal.partitioned)}
 }
 export async function restoreArchiveSnapshots(shared:ArchiveSnapshot,personal:ArchiveSnapshot,me:HouseholdMember){
- if(shared.manifest.cutoff!==personal.manifest.cutoff)throw Error('履歴の基準日が一致しません。')
+ if(shared.manifest.cutoff!==personal.manifest.cutoff||shared.manifest.sourceRevision!==shared.manifest.sharedRevision||shared.manifest.sharedRevision!==personal.manifest.sharedRevision)throw Error('履歴の基準日が一致しません。')
  const publicState=restoreSharedHistory(await decode(shared,'shared') as SharedTrial)
  const privateState=restorePersonalHistory(await decode(personal,'personal') as PersonalTrial)
  const clean=splitSharedState(stateSchema.parse(publicState),me)
  if(JSON.stringify(clean.shared)!==JSON.stringify(publicState)||JSON.stringify(decodePersonal(JSON.stringify(clean.personal)))!==JSON.stringify({eaten:[]}))throw Error('共有履歴に個人情報が含まれています。')
+ const preparations=new Map(publicState.slots.flatMap(slot=>slot.preparation?[[slot.preparation.id,slot.preparation] as const]:[]))
+ if(new Set(privateState.eaten).size!==privateState.eaten.length||privateState.eaten.some(id=>!preparations.get(id)?.locked||!preparations.get(id)?.people[me]))throw Error('個人の食事確認に対応する確定済み調理がありません。')
  return {shared:publicState,personal:privateState}
 }
