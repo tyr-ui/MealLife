@@ -3,13 +3,17 @@ import { assertFails,assertSucceeds,initializeTestEnvironment,type RulesTestEnvi
 import { collection,deleteDoc,disableNetwork,enableNetwork,doc,getDocFromServer,getDocs,setDoc,type Firestore } from 'firebase/firestore'
 import { afterAll,beforeAll,beforeEach,expect,it } from 'vitest'
 import { cloudReferences,createCloudHousehold,readMembership,updateCloudHousehold } from '../src/data/cloud'
-import { decodePersonal,decodeShared } from '../src/data/sharedState'
+import { decodePersonal,decodeShared,encodeShared,splitSharedState } from '../src/data/sharedState'
 import { findRecipe } from '../src/domain/catalog'
 import { finishCooking, recordPurchase, shoppingList } from '../src/domain/inventory'
 import { defaultState,getSlot,saveSlot,recipeAmounts,type Lot } from '../src/domain/state'
 import { saveArchiveTrial,readArchiveTrial,readArchiveTrialMonth,saveOwnArchiveTrial,verifyOwnArchiveTrial } from './support/archiveEmulator'
 import { dailyReferences,prepareDailySeed,readDailyTrial,updateDailyTrial,prepareRollover,readGenerationMonth,readIndexedGenerationMonth } from './support/dailyEmulator'
 import { appendGeneration,type GenerationIndex } from '../src/data/generationHistory'
+import { recoverFreshTestHousehold } from './support/archiveRecoveryEmulator'
+import { buildArchiveSnapshots } from '../src/data/archiveSnapshot'
+import { encodeArchiveBackup,readArchiveBackup,type ArchiveBackup } from '../src/data/archiveBackup'
+import { backupUsage } from '../src/data/archiveRecovery'
 import { archiveTestRules } from './support/archiveTrialRules'
 
 const group='archive-test-household',today='2026-12-01'
@@ -312,4 +316,42 @@ it('次の世代へ古い記録を繰り越しても元の履歴と個人記録�
  await expect(readIndexedGenerationMonth(owner,'2026-05')).rejects.toThrow('世代数')
 
 
+})
+
+it('両者のバックアップから別の世帯に復元し、履歴閲覧・権限・日常更新を再検証する',async()=>{
+ const old=saveSlot(defaultState(),{...getSlot(defaultState(),'2026-05-01','dinner'),recipeId:'natto-rice'})
+ old.members=old.members.map(m=>({...m,sharingReady:true}))
+ old.members[0]!.activityDays=[{date:'2026-05-01',kind:'training',extraKcal:200}]
+ old.members[1]!.activityDays=[{date:'2026-05-01',kind:'usual',extraKcal:0}]
+ const next=saveSlot(defaultState(),{...getSlot(defaultState(),today,'dinner'),recipeId:'natto-rice'})
+ next.members=next.members.map(m=>({...m,sharingReady:true}))
+ next.members[0]!.externalMeals=[{id:uuid(808),date:today,kind:'restaurant',title:'復元後も本人のみ',accuracy:'estimate',amounts:{kcal:500}}]
+ const initial={shared:1,personal:1}
+ async function backup(member:'m1'|'m2'):Promise<ArchiveBackup>{
+  const archived=await buildArchiveSnapshots(old,today,member,initial)
+  const split=splitSharedState(next,member)
+  const id='recovered-generation',cutoff=archived.shared.manifest.cutoff
+  const data:ArchiveBackup={format:'meallife-archive-backup',version:1,member,exportedAt:today+'T10:00:00Z',
+   index:appendGeneration(undefined,{id,cutoff}),generations:[{id,...archived}],
+   current:{shared:{revision:2,...encodeShared(split.shared,'m1'),m2:JSON.stringify(split.shared.members[1])},personal:{revision:1,json:JSON.stringify(split.personal)}}}
+  return readArchiveBackup(new Blob([await encodeArchiveBackup(data)]),member)
+ }
+ const a=await backup('m1'),b=await backup('m2'),target='restore-test-one'
+ expect(backupUsage(a).documents).toBeGreaterThan(3)
+ await expect(recoverFreshTestHousehold(emulator,target,'sample-a','sample-b',a,{...b,current:{...b.current,shared:{...b.current.shared,revision:3}}})).rejects.toThrow('共有バックアップが一致')
+ const restored=await recoverFreshTestHousehold(emulator,target,'sample-a','sample-b',a,b)
+ expect(restored.documents).toBeGreaterThan(5)
+ await expect(recoverFreshTestHousehold(emulator,target,'sample-a','sample-b',a,b)).rejects.toThrow('既存データ')
+ const owner=await readMembership(client('sample-a'),target,'sample-a')
+ const partner=await readMembership(client('sample-b'),target,'sample-b')
+ expect((await readIndexedGenerationMonth(owner,'2026-05')).personal.activityDays).toEqual(old.members[0]!.activityDays)
+ expect((await readIndexedGenerationMonth(partner,'2026-05')).personal.activityDays).toEqual(old.members[1]!.activityDays)
+ const active=await readDailyTrial(owner,restored.latest)
+ expect(active.state.members[0]!.externalMeals).toEqual(next.members[0]!.externalMeals)
+ expect((await readDailyTrial(partner,restored.latest)).state.members[0]!.externalMeals).toBeUndefined()
+ await assertFails(getDocFromServer(doc(partner.db,dailyReferences(owner,restored.latest).personal.path)))
+ await assertFails(getDocFromServer(doc(client('outsider'),dailyReferences(owner,restored.latest).shared.path)))
+ const tomorrow='2026-12-02'
+ await updateDailyTrial(owner,restored.latest,active.revisions,state=>({state:saveSlot(state,{...getSlot(state,tomorrow,'dinner'),recipeId:'natto-rice'})}))
+ expect(getSlot((await readDailyTrial(partner,restored.latest)).state,tomorrow,'dinner').recipeId).toBe('natto-rice')
 })
