@@ -99,7 +99,6 @@ export function useCloudHousehold(session: CloudSession,daily?:DailyRoute) {
     }, fail)
     return () => { active = false; stopShared(); stopPersonal() }
   // Route changes remount the controller; id is included for explicitness.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session,id])
 
   let saved
