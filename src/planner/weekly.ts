@@ -1,3 +1,4 @@
+import { cookingTimeEvidence, estimatedCookingTime } from './cookingTime'
 import { learnedPreference, preferenceEvidence } from './adaptivePreference'
 import { eligibleSnackPlans } from '../domain/snackPlans'
 import { snackPlanTotal } from '../domain/snackNutrition'
@@ -95,9 +96,10 @@ export function evaluateWeek(state: State, entries: WeekEntry[], start: string, 
   const evidence = preferenceEvidence(state, today)
   let favorites = 0
   let minutes = 0
-  for (const { recipe } of future) {
+  const cookingEvidence = cookingTimeEvidence(state, today)
+  for (const { recipe, slot } of future) {
     repetitions.set(recipe.id, (repetitions.get(recipe.id) ?? 0) + 1)
-    minutes += recipe.minutes
+    minutes += estimatedCookingTime(recipe, slot, portions(state,slot).total, cookingEvidence, state.settings.adaptiveCookingTime === true).minutes
     favorites += learnedPreference(state, recipe, evidence).value
   }
   const totalMeals = Math.max(1, future.length)
