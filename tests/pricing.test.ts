@@ -92,3 +92,21 @@ it('翌週の不足・保管量・商品期限と支払を満たす常備品だ�
   expect(compareAdvancePurchase(ordinary, staple, next, 40, '2026-12-08', '2026-12-06', today)).toBeUndefined()
   expect(compareAdvancePurchase(ordinary, staple, { ...next, needed: 40 }, 60, '2026-12-08', '2026-12-06', today)).toBeUndefined()
 })
+
+it('購入方法・価格確度を制限し、対象外店舗の価格で不足を隠さない',()=>{
+ const needs=[{foodId:'rice' as const,needed:100}]
+ const quotes=[offer(3,inPerson,'rice',100),offer(4,delivery,'rice',200,{confirmed:false})]
+ expect(compareBaskets(needs,[delivery],quotes,today,'burden',true)).toEqual({options:[],missing:['rice']})
+ expect(compareBaskets(needs,[{...delivery,deliveryConfirmed:false}],quotes,today)).toEqual({options:[],missing:['rice']})
+ expect(compareBaskets(needs,[inPerson],quotes,today,'time').options[0]?.shops[0]?.store.id).toBe(inPerson.id)
+});
+it('実質負担・現金支払・時間で探索結果を切り替え、価格確度を優先する',()=>{
+ const needs=[{foodId:'rice' as const,needed:100}]
+ const shop={...inPerson,transport:0,pointsUsed:0,earnRate:0,minutes:15}
+ const online={...delivery,minimum:0,deliveryFee:0,freeDeliveryAt:null,serviceFee:0,extraMembership:0,coupon:null,pointsUsed:100,earnRate:0,minutes:5}
+ const quotes=[offer(3,shop,'rice',120),offer(4,online,'rice',180)]
+ expect(compareBaskets(needs,[shop,online],quotes,today,'burden').options[0]?.shops[0]?.store.id).toBe(shop.id)
+ expect(compareBaskets(needs,[shop,online],quotes,today,'cash').options[0]?.shops[0]?.store.id).toBe(online.id)
+ expect(compareBaskets(needs,[shop,online],quotes,today,'time').options[0]?.shops[0]?.store.id).toBe(online.id)
+ expect(compareBaskets(needs,[shop,online],[quotes[0]!,{...quotes[1]!,confirmed:false}],today,'cash').options[0]?.shops[0]?.store.id).toBe(shop.id)
+});

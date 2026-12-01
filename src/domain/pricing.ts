@@ -52,6 +52,15 @@ export function quoteStore(store: Store, lines: BasketLine[], today: string) {
 
 type SearchPath = { lines: BasketLine[]; subtotals: number[]; used: number; estimated: boolean; excess: number }
 const maximumBasketPaths = 512
+export type BasketPriority = 'burden' | 'cash' | 'time'
+type Comparable = {confidence:'confirmed'|'estimated';cash:number;burden:number;minutes:number}
+function comparePriority(a:Comparable,b:Comparable,priority:BasketPriority){
+  const confidence=Number(a.confidence==='estimated')-Number(b.confidence==='estimated')
+  if(confidence)return confidence
+  if(priority==='cash')return a.cash-b.cash||a.burden-b.burden||a.minutes-b.minutes
+  if(priority==='time')return a.minutes-b.minutes||a.burden-b.burden||a.cash-b.cash
+  return a.burden-b.burden||a.minutes-b.minutes||a.cash-b.cash
+}
 
 function boundaryDistance(path: SearchPath, store: Store, index: number, today: string) {
   const subtotal = path.subtotals[index] ?? 0
@@ -63,17 +72,17 @@ function boundaryDistance(path: SearchPath, store: Store, index: number, today: 
   return targets.length ? Math.min(...targets.map((value) => Math.abs(subtotal - value))) : Infinity
 }
 
-function partialBurden(path: SearchPath, group: Store[], today: string) {
+function partialBurden(path: SearchPath, group: Store[], today: string, priority: BasketPriority) {
   return group.reduce((sum, store, index) => {
     if (!(path.used & (1 << index))) return sum
     const lines = path.lines.filter((line) => line.offer.storeId === store.id)
     const quote = quoteStore({ ...store, minimum: 0 }, lines, today)
     const gap = store.channel === 'delivery' ? Math.max(0, store.minimum - (path.subtotals[index] ?? 0)) : 0
-    return sum + (quote?.burden ?? Infinity) + gap
+    return sum + ((priority==='cash'?quote?.cash:quote?.burden) ?? Infinity) + gap
   }, 0)
 }
 
-function searchStoreGroup(needs: Need[], group: Store[], offers: Offer[], today: string) {
+function searchStoreGroup(needs: Need[], group: Store[], offers: Offer[], today: string, priority: BasketPriority) {
   if (group.some((store) => store.channel === 'delivery' && !store.deliveryConfirmed)) return { truncated: false }
   let truncated = false
   let paths: SearchPath[] = [{ lines: [], subtotals: group.map(() => 0), used: 0, estimated: false, excess: 0 }]
@@ -104,7 +113,7 @@ function searchStoreGroup(needs: Need[], group: Store[], offers: Offer[], today:
     paths = [...candidates.values()]
     if (paths.length > maximumBasketPaths) {
       truncated = true
-      const scored = paths.map((path) => ({ path, burden: partialBurden(path, group, today) }))
+      const scored = paths.map((path) => ({ path, burden: partialBurden(path, group, today, priority) }))
         .sort((a, b) => Number(a.path.estimated) - Number(b.path.estimated) || a.burden - b.burden || a.path.excess - b.path.excess)
       const kept = new Set<SearchPath>()
       for (const [index, store] of group.entries()) {
@@ -135,9 +144,7 @@ function searchStoreGroup(needs: Need[], group: Store[], offers: Offer[], today:
       minutes: shops.reduce((total, shop) => total + shop.minutes, 0),
     }]
   })
-  const option = estimates.sort((a, b) =>
-    Number(a.confidence === 'estimated') - Number(b.confidence === 'estimated') ||
-    a.burden - b.burden || a.minutes - b.minutes || a.cash - b.cash)[0]
+  const option = estimates.sort((a,b)=>comparePriority(a,b,priority))[0]
   return { option, truncated }
 }
 
@@ -177,12 +184,13 @@ export function pricesWithHistory(offers: Offer[], lots: Lot[], today: string) {
   return [...availableOffers(offers, today), ...estimates]
 }
 
-export function compareBaskets(needs: Need[], stores: Store[], offers: Offer[], today: string) {
-  const live = availableOffers(offers, today)
-  const groups = stores.flatMap((store, index) => [[store], ...stores.slice(index + 1).map((other) => [store, other])])
-  const results = needs.length ? groups.map((group) => searchStoreGroup(needs, group, live, today)) : []
-  const options = results.flatMap(({ option }) => option ? [option] : []).sort((a, b) => Number(a.confidence === 'estimated') - Number(b.confidence === 'estimated') ||
-    a.burden - b.burden || a.minutes - b.minutes || a.cash - b.cash)
+export function compareBaskets(needs: Need[], stores: Store[], offers: Offer[], today: string, priority: BasketPriority='burden', confirmedOnly=false) {
+  const eligible=stores.filter(s=>s.channel==='store'||s.deliveryConfirmed)
+  const ids=new Set(eligible.map(s=>s.id))
+  const live = availableOffers(offers, today).filter(o=>ids.has(o.storeId)&&(!confirmedOnly||o.confirmed))
+  const groups = eligible.flatMap((store, index) => [[store], ...eligible.slice(index + 1).map((other) => [store, other])])
+  const results = needs.length ? groups.map((group) => searchStoreGroup(needs, group, live, today, priority)) : []
+  const options = results.flatMap(({ option }) => option ? [option] : []).sort((a,b)=>comparePriority(a,b,priority))
   const missing = needs.filter(({ foodId }) => !live.some((offer) => offer.foodId === foodId)).map(({ foodId }) => foodId)
   return { options, missing, ...(results.some(({ truncated }) => truncated) ? { truncated: true } : {}) }
 }
