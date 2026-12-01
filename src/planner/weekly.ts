@@ -1,3 +1,4 @@
+import { learnedPreference, preferenceEvidence } from './adaptivePreference'
 import { eligibleSnackPlans } from '../domain/snackPlans'
 import { snackPlanTotal } from '../domain/snackNutrition'
 import { allocate, inventoryPool } from '../domain/allocation'
@@ -91,13 +92,13 @@ export function evaluateWeek(state: State, entries: WeekEntry[], start: string, 
     }
   }
   const repetitions = new Map<string, number>()
+  const evidence = preferenceEvidence(state, today)
   let favorites = 0
   let minutes = 0
   for (const { recipe } of future) {
     repetitions.set(recipe.id, (repetitions.get(recipe.id) ?? 0) + 1)
     minutes += recipe.minutes
-    const pref = state.recipePreferences?.[recipe.id]
-    favorites += ((pref?.rating ?? 3) / 5 + Number(pref?.favorite ?? false)) / 2
+    favorites += learnedPreference(state, recipe, evidence).value
   }
   const totalMeals = Math.max(1, future.length)
   const weights = { ...scoreWeights, ...state.settings.plannerWeights }
