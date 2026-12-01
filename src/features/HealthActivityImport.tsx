@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { activeEnergyDifference, parseHealthActivity, type HealthActivity } from '../domain/healthActivity'
+import { activityEnergyScenario, scenarioRates, type ScenarioRate } from '../domain/activityEnergyScenario'
+import { targetText, type Target } from '../domain/targets'
+import { goalLabels, type Wellness } from '../domain/wellness'
 
-export function HealthActivityImport({ today, onDate }: { today: string; onDate: (date: string) => void }) {
+export function HealthActivityImport({ today, onDate, target, goal, onScenario }: { today: string; onDate: (date: string) => void; target: Target | undefined; goal: Wellness['goal']; onScenario: (date: string, extra: number) => void }) {
   const [text, setText] = useState('')
   const [row, setRow] = useState<HealthActivity | null>(null)
   const [usual, setUsual] = useState('')
   const [issue, setIssue] = useState('')
+  const [complete, setComplete] = useState(false)
+  const [rate, setRate] = useState<ScenarioRate>(0)
   const panel = useRef<HTMLDetailsElement>(null)
   const mounted = useRef(false)
   const pending = useRef(false)
@@ -23,7 +28,7 @@ export function HealthActivityImport({ today, onDate }: { today: string; onDate:
     return () => { mounted.current = false; window.removeEventListener('hashchange', openFromShortcut) }
   }, [])
   function review(raw: string) {
-    setIssue(''); setRow(null)
+    setIssue(''); setRow(null); setComplete(false); setRate(0)
     try { setRow(parseHealthActivity(raw, today)); setText('') }
     catch (e) { setIssue(e instanceof Error ? e.message : '集計を確認してください。') }
   }
@@ -43,6 +48,7 @@ export function HealthActivityImport({ today, onDate }: { today: string; onDate:
     }
   }
   const difference = row ? activeEnergyDifference(row, usual) : null
+  const scenario = row ? activityEnergyScenario(row, usual, target, rate, complete) : null
   return <details ref={panel} id="health-import-panel">
     <summary>Appleヘルスケアの日別集計を参照</summary>
     <p>本人のデータだけを使用してください。ショートカット等で作った日別集計JSONを貼り付けます。PWAからヘルスケアへ直接アクセスする機能ではありません。</p>
@@ -57,9 +63,17 @@ export function HealthActivityImport({ today, onDate }: { today: string; onDate:
       <label>普段のアクティブエネルギー（kcal・任意）<input type="number" min="0" max="20000" step="any" value={usual} onChange={e => setUsual(e.currentTarget.value)} /></label>
       {difference !== null && <p>普段との差：{difference > 0 ? '+' : ''}{difference} kcal（参考値）</p>}
       <p>消費量と追加摂取量は同じではありません。普段の活動は通常日の摂取目標に含まれている可能性があります。今日が途中の場合も比較に注意してください。追加目標は本人が決め、下の活動フォームから保存してください。</p>
+      <p>生活目標：{goalLabels[goal]} ／ 通常日のエネルギー目標：{target ? targetText(target, 'kcal') : '未設定'}</p>
+      <label className="check"><input type="checkbox" checked={complete} onChange={e => setComplete(e.currentTarget.checked)} />同じ条件で比較できる1日分の集計であることを確認した</label>
+      {complete && target && target.kind !== 'max' && difference !== null && <>
+        <label>普段を超えた活動消費のうち試算に使う割合<select value={rate} onChange={e => setRate(Number(e.currentTarget.value) as ScenarioRate)}>{scenarioRates.map(r => <option key={r} value={r}>{r}%</option>)}</select></label>
+        <p>割合は本人が選ぶ試算条件で、生活目標別の推奨値ではありません。負の差では摂取目標を自動減額しません。</p>
+        {scenario && <><p>追加 {scenario.extra} kcal ／ 試算後 {targetText(scenario.adjusted, 'kcal')}{scenario.capped ? '（追加量の入力上限1000 kcal）' : ''}</p>
+          <button type="button" onClick={() => onScenario(row.date, scenario.extra)}>試算値を活動フォームへ反映（未保存）</button></>}
+      </>}
       <button type="button" onClick={() => onDate(row.date)}>この日付を活動フォームで開く</button>
     </>}
-    <button type="button" disabled={reading} onClick={() => { setText(''); setRow(null); setUsual(''); setIssue('') }}>取込データを消去</button>
+    <button type="button" disabled={reading} onClick={() => { setText(''); setRow(null); setUsual(''); setIssue(''); setComplete(false); setRate(0) }}>取込データを消去</button>
     {issue && <p role="alert">{issue}</p>}
     <p className="muted">歩数・消費量・原文はこの画面の一時表示のみで保存・送信しません。活動フォームで保存する日別調整値は従来どおり本人の個人記録です。</p>
   </details>
