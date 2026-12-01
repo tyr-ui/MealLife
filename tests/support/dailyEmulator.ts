@@ -5,6 +5,7 @@ import { decodePersonal,decodeShared,joinShared,splitSharedState,encodeShared,sh
 import { addDays } from '../../src/domain/dates'
 import { stateSchema } from '../../src/domain/state'
 import { mergeGenerationMonth,validateGenerations,activeGenerationIndex,type Generation } from '../../src/data/generationHistory'
+import { guardDailyUpdate } from '../../src/data/dailyUpdate'
 import type { Update } from '../../src/data/local'
 import { parseArchiveManifest,verifyArchiveManifest } from '../../src/data/archiveSnapshot'
 import { verifyOwnArchiveTrial,saveArchiveTrial,saveOwnArchiveTrial,readArchiveTrialMonth } from './archiveEmulator'
@@ -58,19 +59,7 @@ export async function updateDailyTrial(session:CloudSession,id:string,expected:{
  if(lock?.trial!==id||lock.mode!=='daily'||typeof lock.cutoff!=='string')throw Error('新版の試験保存は有効ではありません。')
  const cutoff=lock.cutoff
  await getDocFromServer(refs.personal).then(s=>{if(!s.exists())throw Error('本人の移行準備が完了していません。')})
- return updateCloudDocuments(session,refs,expected,current=>{
-  const result=update(current)
-  const next=result.state
-  if(JSON.stringify(current.slots.filter(s=>s.date<cutoff))!==JSON.stringify(next.slots.filter(s=>s.date<cutoff)))throw Error('分割済み期間は編集できません。')
-  if(current.lots.some(l=>!next.lots.some(n=>n.id===l.id&&n.foodId===l.foodId&&(l.grams===null||n.grams!==null))))throw Error('過去履歴が参照する在庫を削除・変更できません。')
-  if((current.stores??[]).some(s=>!(next.stores??[]).some(n=>n.id===s.id)))throw Error('過去履歴が参照する店舗を削除できません。')
-  const before=current.members.find(m=>m.id===session.member)!
-  const after=next.members.find(m=>m.id===session.member)!
-  for(const [a,b] of [[before.externalMeals??[],after.externalMeals??[]],[before.activityDays??[],after.activityDays??[]],[before.wellness?.weights??[],after.wellness?.weights??[]]] as const){
-   if(JSON.stringify(a.filter(r=>r.date<cutoff))!==JSON.stringify(b.filter(r=>r.date<cutoff)))throw Error('分割済み個人履歴は編集できません。')
-  }
-  return result
- })
+ return updateCloudDocuments(session,refs,expected,guardDailyUpdate(update,cutoff,session.member))
 }
 
 // A frozen generation is re-partitioned under a new immutable trial ID.
