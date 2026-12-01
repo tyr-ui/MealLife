@@ -68,7 +68,10 @@ export function propose(state: State, slot: Slot, alternate = false, today = slo
 function withComponents(state: State, slot: Slot, recipe: Recipe, today: string): Slot {
   let selected: Slot = { ...slot, recipeId: recipe.id, componentIds: [] }
   if (recipe.category !== 'main') return selected
-  const others = state.slots.filter((item) => item.date !== slot.date || item.meal !== slot.meal).flatMap((item) => {
+  const start = weekStarting(slot.date)
+  const end = addDays(start,6)
+  const others = state.slots.filter((item) => item.date >= (today < start ? today : start) && item.date <= end &&
+    (item.date !== slot.date || item.meal !== slot.meal)).flatMap((item) => {
     const recipe = plannedRecipe(state, item)
     return recipe ? [{ slot: item, recipe }] : []
   })
