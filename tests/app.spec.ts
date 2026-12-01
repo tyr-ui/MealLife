@@ -147,7 +147,7 @@ test('主菜と主食を組み合わせ、URL参照と画像を保存できる',
   await page.getByRole('checkbox', { name: 'お気に入り' }).click()
   await expect(page.getByRole('checkbox', { name: 'お気に入り' })).toBeChecked()
   await page.getByText('新しい参照先を登録').click()
-  await page.getByLabel('料理名').fill('参照レシピの例')
+  await page.getByLabel('料理名', { exact: true }).fill('参照レシピの例')
   await page.getByLabel('参照URL').fill('https://example.com/recipe')
   await page.getByLabel('完成イメージ（任意）').setInputFiles('public/icon-192.png')
   await page.getByRole('button', { name: '参照先を保存' }).click()
