@@ -1,0 +1,49 @@
+import { useRef, useState, type FormEvent } from 'react'
+import { foods, type FoodId } from '../domain/catalog'
+import { easyFoods } from '../domain/personalMealOptions'
+import { nutrientAmount } from '../domain/composition'
+import { canUseSnack, recordStockSnack, snackAvailable } from '../domain/snackConsumption'
+import { todayJst } from '../domain/dates'
+import type { State, Member } from '../domain/state'
+import type { Commit } from '../data/useHousehold'
+
+export function StockSnack({state,member,today,commit}:{state:State;member:Member;today:string;commit:Commit}){
+ const [food,setFood]=useState<FoodId|''>('')
+ const [grams,setGrams]=useState('')
+ const [issue,setIssue]=useState('')
+ const [busy,setBusy]=useState(false)
+ const pending=useRef(false)
+ const attempt=useRef<{key:string;id:string}|null>(null)
+ const choices=easyFoods.filter(id=>canUseSnack(member,id))
+ const amount=Number(grams)
+ const valid=!!food&&choices.some(id=>id===food)&&Number.isFinite(amount)&&amount>=10&&amount<=250&&Number.isInteger(amount*4)
+ const available=food?snackAvailable(state,food,today):0
+ const energy=food&&valid?nutrientAmount(food,'kcal',amount):null
+ async function save(e:FormEvent<HTMLFormElement>){
+  e.preventDefault()
+  if(pending.current||!food||!valid||today!==todayJst())return
+  if(!window.confirm('実際に食べた補食を記録し、共有在庫を減らしますか？ 記録の削除だけでは在庫は戻りません。'))return
+  const key=JSON.stringify([member.id,food,amount,today])
+  if(attempt.current?.key!==key)attempt.current={key,id:crypto.randomUUID()}
+  const id=attempt.current.id
+  pending.current=true;setBusy(true);setIssue('')
+  try{
+   const ok=await commit(latest=>({state:recordStockSnack(latest,member.id,food,amount,today,id),message:'補食と在庫の使用量を記録しました。'}))
+   if(ok){setGrams('');attempt.current=null;setIssue('補食を記録しました。')}
+   else setIssue('保存結果を確認してください。同じ入力で再試行すると同一の記録IDを使用します。')
+  }finally{pending.current=false;setBusy(false)}
+ }
+ return <details><summary>在庫から食べた補食を記録</summary>
+  <p>今日実際に食べた分のみ対象です。個人の栄養記録と共有在庫を同時に更新します。購入予定の追加や自動摂取は行いません。</p>
+  <form className="stacked-form" onSubmit={save}>
+   <label>補食の食材<select value={food} disabled={busy} onChange={e=>setFood(e.currentTarget.value as FoodId|'')}><option value="">選択する</option>{choices.map(id=><option key={id} value={id}>{foods[id].name}</option>)}</select></label>
+   <label>実際に食べた可食部（g）<input type="number" min={10} max={250} step={0.25} required disabled={busy} value={grams} onChange={e=>setGrams(e.currentTarget.value)}/></label>
+   {food&&<p>数量既知の期限内・期限未登録在庫：{available} g ／ {foods[food].basis}</p>}
+   {energy!==null&&<p>エネルギー：約{Math.round(energy)} kcal（概算）</p>}
+   {valid&&amount>available&&<p>在庫が不足しています。冷蔵庫を確認してください。</p>}
+   <p className="muted">商品表示・保存状態・期限を確認してください。記録の削除は栄養記録だけに作用し、消費済み在庫を自動で戻しません。</p>
+   <button type="submit" disabled={busy||!valid||amount>available}>補食を記録して在庫を減らす</button>
+  </form>
+  {issue&&<p role="status">{issue}</p>}
+ </details>
+}

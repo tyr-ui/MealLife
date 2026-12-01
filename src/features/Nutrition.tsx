@@ -6,6 +6,7 @@ import { nutrients, nutrientLabels, nutritionWeek, totalNutrient, type Nutrient 
 import type { ScreenProps } from './context'
 import { WeekNavigation } from './Plan'
 import { ExternalMeals } from './ExternalMeals'
+import { StockSnack } from './StockSnack'
 import { Activity } from './Activity'
 import { WellnessSettings } from './WellnessSettings'
 import { NutritionTrendReview } from './NutritionTrendReview'
@@ -64,6 +65,7 @@ export function Nutrition({ state, week, today, cloudMember, commit, shiftWeek }
       <h3>{formatDay(focus,true)}のエネルギー・PFC</h3>
       <table><caption>記録・予定・設定目標（概算）</caption><thead><tr><th>項目</th><th>記録</th><th>予定</th><th>目標</th></tr></thead><tbody>{(['kcal','protein','fat','carb'] as const).map(key=>{const target=activityTarget(member,key,focus);return <tr key={key}><th scope="row">{nutrientLabels[key][0]}</th><td>{actualDay.length||externalDay.length?formatTotal(combinedTotal(totalNutrient(actualDay,key),externalTotal(externalDay,key)),key):'—'}</td><td>{totalCell(plannedDay,key)}</td><td>{target?targetText(target,nutrientLabels[key][1]):'未設定'}</td></tr>})}</tbody></table>
       <p className="muted">記録がない食事は集計されません。目標との差を実際の不足量として断定しません。</p>
+      <StockSnack key={'stock-snack-'+member.id} state={state} member={member} today={today} commit={commit} />
       <ExternalMeals key={member.id} member={member} today={today} week={week} commit={commit} />
       <Activity key={'activity-'+member.id} member={member} today={today} week={week} commit={commit}/>
       <WellnessSettings key={'wellness-'+member.id} member={member} today={today} commit={commit}/>
