@@ -1,3 +1,4 @@
+import { validCookingMinutes } from '../planner/cookingTime'
 import { allocate, inventoryPool } from './allocation'
 import { foodIds, foods, meals, type FoodId } from './catalog'
 import { addDays } from './dates'
@@ -76,8 +77,9 @@ export function recordPurchase(state: State, start: string, today: string, foodI
   }] }
 }
 
-export function finishCooking(state: State, slot: Slot, expectedRecipe: string, expectedServings: number, today: string, id: string, at: string, expectedPeople?: ReturnType<typeof portions>['people'], expectedComponents: readonly string[] = []) {
+export function finishCooking(state: State, slot: Slot, expectedRecipe: string, expectedServings: number, today: string, id: string, at: string, expectedPeople?: ReturnType<typeof portions>['people'], expectedComponents: readonly string[] = [], actualMinutes?: number) {
   if (slot.preparation) return state
+  if (!validCookingMinutes(actualMinutes)) throw new Error('実際の調理時間は1〜480分の整数で入力してください。')
   if (slot.date !== today) throw new Error('調理を記録できるのは今日の献立です。')
   const recipe = plannedRecipe(state, slot)
   const { total, people } = portions(state, slot)
@@ -101,7 +103,7 @@ export function finishCooking(state: State, slot: Slot, expectedRecipe: string, 
   const remaining = new Map(pool.map(({ lot, remaining }) => [lot.id, remaining]))
   const lots = state.lots.map((lot) => remaining.has(lot.id) ? { ...lot, grams: remaining.get(lot.id)! } : lot)
   const expected = membersOn(state, today).filter((member) => getAttendance(slot, member).status !== 'off').map(({ id }) => id)
-  return saveSlot({ ...state, lots }, { ...slot, preparation: { id, at, uses, people, expected, eatenBy: [] } })
+  return saveSlot({ ...state, lots }, { ...slot, preparation: { id, at, uses, people, expected, eatenBy: [], ...(actualMinutes === undefined ? {} : {actualMinutes}) } })
 }
 
 export function undoCooking(state: State, slot: Slot, expectedId: string) {
