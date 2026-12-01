@@ -68,3 +68,44 @@ export async function readArchiveTrialMonth(session:CloudSession,id:string,month
  const [shared,personal]=await Promise.all([manifest(refs.shared),manifest(refs.personal)])
  return readArchivePeriod(shared,personal,session.member,month,key=>part(refs.shared,key),key=>part(refs.personal,key))
 }
+
+// The second member prepares only their own immutable archive against the owner's
+// existing shared snapshot. No cross-user private reads, and no cutover.
+export async function saveOwnArchiveTrial(session:CloudSession,id:string,today:string){
+ const refs=references(session,id),source=cloudReferences(session)
+ await getDocFromServer(source.shared)
+ return runTransaction(session.db,async tx=>{
+  const [shared,personal,trial,existing]=await Promise.all([tx.get(source.shared),tx.get(source.personal),tx.get(refs.shared),tx.get(refs.personal)])
+  if(existing.exists())throw Error('本人の試験保存は既に存在します。')
+  if(typeof trial.data()?.json!=='string')throw Error('先に共有の試験保存が必要です。')
+  const manifest=parseArchiveManifest(trial.data()!.json)
+  const current=sharedDocumentSchema.parse(shared.data())
+  if(manifest.sourceRevision!==current.revision)throw Error('共有データが更新されました。新しい試験IDでやり直してください。')
+  const own=decodePersonal(personal.data()?.json)
+  const joined=joinShared(decodeShared(current),own,session.member)
+  const split=splitSharedState(joined,session.member)
+  if(new Set(own.eaten).size!==own.eaten.length||own.eaten.length!==split.personal.eaten.length||own.eaten.some(value=>!split.personal.eaten.includes(value)))throw Error('孤立した食事確認があります。')
+  const result=await buildArchiveSnapshots(joined,today,session.member,{shared:current.revision,personal:personal.data()?.revision??0})
+  if(JSON.stringify(result.shared.manifest)!==JSON.stringify(manifest))throw Error('共有の試験索引が現在の記録と一致しません。')
+  tx.set(refs.personal,{json:dataJson(result.personal.manifest,750000)})
+  for(const [key,json] of Object.entries(result.personal.parts))tx.set(doc(refs.personal,'parts',key),{json})
+  return result.personal.manifest
+ },{maxAttempts:3})
+}
+
+// Verify a complete immutable snapshot against the current source documents.
+// The result is an observation, not a durable migration authorization.
+export async function verifyOwnArchiveTrial(session:CloudSession,id:string){
+ const refs=references(session,id),source=cloudReferences(session)
+ const [shared,personal]=await Promise.all([readSnapshot(refs.shared),readSnapshot(refs.personal)])
+ const restored=await restoreArchiveSnapshots(shared,personal,session.member)
+ return runTransaction(session.db,async tx=>{
+  const [liveShared,livePersonal]=await Promise.all([tx.get(source.shared),tx.get(source.personal)])
+  const current=sharedDocumentSchema.parse(liveShared.data())
+  const own=decodePersonal(livePersonal.data()?.json)
+  if(current.revision!==shared.manifest.sourceRevision||(livePersonal.data()?.revision??0)!==personal.manifest.sourceRevision)throw Error('元データが更新されました。新しい試験IDでやり直してください。')
+  if(JSON.stringify(decodeShared(current))!==JSON.stringify(restored.shared)||
+     JSON.stringify(own)!==JSON.stringify(restored.personal))throw Error('全件復元と元データが一致しません。')
+  return {verified:true as const,sharedRevision:current.revision}
+ },{maxAttempts:3})
+}
