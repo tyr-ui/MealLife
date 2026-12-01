@@ -5,6 +5,8 @@ import { getAttendance, getSlot, membersOn, portions, recipeAmounts, saveSlot, s
 import { availableRecipes, constraints, fillWeek, plannedRecipe, propose } from '../planner/planner'
 import { RecipeLibrary } from './RecipeLibrary'
 import { PortionSuggestion } from './PortionSuggestion'
+import { StockFinder } from './StockFinder'
+import { stockRecipeCandidates } from '../planner/stockFinder'
 import { portionSuggestion } from '../domain/energyEstimate'
 import type { ScreenProps } from './context'
 
@@ -208,6 +210,10 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
     <section className="panel">
       <h2>料理</h2>
       {!slot.preparation && date >= today && <>
+        {!slot.fixed&&!slot.guests&&total>0&&<StockFinder key={date+meal} state={state} slot={slot} today={today} choose={(id,required,onlyStock)=>void changePlan((previous,latest)=>{
+          if(!stockRecipeCandidates(latest,previous,today,required,onlyStock).some(row=>row.recipe.id===id))throw Error('在庫または献立の条件が変わりました。候補を確認してください。')
+          return {...previous,recipeId:id,componentIds:[]}
+        })}/>}
         <label>主菜・一皿料理
           <select value={slot.recipeId ?? ''} onChange={(event) => choose(event.currentTarget.value || null)} disabled={slot.fixed || !total}>
             <option value="">料理を選ぶ</option>

@@ -465,3 +465,19 @@ it('追加の日常料理を検索・組み合わせ・食材量・栄養計算�
  expect(findRecipe('tuna-egg-toast-style')?.meals).toContain('breakfast');
  expect(findRecipe('chicken-rice-bowl')?.category).toBeUndefined();
 });
+
+import {stockRecipeCandidates} from '../src/planner/stockFinder'
+it('在庫候補は前の献立・期限切れ・量不明・除外食材を考慮する',()=>{
+ let state=defaultState()
+ const slot=getSlot(state,monday,'dinner')
+ state=stock(stock(stock(stock(state,'rice',300,211,monday),'natto',80,212,monday),'tomato',200,213,monday),'soy',8,214,monday)
+ const find=(s:State,onlyStock=false)=>stockRecipeCandidates(s,slot,monday,['natto'],onlyStock).find(r=>r.recipe.id==='natto-rice')
+ expect(find(state,true)?.missing).toEqual([])
+ state=saveSlot(state,{...getSlot(state,monday,'lunch'),recipeId:'natto-rice',people:{m1:{status:'home',servings:1},m2:{status:'off',servings:1}}})
+ state=stock(stock(state,'rice',999,215,'2026-11-22'),'rice',null,216)
+ expect(find(state,true)).toBeUndefined()
+ expect(find(state)?.missing.find(r=>r.food==='rice')).toMatchObject({missing:150,unknown:true})
+ expect(stockRecipeCandidates({...state,members:[{...state.members[0]!,allergens:['大豆']},state.members[1]!]},slot,monday,['natto'])).toEqual([])
+ expect(stockRecipeCandidates(state,{...slot,fixed:true},monday)).toEqual([])
+ expect(stockRecipeCandidates(state,{...slot,guests:1},monday)).toEqual([])
+});
