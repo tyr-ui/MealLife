@@ -36,7 +36,7 @@ function LocalApp() {
 
 function AppInterface({ controller, cloudMember, cloudConnected, logout, returnToBeta }: AppOptions) {
   const { saved, commit, busy, message, error } = controller
-  const [screen, setScreen] = useState<Tab | 'settings'>('home')
+  const [screen, setScreen] = useState<Tab | 'settings'>(() => window.location.hash === '#health-import' ? 'nutrition' : 'home')
   const [today, setToday] = useState(todayJst)
   const [date, setDate] = useState(today)
   const [meal, setMeal] = useState<Meal>('dinner')
@@ -46,12 +46,15 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
     function updateConnection() { setOffline(!navigator.onLine) }
     function updateDay() { setToday(todayJst()) }
     function workerError() { setWorkerFailed(true) }
+    function handleShortcut() { if (window.location.hash === '#health-import') setScreen('nutrition') }
+    window.addEventListener('hashchange', handleShortcut)
     const clock = window.setInterval(updateDay, 30_000)
     window.addEventListener('focus', updateDay)
     window.addEventListener('online', updateConnection)
     window.addEventListener('offline', updateConnection)
     window.addEventListener('meallife-offline-unavailable', workerError)
     return () => {
+      window.removeEventListener('hashchange', handleShortcut)
       window.clearInterval(clock)
       window.removeEventListener('focus', updateDay)
       window.removeEventListener('online', updateConnection)
