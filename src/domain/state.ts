@@ -102,6 +102,7 @@ export const stateSchema = z.strictObject({
     weekendMinutes: duration,
     tools: z.array(z.enum(tools)).max(tools.length),
     roster: z.array(z.strictObject({ from: date, people: z.array(memberId).min(1).max(6) })).max(7300).optional(),
+    adaptivePreference: z.boolean().optional(),
     plannerWeights: z.partialRecord(z.enum(['nutrition', 'price', 'preference', 'stock', 'time', 'variety']),
       z.number().int().min(0).max(100)).optional(),
     estimatedPrices: z.partialRecord(z.enum(foodIds()), z.number().int().min(0).max(1_000_000)).optional(),
