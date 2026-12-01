@@ -539,6 +539,60 @@
       }
     }
   },
+  "13003": {
+    "name": "＜牛乳及び乳製品＞　（液状乳類）　普通牛乳",
+    "refusePercent": 0,
+    "per100g": {
+      "kcal": {
+        "value": 61,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 3.3,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": 3.8,
+        "qualifier": "table"
+      },
+      "carb": {
+        "value": 4.8,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 0,
+        "qualifier": "estimated"
+      },
+      "salt": {
+        "value": 0.1,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": 110,
+        "qualifier": "table"
+      },
+      "magnesium": {
+        "value": 10,
+        "qualifier": "table"
+      },
+      "iron": {
+        "value": 0,
+        "qualifier": "table"
+      },
+      "zinc": {
+        "value": 0.4,
+        "qualifier": "table"
+      },
+      "vitaminA": {
+        "value": 38,
+        "qualifier": "table"
+      },
+      "vitaminC": {
+        "value": 1,
+        "qualifier": "table"
+      }
+    }
+  },
   "13025": {
     "name": "＜牛乳及び乳製品＞　（発酵乳・乳酸菌飲料）　ヨーグルト　全脂無糖",
     "refusePercent": 0,
@@ -2800,6 +2854,114 @@
       "vitaminA": {
         "value": 190,
         "qualifier": "table"
+      },
+      "vitaminC": {
+        "value": 0,
+        "qualifier": "table"
+      }
+    }
+  },
+  "01063": {
+    "name": "こむぎ　［マカロニ・スパゲッティ類］　マカロニ・スパゲッティ　乾",
+    "refusePercent": 0,
+    "per100g": {
+      "kcal": {
+        "value": 347,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 12.9,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": 1.8,
+        "qualifier": "table"
+      },
+      "carb": {
+        "value": 73.1,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 5.4,
+        "qualifier": "table"
+      },
+      "salt": {
+        "value": 0,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": 18,
+        "qualifier": "table"
+      },
+      "magnesium": {
+        "value": 55,
+        "qualifier": "table"
+      },
+      "iron": {
+        "value": 1.4,
+        "qualifier": "table"
+      },
+      "zinc": {
+        "value": 1.5,
+        "qualifier": "table"
+      },
+      "vitaminA": {
+        "value": 1,
+        "qualifier": "table"
+      },
+      "vitaminC": {
+        "value": 0,
+        "qualifier": "estimated"
+      }
+    }
+  },
+  "08028": {
+    "name": "まいたけ　生",
+    "refusePercent": 10,
+    "per100g": {
+      "kcal": {
+        "value": 22,
+        "qualifier": "table"
+      },
+      "protein": {
+        "value": 2,
+        "qualifier": "table"
+      },
+      "fat": {
+        "value": 0.5,
+        "qualifier": "table"
+      },
+      "carb": {
+        "value": 4.4,
+        "qualifier": "table"
+      },
+      "fiber": {
+        "value": 3.5,
+        "qualifier": "table"
+      },
+      "salt": {
+        "value": 0,
+        "qualifier": "table"
+      },
+      "calcium": {
+        "value": null,
+        "qualifier": "trace"
+      },
+      "magnesium": {
+        "value": 10,
+        "qualifier": "table"
+      },
+      "iron": {
+        "value": 0.2,
+        "qualifier": "table"
+      },
+      "zinc": {
+        "value": 0.7,
+        "qualifier": "table"
+      },
+      "vitaminA": {
+        "value": 0,
+        "qualifier": "estimated"
       },
       "vitaminC": {
         "value": 0,
