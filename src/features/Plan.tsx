@@ -10,6 +10,7 @@ import { resolveSlotRecipe } from '../domain/externalPlan'
 import { PortionSuggestion } from './PortionSuggestion'
 import { HomeReminders } from './HomeReminders'
 import { CookingCompletion } from './CookingCompletion'
+import { UseUpPlanner } from './UseUpPlanner'
 import { cookingTimeEvidence, estimatedCookingTime } from '../planner/cookingTime'
 import { StockFinder } from './StockFinder'
 import { stockRecipeCandidates } from '../planner/stockFinder'
@@ -154,6 +155,7 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
           ? `${result.filled} 食に料理を提案しました。候補なし ${result.missing} 食。`
           : '今日以降に提案が必要な空き枠はありません。' }
       })}>週の空き枠を提案</button>
+      <UseUpPlanner state={state} today={today} commit={commit}/>
       <p className="muted">本人の外食・間食を含めた当日の記録と予定を足し、分かる範囲で設定上限を超える候補を除きます。外食記録のある当日はエネルギー・PFCの目標も考慮します。不明な栄養量は不足と断定しません。候補なしの場合も食事を抜く指示ではありません。設定値や食事制約を確認して手動で選択してください。週の栄養目標、在庫の期限・余り、概算価格、好み、時間、重複を見ながら料理を組み合わせます。</p>
     </section>
     <section className="panel" id="daily-plan" tabIndex={-1} aria-label="選択した日の献立">
