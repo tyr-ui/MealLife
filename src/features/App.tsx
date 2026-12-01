@@ -127,7 +127,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
         {screen === 'stock' && <Stock {...context} />}
         {screen === 'nutrition' && <Nutrition {...context} shiftWeek={shiftWeek} />}
         {screen==='settings'&&openArchiveHistory&&<button type="button" onClick={openArchiveHistory}>月別履歴（試験版）を開く</button>}
-        {screen === 'settings' && capacity && <Settings {...context} revision={saved.revision} capacity={capacity} dailyCutoff={dailyCutoff} />}
+        {screen === 'settings' && capacity && <Settings {...context} revision={saved.revision} capacity={capacity} dailyCutoff={dailyCutoff} archiveTrial={Boolean(openArchiveHistory)} />}
       </fieldset>}
     </main>
     <nav className="bottom-nav" aria-label="メインナビゲーション">
