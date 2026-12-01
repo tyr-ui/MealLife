@@ -13,3 +13,7 @@ firestore-debug*.log
 ui-debug*.log
 # Ephemeral Google GitHub Actions credentials
 gha-creds-*.json
+
+# Generated pinned OCR assets
+public/ocr/
+public/ocr-staging/
