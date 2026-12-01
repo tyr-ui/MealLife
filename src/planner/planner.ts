@@ -1,5 +1,6 @@
-import { allergenFoods, combineMenu, componentCategories, findRecipe, foodIds, meals, primaryRecipe, recipes, type FoodId, type Recipe } from '../domain/catalog'
+import { allergenFoods, combineMenu, componentCategories, foodIds, meals, primaryRecipe, recipes, type FoodId, type Recipe } from '../domain/catalog'
 import { evaluateWeek, improvesWeek } from './weekly'
+import { resolveSlotRecipe } from '../domain/externalPlan'
 import { comparisonTolerance, scoreContext, scoreKeys, scoreRecipe, scoreWeights } from './score'
 import { addDays, weekDates, weekStarting } from '../domain/dates'
 import { getSlot, portions, saveSlot, type Slot, type State } from '../domain/state'
@@ -119,7 +120,7 @@ export function fillWeek(state: State, start: string, today: string) {
   let evaluation = evaluateWeek(next, weekEntries(next, start), start, today)
   for (const slot of added) {
     if (slot.guests) continue
-    const primary = findRecipe(slot.recipeId)
+    const primary = resolveSlotRecipe(slot)
     const alternative = propose(next, { ...slot, componentIds: [] }, true, today)
     const alternatives = [
       ...(alternative ? [withComponents(next, slot, alternative, today)] : []),
@@ -140,7 +141,7 @@ export function fillWeek(state: State, start: string, today: string) {
 }
 
 export function plannedRecipe(state: State, slot: Slot) {
-  const recipe = findRecipe(slot.recipeId)
+  const recipe = resolveSlotRecipe(slot)
   return recipe && (slot.preparation ||
     (constraints(state, slot, recipe).length === 0 && (!slot.guests || slot.guestsApprovedFor === recipe.id)))
     ? combineMenu(recipe, slot.componentIds) : undefined

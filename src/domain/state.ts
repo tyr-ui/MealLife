@@ -7,6 +7,7 @@ import { activityDaysSchema } from './activity'
 import { wellnessSchema } from './wellness'
 import { recipeLinkSchema } from './recipeLinks'
 import { externalRecipeDraftsSchema } from './externalRecipeDrafts'
+import { externalPlanId, externalPlanSchema, resolveSlotRecipe } from './externalPlan'
 import { allergens, combineMenu, componentCategories, findRecipe, foodIds, locations, meals, tools, type Allergen, type Meal } from './catalog'
 
 export const statuses = ['home', 'out', 'late', 'off', 'unsure', 'travel'] as const
@@ -25,6 +26,7 @@ const duration = z.number().int().min(1).max(240)
 const portion = z.number().min(0.5).max(3).multipleOf(0.25)
 const attendance = z.strictObject({ status: z.enum(statuses), servings: portion })
 const recipeId = z.string().refine((value) => !!findRecipe(value), '未知のレシピ')
+const primaryId=z.union([recipeId,externalPlanId])
 const lotUsage = z.strictObject({ lotId: id, grams: quantity.min(0.25), countId: id.optional() })
 
 export const templateSchema = z.strictObject({
@@ -63,12 +65,13 @@ export const slotSchema = z.strictObject({
   meal: z.enum(meals),
   people: z.partialRecord(memberId, attendance),
   guests: z.number().int().min(0).max(8),
-  guestsApprovedFor: recipeId.optional(),
+  guestsApprovedFor: primaryId.optional(),
   componentIds: z.array(recipeId).max(3).optional(),
-  recipeId: recipeId.nullable(),
+  recipeId: primaryId.nullable(),
+  externalPlan: externalPlanSchema.optional(),
   fixed: z.boolean(),
   preparation: preparation.nullable(),
-})
+}).refine(s=>s.externalPlan ? s.recipeId===s.externalPlan.id&&s.meal===s.externalPlan.meal : s.recipeId===null||!!findRecipe(s.recipeId),'外部レシピの保存内容が一致しません。')
 
 export const lotSchema = z.strictObject({
   id,
@@ -175,7 +178,7 @@ export const stateSchema = z.strictObject({
     if (!slot.preparation) continue
 
     const { id, uses, people, eatenBy, expected: expectedPeople } = slot.preparation
-    const primary = findRecipe(slot.recipeId)
+    const primary = resolveSlotRecipe(slot)
     const recipe = primary && combineMenu(primary, slot.componentIds)
     if (!recipe || !recipe.meals.includes(slot.meal) || cookIds.has(id)
         || Object.keys(people).some((id) => !members.has(id as MemberId))

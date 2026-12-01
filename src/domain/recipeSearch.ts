@@ -8,7 +8,7 @@ export const recipeSearchSources=[
 ] as const
 export type RecipeSearchSource=typeof recipeSearchSources[number]['id']
 export function recipeSearchLinks(raw:string){
- const query=raw.normalize('NFKC').replace(/[\u0000-\u001f\u007f]/g,' ').trim().replace(/\s+/g,' ')
+ const query=raw.normalize('NFKC').split('').map(c=>c.charCodeAt(0)<32||c.charCodeAt(0)===127?' ':c).join('').trim().replace(/\s+/g,' ')
  if(!query||query.length>120)return []
  return recipeSearchSources.map(source=>{
   const url=new URL('https://www.google.com/search')

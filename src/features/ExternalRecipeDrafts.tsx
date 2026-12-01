@@ -63,7 +63,7 @@ export function ExternalRecipeDrafts({state,commit}:Pick<ScreenProps,'state'|'co
  function openNew(title=''){if(editing&&!window.confirm('編集中の内容を破棄して新規登録しますか？'))return;setSuggestedTitle(title);setFormKey(k=>k+1);setEditing('new')}
  return <section className="panel">
  <h2>外部レシピの材料メモ</h2>
- <p>参照先と確認済みの材料・重量を共有し、人数変更と栄養を試算します。まだ献立・自動在庫消費・買い物リストには登録されません。URLの内容は自動取得しません。</p>
+ <p>参照先と確認済みの材料・重量を共有し、人数変更と栄養を試算します。保存後、献立画面の外部レシピ選択から利用できます。URLの内容は自動取得しません。</p>
  <ExternalRecipeSearch register={openNew}/>
  <button type="button" onClick={()=>openNew()}>＋ 参照レシピの材料を登録</button>
  {editing&&<DraftForm key={editing==='new'?'new-'+formKey:editing.id} suggestedTitle={suggestedTitle} initial={editing==='new'?undefined:editing} commit={commit} done={()=>setEditing(null)}/>}
