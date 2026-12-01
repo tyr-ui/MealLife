@@ -28,7 +28,7 @@ export function WeekNavigation({ week, shiftWeek }: { week: string; shiftWeek: (
 }
 
 export function Home({ state, today, openPlan, openShopping, openStock }: Pick<ScreenProps, 'state' | 'today'> & {
-  openPlan: (meal?: Meal) => void
+  openPlan: (meal?: Meal, target?: 'recipe-instructions' | 'meal-record') => void
   openShopping: () => void
   openStock: () => void
 }) {
@@ -46,13 +46,16 @@ export function Home({ state, today, openPlan, openShopping, openStock }: Pick<S
       {todayMeals.length === 0 && <p className="muted">今日の食事予定はありません。</p>}
       <ul className="clean-list">{todayMeals.map((slot) => {
         const { total, reserve } = portions(state, slot)
+        const recipe = plannedRecipe(state,slot)
+        const target = slot.preparation ? 'meal-record' : recipe ? 'recipe-instructions' : undefined
         return <li key={slot.meal} className="summary-row">
           <div>
             <strong>{mealLabels[slot.meal]}</strong>
-            <p>{plannedRecipe(state, slot)?.name ?? (total ? '料理は未選択' : '自宅分なし')}</p>
+            <p>{recipe?.name ?? (total ? '料理は未選択' : '自宅分なし')}</p>
+            <p className="muted">{total} 人前{reserve > 0 && ` ＋予備 ${reserve}`}{slot.preparation ? ' ／ 調理済み' : ''}</p>
           </div>
-          <button type="button" onClick={() => openPlan(slot.meal)} aria-label={mealLabels[slot.meal] + 'の予定を開く'}>
-            {total} 人前{reserve > 0 && ` ＋予備 ${reserve}`}
+          <button type="button" onClick={() => openPlan(slot.meal,target)} aria-label={mealLabels[slot.meal] + 'の予定を開く'}>
+            {slot.preparation ? '食事記録へ' : recipe ? '材料・作り方へ' : '予定を開く'}
           </button>
         </li>
       })}</ul>
@@ -61,12 +64,13 @@ export function Home({ state, today, openPlan, openShopping, openStock }: Pick<S
   </>
 }
 
-export function Plan({ state, commit, today, week, cloudMember, date, meal, selectDate, selectMeal, shiftWeek }: ScreenProps & {
+export function Plan({ state, commit, today, week, cloudMember, date, meal, selectDate, selectMeal, shiftWeek, openShopping }: ScreenProps & {
   date: string
   meal: Meal
   selectDate: (date: string) => void
   selectMeal: (meal: Meal) => void
   shiftWeek: (delta: number) => void
+  openShopping: () => void
 }) {
   const slot = getSlot(state, date, meal)
   const recipe = resolveSlotRecipe(slot)
@@ -122,6 +126,7 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
     <header className="screen-title"><h1>献立</h1><p>自宅で食べる人と、料理を決める</p></header>
     <section className="panel">
       <WeekNavigation week={week} shiftWeek={shiftWeek} />
+      {date!==today&&<button type="button" onClick={()=>selectDate(today)}>今日に戻る</button>}
       <div className="day-picker" role="group" aria-label="献立の日付">
         {weekDates(week).map((day) => <button key={day} type="button" onClick={() => selectDate(day)}
           aria-pressed={day === date} aria-label={formatDay(day, true)} aria-current={day === today ? 'date' : undefined}>
@@ -307,7 +312,7 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
         </section>)}
         <p className="muted">調理時間の目安 合計{menu.minutes}分 ／ {menu.tools.join('・') || '加熱器具なし'}</p>
         {!slot.preparation && state.settings.adaptiveCookingTime && (()=>{const estimate=estimatedCookingTime(menu,slot,total,cookingTimeEvidence(state,today),true);return estimate.count>=3?<p className="muted">実績からの推定：{estimate.minutes}分（同じ条件の記録 {estimate.count}件）</p>:null})()}
-        <details>
+        <details id="recipe-instructions">
           <summary>材料と作り方</summary>
           {menuParts(recipe, slot.componentIds).map((dish) => <RecipeInstructions key={dish.id} dish={dish} servings={total || 1} />)}
           <ul>{safetyNotes(menu).map((note) => <li key={note}>{note}</li>)}</ul>
@@ -334,7 +339,7 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
         {slot.preparation && (() => {
           const preparation = slot.preparation
           return <>
-            <p><strong>調理済み</strong>{preparation.actualMinutes!==undefined&&` ／ 実際の調理時間 ${preparation.actualMinutes}分`}</p>
+            <p id="meal-record" tabIndex={-1}><strong>調理済み</strong>{preparation.actualMinutes!==undefined&&` ／ 実際の調理時間 ${preparation.actualMinutes}分`}</p>
             {cloudMember && !preparation.locked && <div className="button-row">
               <button type="button" onClick={() => {
                 if (!window.confirm('調理を確定すると在庫の自動取消ができなくなります。続けますか？')) return
@@ -370,7 +375,7 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
           </>
         })()}
       </article>}
-      {shoppingList(state, week, today).length > 0 && <p className="muted">週の不足食材は買い物タブで確認できます。</p>}
+      {shoppingList(state, week, today).length > 0 && <button type="button" onClick={openShopping}>この週の不足食材を買い物で確認</button>}
     </section>
     <ExternalRecipeDrafts state={state} commit={commit}/>
     {!cloudMember && <RecipeLibrary state={state} commit={commit} />}
