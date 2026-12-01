@@ -1,4 +1,4 @@
-import composition from '../../data/food-composition.json'
+import composition from '../../data/food-composition.json' with { type: 'json' }
 import { householdRecipes } from './householdRecipes'
 
 export const meals = ['breakfast', 'lunch', 'dinner', 'bento'] as const

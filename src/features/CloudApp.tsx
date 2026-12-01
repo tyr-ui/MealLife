@@ -8,6 +8,8 @@ import { todayJst } from '../domain/dates'
 import type { State } from '../domain/state'
 import { exportBackup, loadBackup } from '../import/backup'
 import { App } from './App'
+import { archiveBrowserEnabled } from '../data/browserHistory'
+import { ArchiveHistory } from './ArchiveHistory'
 
 let connection: ReturnType<typeof openCloud> | undefined
 
@@ -82,6 +84,7 @@ export function CloudApp() {
 
 function CloudHousehold({ session, local, logout }: { session: CloudSession; local: ReturnType<typeof useHousehold>; logout: () => void }) {
   const cloud = useCloudHousehold(session)
+  const [historyOpen,setHistoryOpen]=useState(false)
   const [creating, setCreating] = useState(false)
   const [issue, setIssue] = useState('')
   const [backup, setBackup] = useState<{ filename: string; state: State }>()
@@ -98,8 +101,9 @@ function CloudHousehold({ session, local, logout }: { session: CloudSession; loc
     finally { setCreating(false) }
   }
 
+  if(historyOpen&&archiveBrowserEnabled())return <ArchiveHistory session={session} back={()=>setHistoryOpen(false)}/>
   if (cloud.saved?.state.members.every(({ sharingReady }) => sharingReady)) {
-    return <App controller={cloud} cloudMember={session.member} cloudConnected={cloud.connected} logout={logout} />
+    return <App controller={cloud} cloudMember={session.member} cloudConnected={cloud.connected} logout={logout} openArchiveHistory={archiveBrowserEnabled()?()=>setHistoryOpen(true):undefined} />
   }
   return <main id="main" tabIndex={-1}>
     <h1>MealLife 共有ベータ</h1>

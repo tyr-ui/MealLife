@@ -1,4 +1,4 @@
-import composition from '../../data/food-composition.json'
+import composition from '../../data/food-composition.json' with { type: 'json' }
 import { foodIds, foods, type FoodId, type Recipe } from './catalog'
 
 export const nutrientLabels = {
