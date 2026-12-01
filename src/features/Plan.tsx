@@ -4,6 +4,7 @@ import { finishCooking, shoppingList, undoCooking } from '../domain/inventory'
 import { getAttendance, getSlot, membersOn, portions, recipeAmounts, saveSlot, statusLabels, statuses, type Slot, type State } from '../domain/state'
 import { availableRecipes, constraints, fillWeek, plannedRecipe, propose } from '../planner/planner'
 import { RecipeLibrary } from './RecipeLibrary'
+import { ExternalRecipeDrafts } from './ExternalRecipeDrafts'
 import { PortionSuggestion } from './PortionSuggestion'
 import { StockFinder } from './StockFinder'
 import { stockRecipeCandidates } from '../planner/stockFinder'
@@ -351,6 +352,7 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
       </article>}
       {shoppingList(state, week, today).length > 0 && <p className="muted">週の不足食材は買い物タブで確認できます。</p>}
     </section>
+    <ExternalRecipeDrafts state={state} commit={commit}/>
     {!cloudMember && <RecipeLibrary state={state} commit={commit} />}
   </>
 }

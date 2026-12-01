@@ -6,6 +6,7 @@ import { externalMealsSchema } from './externalMeals'
 import { activityDaysSchema } from './activity'
 import { wellnessSchema } from './wellness'
 import { recipeLinkSchema } from './recipeLinks'
+import { externalRecipeDraftsSchema } from './externalRecipeDrafts'
 import { allergens, combineMenu, componentCategories, findRecipe, foodIds, locations, meals, tools, type Allergen, type Meal } from './catalog'
 
 export const statuses = ['home', 'out', 'late', 'off', 'unsure', 'travel'] as const
@@ -104,6 +105,7 @@ export const stateSchema = z.strictObject({
   stores: z.array(storeSchema).max(10).optional(),
   priceOffers: z.array(offerSchema).max(600).optional(),
   recipeLinks: z.array(recipeLinkSchema).max(30).optional(),
+  externalRecipeDrafts: externalRecipeDraftsSchema.optional(),
   recipePreferences: z.record(recipeId, z.strictObject({
     favorite: z.boolean(),
     rating: z.number().int().min(1).max(5).nullable(),
