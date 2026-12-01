@@ -523,3 +523,22 @@ it('代替候補は明示した時だけ別食材を検索し、同じ食材を�
  const allergic={...state,members:[{...state.members[0]!,allergens:['鶏肉' as const]},state.members[1]!]}
  expect(stockRecipeCandidates(allergic,slot,monday,['chickenBreast'],false,false,true)).toEqual([])
 });
+
+import {externalRecipeDraftSchema,draftAmounts,draftNutrition} from '../src/domain/externalRecipeDrafts'
+it('外部レシピの材料は元の人数で正規化し、本人が確認した重量だけを試算する',()=>{
+ const draft=externalRecipeDraftSchema.parse({id:uuid(601),title:'参照料理',url:'https://example.com/recipe',sourceServings:3,ingredients:[{food:'rice',grams:450},{food:'egg',grams:150}]})
+ expect(draftAmounts(draft,2)).toEqual([{food:'rice',grams:300},{food:'egg',grams:100}])
+ const kcal=totalNutrient([{recipe:{...findRecipe('natto-rice')!,grams:{rice:150,egg:50}},servings:1}],'kcal')
+ expect(draftNutrition(draft).find(r=>r.key==='kcal')).toMatchObject(kcal)
+ expect(externalRecipeDraftSchema.safeParse({...draft,url:'javascript:alert(1)'}).success).toBe(false)
+ expect(externalRecipeDraftSchema.safeParse({...draft,sourceServings:0}).success).toBe(false)
+ expect(externalRecipeDraftSchema.safeParse({...draft,ingredients:[...draft.ingredients,draft.ingredients[0]]}).success).toBe(false)
+ expect(externalRecipeDraftSchema.safeParse({...draft,ingredients:[{food:'unknown',grams:100}]}).success).toBe(false)
+ const state={...defaultState(),externalRecipeDrafts:[draft]}
+ expect(stateSchema.safeParse(state).success).toBe(true)
+ expect(stateSchema.safeParse({...state,externalRecipeDrafts:[draft,draft]}).success).toBe(false)
+ const split=splitSharedState(state,'m1')
+ expect(joinShared(decodeShared({revision:1,...encodeShared(split.shared,'m1')}),{eaten:[]},'m2').externalRecipeDrafts).toEqual([draft])
+ expect(split.personal).not.toHaveProperty('externalRecipeDrafts')
+ expect(shoppingList(state,monday,monday)).toEqual([])
+});
