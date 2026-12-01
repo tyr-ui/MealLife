@@ -1,0 +1,50 @@
+import { useState } from 'react'
+import { budgetReceiptDraft } from '../domain/budgetReceiptDraft'
+import { foods } from '../domain/catalog'
+import type { Lot, State } from '../domain/state'
+
+export function BudgetReceiptHandoff({state,records}:{state:State;records:Lot[]}){
+ const [selected,setSelected]=useState<string[]>([])
+ const [total,setTotal]=useState('')
+ const [reviewed,setReviewed]=useState(false)
+ const [issue,setIssue]=useState('')
+ const [copied,setCopied]=useState('')
+ const rows=records.filter(r=>r.purchase?.storeId&&r.purchase.spent!==null)
+ let draft:ReturnType<typeof budgetReceiptDraft>|undefined
+ let problem=''
+ if(selected.length&&total.trim()){
+  try{draft=budgetReceiptDraft(state,selected,Number(total))}
+  catch(e){problem=e instanceof Error?e.message:'購入情報を確認してください。'}
+ }
+ // Confirmation is tied to the exact preview, including changes from another device.
+ const signature=draft?JSON.stringify([selected,draft]):''
+ const [confirmedSignature,setConfirmedSignature]=useState('')
+ const confirmed=reviewed&&signature!==''&&confirmedSignature===signature
+ async function copy(value:string,label:string){
+  setIssue('');setCopied('')
+  try{await navigator.clipboard.writeText(value);setCopied(label+'をコピーしました。')}
+  catch{setIssue('コピーできませんでした。表示欄を長押しして手動でコピーしてください。')}
+ }
+ return <details>
+  <summary>共通家計簿へレシート情報を渡す</summary>
+  <p>元のレシート1枚に対応する、税込の実支払額を登録済みの食材だけを選択します。購入日・店舗が同じでも別の会計は混ぜないでください。</p>
+  <p className="muted">先に家計簿でカード通知・既存明細を確認してください。同じ支出があれば新規登録せず、食費内訳だけを修正します。通知が未着なら確定明細と照合してから登録してください。</p>
+  {rows.length===0?<p>購入先・金額を登録済みの食材がありません。</p>:<fieldset><legend>レシートに対応する購入記録</legend>
+   {rows.map(row=><label key={row.id} className="check"><input type="checkbox" checked={selected.includes(row.id)} onChange={e=>{const checked=e.currentTarget.checked;setSelected(old=>checked?[...old,row.id]:old.filter(id=>id!==row.id));setReviewed(false);setCopied('')}}/>{new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',month:'numeric',day:'numeric'}).format(new Date(row.at))} {state.stores?.find(s=>s.id===row.purchase?.storeId)?.name??'店舗不明'} ／ {foods[row.foodId].name} {row.purchase?.spent}円</label>)}
+  </fieldset>}
+  <label>元のレシートの支払総額（税込円）<input type="number" min={1} max={100000000} step={1} value={total} onChange={e=>{setTotal(e.currentTarget.value);setReviewed(false);setCopied('')}}/></label>
+  {problem&&<p role="alert">{problem}</p>}
+  {draft&&<>
+   <p>{draft.date} ／ {draft.store}</p><p>支払総額 {draft.receiptTotal.toLocaleString('ja-JP')}円 ／ 食費内訳 {draft.foodSubtotal.toLocaleString('ja-JP')}円 ／ その他・未分類 {draft.unallocated.toLocaleString('ja-JP')}円</p>
+   <label className="check"><input type="checkbox" checked={confirmed} onChange={e=>{setReviewed(e.currentTarget.checked);setConfirmedSignature(signature);setCopied('')}}/>元のレシートで日付・店舗・税込支払総額・値引き後の食費内訳を確認した</label>
+   {confirmed&&<>
+    <label>家計簿のレシート文字認識欄用<textarea readOnly rows={2} value={draft.text}/></label>
+    <button type="button" onClick={()=>void copy(draft.text,'日付・支払総額')}>日付・支払総額をコピー</button>
+    <label>既存明細の内訳確認用メモ<textarea readOnly rows={3} value={draft.memo}/></label>
+    <button type="button" onClick={()=>void copy(draft.memo,'食費内訳メモ')}>食費内訳メモをコピー</button>
+   </>}
+  </>}
+  {copied&&<p role="status">{copied}</p>}{issue&&<p role="alert">{issue}</p>}
+  <p className="muted">家計簿へ直接保存する機能ではありません。コピーした内容を家計簿で確認し、店舗名・費目・金額を確定してください。日用品等を含む場合は残額も正しく分類してください。コピー内容はOSのクリップボードに残る場合があります。</p>
+ </details>
+}
