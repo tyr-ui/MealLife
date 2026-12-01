@@ -210,8 +210,8 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
     <section className="panel">
       <h2>料理</h2>
       {!slot.preparation && date >= today && <>
-        {!slot.fixed&&!slot.guests&&total>0&&<StockFinder key={date+meal} state={state} slot={slot} today={today} choose={(id,required,onlyStock,allowAlternatives)=>void changePlan((previous,latest)=>{
-          if(!stockRecipeCandidates(latest,previous,today,required,onlyStock,false,allowAlternatives).some(row=>row.recipe.id===id))throw Error('在庫または献立の条件が変わりました。候補を確認してください。')
+        {!slot.fixed&&!slot.guests&&total>0&&<StockFinder key={date+meal} state={state} slot={slot} today={today} choose={(id,required,onlyStock,allowAlternatives,preferTimed)=>void changePlan((previous,latest)=>{
+          if(!stockRecipeCandidates(latest,previous,today,required,onlyStock,false,allowAlternatives,preferTimed).some(row=>row.recipe.id===id))throw Error('在庫または献立の条件が変わりました。候補を確認してください。')
           return {...previous,recipeId:id,componentIds:[]}
         })}/>}
         <label>主菜・一皿料理
