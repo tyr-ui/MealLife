@@ -1,6 +1,7 @@
 import { foods, mealLabels, type Meal } from '../domain/catalog'
 import { formatDay } from '../domain/dates'
 import { homeReminders } from '../domain/homeReminders'
+import { CalendarReminders } from './CalendarReminders'
 import type { State } from '../domain/state'
 
 export function HomeReminders({state,today,openPlan,openShopping,openStock}:{state:State;today:string;openPlan:(meal:Meal)=>void;openShopping:()=>void;openStock:()=>void}){
@@ -41,5 +42,6 @@ export function HomeReminders({state,today,openPlan,openShopping,openStock}:{sta
    <p className="muted">7日以内に最終予定日を迎える食材です。必要な場合は買い物画面で追加登録してください。既に全量を食べた予定・取消済みの予定は表示しません。</p>
   </section>}
   <button type="button" onClick={openShopping}>買い物メモへ</button>
+  <CalendarReminders today={today}/>
  </section>
 }
