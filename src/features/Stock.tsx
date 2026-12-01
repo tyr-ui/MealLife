@@ -8,6 +8,7 @@ import type { ScreenProps } from './context'
 import { PriceComparison } from './PriceComparison'
 import { PurchaseHistory } from './PurchaseHistory'
 import { WeekNavigation } from './Plan'
+import { UsageInsights } from './UsageInsights'
 import { PackUseUpPlanner } from './PackUseUpPlanner'
 import { WeeklySnackPlans } from './WeeklySnackPlans'
 
@@ -36,6 +37,7 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek }:
     <WeeklySnackPlans state={state} commit={commit} week={week} today={today} cloudMember={cloudMember}/>
     <PriceComparison state={state} commit={commit} week={week} today={today} needs={items} future={shoppingList(state, addDays(week, 7), today)} />
     <PurchaseHistory state={state} commit={commit} week={week} />
+    <UsageInsights state={state} today={today}/>
   </>
 }
 
