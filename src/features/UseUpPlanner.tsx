@@ -1,0 +1,57 @@
+import { useState } from 'react'
+import { foods, mealLabels } from '../domain/catalog'
+import { formatDay, todayJst } from '../domain/dates'
+import { expiryForecast } from '../domain/inventory'
+import { useUpPreview } from '../planner/useUpPreview'
+import type { ScreenProps } from './context'
+
+type Preview=ReturnType<typeof useUpPreview>['preview']
+
+export function UseUpPlanner({state,today,commit}:Pick<ScreenProps,'state'|'today'|'commit'>){
+ const targets=expiryForecast(state,today).filter(row=>!row.passed&&row.left!==null&&row.left>0)
+ const [selected,setSelected]=useState('')
+ const [snapshot,setSnapshot]=useState<{source:typeof state;today:string;preview:Preview}|null>(null)
+ const [issue,setIssue]=useState('')
+ const [busy,setBusy]=useState(false)
+ const lotId=targets.some(row=>row.lot.id===selected)?selected:targets[0]?.lot.id??''
+ const preview=snapshot?.source===state&&snapshot.today===today&&snapshot.preview.lotId===lotId?snapshot.preview:null
+ function calculate(){
+  setIssue('')
+  try{setSnapshot({source:state,today,preview:useUpPreview(state,today,lotId).preview})}
+  catch(error){setSnapshot(null);setIssue(error instanceof Error?error.message:'提案を作れませんでした。')}
+ }
+ async function apply(){
+  if(!preview||!preview.proposed.length||busy)return
+  if(!window.confirm('表示された空き食事枠へ献立を登録します。追加で不足する食材も確認しましたか？'))return
+  setBusy(true);setIssue('')
+  try{
+   const saved=await commit(latest=>{
+    if(todayJst()!==today)throw Error('日付が変わりました。再試算してください。')
+    const result=useUpPreview(latest,today,lotId)
+    if(JSON.stringify(result.preview)!==JSON.stringify(preview))throw Error('在庫・献立・食事条件が変わりました。再試算してください。')
+    return {state:result.state,message:'使い切り献立を空き枠へ登録しました。'}
+   })
+   if(saved)setSnapshot(null)
+  }finally{setBusy(false)}
+ }
+ return <details>
+  <summary>期限が近い食材を使い切る献立</summary>
+  <p className="muted">今日から7日以内に期限を迎える、予定後も数量が残る食材を対象に、期限までの空き食事枠へ最大3食を試算します。既存献立は変更せず、食事制約と栄養上限を考慮します。主料理のみを提案します。</p>
+  {targets.length===0?<p>対象となる数量・期限が分かる食材はありません。</p>:<>
+   <label>使い切りたい食材<select value={lotId} disabled={busy} onChange={event=>{setSelected(event.currentTarget.value);setSnapshot(null);setIssue('')}}>{targets.map(row=><option key={row.lot.id} value={row.lot.id}>{foods[row.lot.foodId].name} ／ {formatDay(row.lot.expiry!.date)} ／ 残り見込み {row.left}g</option>)}</select></label>
+   <button type="button" disabled={busy} onClick={calculate}>使い切り献立を試算</button>
+   {snapshot&&!preview&&<p>データが変わりました。再試算してください。</p>}
+   {preview&&<>
+    <p>期限までの残り見込み：{preview.before}g → {preview.after}g</p>
+    {!preview.proposed.length?<p>現在の空き枠・食事条件では、残量を減らせる主料理が見つかりませんでした。</p>:<>
+     <ul>{preview.proposed.map(row=><li key={row.date+row.meal}>{formatDay(row.date)} {mealLabels[row.meal]}：{row.name}（対象ロットの残量を{row.used}g減らす見込み）</li>)}</ul>
+     <h3>追加で不足する食材（今後7日間の概算）</h3>
+     {preview.extra.length?<ul>{preview.extra.map(row=><li key={row.foodId}>{foods[row.foodId].name} {row.grams}g</li>)}</ul>:<p>登録済みの在庫・予定に対して、新たな不足量はありません。</p>}
+     <button type="button" disabled={busy} onClick={()=>void apply()}>確認して空き枠へ登録</button>
+    </>}
+   </>}
+  </>}
+  {issue&&<p role="alert">{issue}</p>}
+  <p className="muted">試算は登録された期限と数量に基づきます。食材の安全性を保証するものではありません。商品表示と保存状態を確認してください。実際の在庫減算は調理記録時に行います。</p>
+ </details>
+}
