@@ -17,11 +17,12 @@
     "test:firebase": "firebase emulators:exec --only firestore --project demo-meallife \"vitest run --config vitest.emulator.config.ts\"",
     "build:hosting": "tsc -b && node scripts/build-hosting.mjs",
     "deploy:beta": "node scripts/deploy-beta.mjs",
-    "test:beta": "node scripts/build-emulator.mjs && firebase emulators:exec --only auth,firestore,hosting --project demo-meallife \"playwright test --config playwright.firebase.config.ts\"",
+    "test:beta": "npm run test:beta:prepared",
     "prepare:ocr": "node scripts/prepare-ocr.mjs",
     "prebuild": "npm run prepare:ocr",
     "prebuild:hosting": "npm run prepare:ocr",
-    "pretest:beta": "npm run prepare:ocr"
+    "pretest:beta": "npm run prepare:ocr",
+    "test:beta:prepared": "node scripts/build-emulator.mjs && firebase emulators:exec --only auth,firestore,hosting --project demo-meallife \"playwright test --config playwright.firebase.config.ts\""
   },
   "dependencies": {
     "firebase": "13.4.0",
