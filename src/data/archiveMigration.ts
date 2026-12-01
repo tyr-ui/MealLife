@@ -6,9 +6,21 @@ import { cloudReferences,type CloudSession } from './cloud'
 import { parseArchiveManifest,restoreArchiveSnapshots,verifyArchiveManifest,type ArchiveSnapshot } from './archiveSnapshot'
 import { decodeShared,decodePersonal,encodeShared,dataJson,personalLimit,sharedDocumentSchema } from './sharedState'
 import { stateSchema } from '../domain/state'
-import { appendGeneration } from './generationHistory'
+import { appendGeneration,parseGenerationIndex,activeGenerationIndex } from './generationHistory'
 
 const consentSchema=z.strictObject({mode:z.literal('consent'),trial:z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),cutoff:z.iso.date()})
+const rolloverSchema=z.strictObject({mode:z.literal('rolloverConsent'),trial:z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),cutoff:z.iso.date(),next:z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),nextCutoff:z.iso.date(),index:z.unknown()})
+const migrationSchema=z.discriminatedUnion('mode',[consentSchema,rolloverSchema])
+function migrationPlan(value:unknown,id:string){
+ const lock=migrationSchema.parse(value)
+ if(lock.mode==='consent'){
+  if(lock.trial!==id)throw Error('移行承認の対象が一致しません。')
+  return {lock,cutoff:lock.cutoff,previous:undefined,index:appendGeneration(undefined,{id,cutoff:lock.cutoff})}
+ }
+ if(lock.next!==id)throw Error('繰越の対象が一致しません。')
+ const index=activeGenerationIndex({mode:'daily',trial:lock.trial,cutoff:lock.cutoff,index:parseGenerationIndex(lock.index)})
+ return {lock,cutoff:lock.nextCutoff,previous:lock.trial,index:appendGeneration(index,{id,cutoff:lock.nextCutoff})}
+}
 function refs(session:CloudSession,id:string){
  if(session.db.app.options.projectId!=='demo-meallife'||!/^[a-zA-Z0-9_-]{1,64}$/.test(id))throw Error('移行承認はエミュレーター専用です。')
  const {db,household,uid}=session
@@ -39,28 +51,30 @@ const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b)
 // Each authenticated member restores and verifies only their own archive.
 // The owner creates the common seed; each user writes their private seed and
 // private approval together. No client reads the other member's private data.
-export async function approveInitialMigration(session:CloudSession,id:string){
+async function approveMigration(session:CloudSession,id:string,mode:'consent'|'rolloverConsent'){
  const r=refs(session,id)
- const lock=consentSchema.parse((await getDocFromServer(r.lock)).data())
- if(lock.trial!==id)throw Error('移行承認の対象が一致しません。')
+ const plan=migrationPlan((await getDocFromServer(r.lock)).data(),id)
+ const {lock,cutoff,previous}=plan
+ if(lock.mode!==mode)throw Error('移行承認の段階が一致しません。')
+ const source=previous?{shared:refs(session,previous).sharedTarget,personal:refs(session,previous).personalTarget}:r.source
  const [shared,personal]=await Promise.all([readSnapshot(r.sharedArchive),readSnapshot(r.personalArchive)])
- if(shared.manifest.cutoff!==lock.cutoff||personal.manifest.cutoff!==lock.cutoff)throw Error('移行基準日が一致しません。')
+ if(shared.manifest.cutoff!==cutoff||personal.manifest.cutoff!==cutoff)throw Error('移行基準日が一致しません。')
  const restored=await restoreArchiveSnapshots(shared,personal,session.member)
  const [sharedHeader,personalHeader]=await Promise.all([verifyArchiveManifest(shared.manifest,'shared'),verifyArchiveManifest(personal.manifest,'personal')])
  return runTransaction(session.db,async tx=>{
-  const [currentLock,a,b,sharedTarget,personalTarget,approval]=await Promise.all([tx.get(r.lock),tx.get(r.source.shared),tx.get(r.source.personal),tx.get(r.sharedTarget),tx.get(r.personalTarget),tx.get(r.approval)])
-  if(!same(consentSchema.parse(currentLock.data()),lock))throw Error('移行承認の状態が変更されました。')
+  const [currentLock,a,b,sharedTarget,personalTarget,approval]=await Promise.all([tx.get(r.lock),tx.get(source.shared),tx.get(source.personal),tx.get(r.sharedTarget),tx.get(r.personalTarget),tx.get(r.approval)])
+  if(!same(migrationPlan(currentLock.data(),id).lock,lock))throw Error('移行承認の状態が変更されました。')
   const original=sharedDocumentSchema.parse(a.data()),own=decodePersonal(b.data()?.json),privateRevision=b.data()?.revision??0
   if(original.revision!==shared.manifest.sourceRevision||privateRevision!==personal.manifest.sourceRevision||!same(decodeShared(original),restored.shared)||!same(own,restored.personal))throw Error('元データが更新されています。新しい移行候補が必要です。')
   const active=stateSchema.parse(sharedHeader.header.active)
   const common={revision:1,...encodeShared(active,session.member,original),m1:original.m1,m2:original.m2}
   decodeShared(common)
   const ownSeed={revision:1,json:dataJson(decodePersonal(JSON.stringify(personalHeader.header.active)),personalLimit)}
-  const marker={trial:id,cutoff:lock.cutoff,sharedRevision:original.revision,sourceRevision:privateRevision}
+  const marker={trial:id,cutoff,sharedRevision:original.revision,sourceRevision:privateRevision,...(previous?{sourceTrial:previous}:{})}
   const sameShared=sharedTarget.exists()&&same(sharedDocumentSchema.parse(sharedTarget.data()),sharedDocumentSchema.parse(common))
   if(approval.exists()){
    const saved=approval.data()!,seed=personalTarget.data()
-   if(Object.keys(saved).length!==4||saved.trial!==marker.trial||saved.cutoff!==marker.cutoff||saved.sharedRevision!==marker.sharedRevision||saved.sourceRevision!==marker.sourceRevision||!sameShared||seed?.revision!==ownSeed.revision||seed?.json!==ownSeed.json)throw Error('保存済み承認と移行候補が一致しません。')
+   if(Object.keys(saved).length!==Object.keys(marker).length||saved.sourceTrial!==previous||saved.trial!==marker.trial||saved.cutoff!==marker.cutoff||saved.sharedRevision!==marker.sharedRevision||saved.sourceRevision!==marker.sourceRevision||!sameShared||seed?.revision!==ownSeed.revision||seed?.json!==ownSeed.json)throw Error('保存済み承認と移行候補が一致しません。')
    return {approved:true as const,alreadyApproved:true}
   }
   if(personalTarget.exists())throw Error('承認されていない本人文書が存在します。')
@@ -76,15 +90,19 @@ export async function approveInitialMigration(session:CloudSession,id:string){
 
 // Rules, not a client-side flag, require both current approvals and seeds.
 // Keep the old documents immutable once activated; no rollback by unlocking.
-export async function activateInitialMigration(session:CloudSession,id:string){
+async function activateMigration(session:CloudSession,id:string,mode:'consent'|'rolloverConsent'){
  const r=refs(session,id)
  if(session.member!=='m1')throw Error('世帯管理者が切替を実行してください。')
  await getDocFromServer(r.lock)
  return runTransaction(session.db,async tx=>{
   const snapshot=await tx.get(r.lock)
-  const lock=consentSchema.parse(snapshot.data())
-  if(lock.trial!==id)throw Error('切替対象が一致しません。')
-  const index=appendGeneration(undefined,{id,cutoff:lock.cutoff})
-  tx.set(r.lock,{mode:'daily',trial:id,cutoff:lock.cutoff,index})
+  const {lock,cutoff,index}=migrationPlan(snapshot.data(),id)
+  if(lock.mode!==mode)throw Error('切替対象が一致しません。')
+  tx.set(r.lock,{mode:'daily',trial:id,cutoff,index})
  },{maxAttempts:3})
 }
+
+export const approveInitialMigration=(session:CloudSession,id:string)=>approveMigration(session,id,'consent')
+export const activateInitialMigration=(session:CloudSession,id:string)=>activateMigration(session,id,'consent')
+export const approveRolloverMigration=(session:CloudSession,id:string)=>approveMigration(session,id,'rolloverConsent')
+export const activateRolloverMigration=(session:CloudSession,id:string)=>activateMigration(session,id,'rolloverConsent')
