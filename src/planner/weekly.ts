@@ -1,3 +1,5 @@
+import { eligibleSnackPlans } from '../domain/snackPlans'
+import { snackPlanTotal } from '../domain/snackNutrition'
 import { allocate, inventoryPool } from '../domain/allocation'
 import { foodIds, foods, type Recipe } from '../domain/catalog'
 import { totalNutrient } from '../domain/composition'
@@ -64,11 +66,12 @@ export function evaluateWeek(state: State, entries: WeekEntry[], start: string, 
       return [{ recipe, servings, date: slot.date }]
     })
     const outside = (member.externalMeals ?? []).filter(row => row.date >= start && row.date <= end && row.date <= today)
-    if (!meals.length && !outside.length) continue
+    const snacks = eligibleSnackPlans(state,member,start,end,today)
+    if (!meals.length && !outside.length && !snacks.length) continue
     for (const key of targetNutrients) {
       const target = periodTarget(member,key,weekDates(start))
       if (!target) continue
-      const total = combinedTotal(totalNutrient(meals, key), externalTotal(outside,key))
+      const total = combinedTotal(combinedTotal(totalNutrient(meals, key), externalTotal(outside,key)),snackPlanTotal(snacks,key))
       if (total.value !== null && !total.missing) {
         weeklyDeviation += targetDeviation(target, total.value, 7)
         measurements++
@@ -77,7 +80,7 @@ export function evaluateWeek(state: State, entries: WeekEntry[], start: string, 
       }
       if (!('max' in target)) continue
       for (const date of weekDates(start)) {
-        const amount = combinedTotal(totalNutrient(meals.filter((meal) => meal.date === date), key),externalTotal(outside.filter(row=>row.date===date),key))
+        const amount = combinedTotal(combinedTotal(totalNutrient(meals.filter((meal) => meal.date === date), key),externalTotal(outside.filter(row=>row.date===date),key)),snackPlanTotal(snacks.filter(row=>row.date===date),key))
         // Even the known subtotal may already exceed the upper bound.
         const dayTarget=activityTarget(member,key,date)
         if(!dayTarget||!('max' in dayTarget))continue
