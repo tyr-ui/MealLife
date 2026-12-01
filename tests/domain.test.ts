@@ -436,3 +436,19 @@ it('体重記録は日別に置換し、十分な記録がある場合だけ7日
  expect(joinShared(pub,split.personal,'m1').members[0]!.wellness).toEqual(profile);
  expect(joinShared(pub,{eaten:[]},'m2').members[0]!.wellness).toBeUndefined();
 });
+
+import {estimateEnergy,portionSuggestion} from '../src/domain/energyEstimate'
+it('成人の安静時・維持エネルギーは参考値で、入力範囲外を拒否する',()=>{
+ const input={age:30,heightCm:170,weightKg:60,coefficient:'male',factor:1.5}
+ expect(estimateEnergy(input)).toEqual({resting:1518,maintenance:2300})
+ expect(estimateEnergy({...input,coefficient:'female'})?.resting).toBe(1352)
+ expect(estimateEnergy({...input,age:17})).toBeUndefined()
+ expect(estimateEnergy({...input,factor:3})).toBeUndefined()
+});
+it('料理全体の分量を0.25人前単位で試算し、範囲外を明示する',()=>{
+ const recipe=findRecipe('natto-rice')!,kcal=totalNutrient([{recipe,servings:1}],'kcal').value!;
+ expect(portionSuggestion(recipe,kcal*1.5)).toMatchObject({servings:1.5,limited:false})
+ expect(portionSuggestion(recipe,kcal*0.25)).toMatchObject({servings:0.5,limited:true})
+ expect(portionSuggestion(recipe,0)).toBeUndefined()
+ expect(portionSuggestion(recipe,kcal*1.5)?.protein).toBeCloseTo(totalNutrient([{recipe,servings:1.5}],'protein').value!)
+});
