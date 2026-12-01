@@ -6,6 +6,7 @@ import { addDays, weekDates } from '../domain/dates'
 import { pricesWithHistory } from '../domain/pricing'
 import { portions, recipeAmounts, type Slot, type State } from '../domain/state'
 import { targetDeviation, targetNutrients } from '../domain/targets'
+import {activityTarget,periodTarget} from '../domain/activity'
 import { comparisonTolerance, scoreWeights } from './score'
 
 export type WeekEntry = { slot: Slot; recipe: Recipe }
@@ -65,7 +66,7 @@ export function evaluateWeek(state: State, entries: WeekEntry[], start: string, 
     const outside = (member.externalMeals ?? []).filter(row => row.date >= start && row.date <= end && row.date <= today)
     if (!meals.length && !outside.length) continue
     for (const key of targetNutrients) {
-      const target = member.nutritionTargets[key]
+      const target = periodTarget(member,key,weekDates(start))
       if (!target) continue
       const total = combinedTotal(totalNutrient(meals, key), externalTotal(outside,key))
       if (total.value !== null && !total.missing) {
@@ -78,7 +79,9 @@ export function evaluateWeek(state: State, entries: WeekEntry[], start: string, 
       for (const date of weekDates(start)) {
         const amount = combinedTotal(totalNutrient(meals.filter((meal) => meal.date === date), key),externalTotal(outside.filter(row=>row.date===date),key))
         // Even the known subtotal may already exceed the upper bound.
-        const excess = amount.value === null ? 0 : Math.max(0, amount.value / target.max - 1)
+        const dayTarget=activityTarget(member,key,date)
+        if(!dayTarget||!('max' in dayTarget))continue
+        const excess = amount.value === null ? 0 : Math.max(0, amount.value / dayTarget.max - 1)
         dailyLimits[`${member.id}/${date}/${key}`] = { excess, missing: amount.missing }
         dailyExcess += excess
       }

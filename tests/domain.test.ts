@@ -380,3 +380,33 @@ it('外食のエネルギーが判明した場合だけ当日の目標に対す�
  state.members[0]!.externalMeals=[meal];expect(stats()).toBeCloseTo(0.5);
  state.members[0]!.externalMeals=[{...meal,amounts:{}}];expect(stats()).toBeCloseTo(0.5);
 });
+
+import {activityTarget,periodTarget,activityDaysSchema} from '../src/domain/activity'
+it('活動日だけ本人が指定した追加目標を反映し、上限のみ・他栄養素・他人は変えない',()=>{
+ const state=defaultState(),member=state.members[0]!,tomorrow=addDays(monday,1);
+ member.nutritionTargets={kcal:{kind:'range',min:2000,max:2200},protein:{kind:'min',min:80},salt:{kind:'max',max:6}};
+ member.activityDays=[{date:monday,kind:'training',extraKcal:300}];
+ expect(activityTarget(member,'kcal',monday)).toEqual({kind:'range',min:2300,max:2500});
+ expect(activityTarget(member,'kcal',tomorrow)).toEqual(member.nutritionTargets.kcal);
+ expect(periodTarget(member,'kcal',[monday,tomorrow])).toEqual({kind:'range',min:2150,max:2350});
+ expect(activityTarget(member,'protein',monday)).toEqual(member.nutritionTargets.protein);
+ expect(activityTarget(state.members[1]!,'kcal',monday)).toBeUndefined();
+ expect(activityTarget({...member,nutritionTargets:{kcal:{kind:'max',max:2200}}},'kcal',monday)).toEqual({kind:'max',max:2200});
+ expect(activityDaysSchema.safeParse([...member.activityDays,...member.activityDays]).success).toBe(false);
+ expect(activityDaysSchema.safeParse([{date:monday,kind:'training',extraKcal:-1}]).success).toBe(false);
+ const split=splitSharedState(state,'m1');
+ expect(JSON.stringify(split.shared)).not.toContain('activityDays');
+ expect(joinShared(decodeShared({revision:1,...encodeShared(split.shared,'m1')}),split.personal,'m1').members[0]!.activityDays).toEqual(member.activityDays);
+});
+it('活動日のエネルギー範囲が候補の上限評価と日別警告に反映される',()=>{
+ const state=defaultState(),member=state.members[0]!,recipe=findRecipe('natto-rice')!,slot=getSlot(state,monday,'dinner');
+ const kcal=totalNutrient([{recipe,servings:1}],'kcal').value!;
+ member.nutritionTargets={kcal:{kind:'range',min:kcal/4,max:kcal/2}};
+ const stats=()=>scoreRecipe(state,slot,recipe,scoreContext(state,slot,[],monday));
+ expect(stats().dailyExcess).toBeGreaterThan(0);
+ member.activityDays=[{date:monday,kind:'training',extraKcal:Math.ceil(kcal/2)}];
+ expect(stats().dailyExcess).toBe(0);
+ const selected={...slot,recipeId:recipe.id},planned=saveSlot(state,selected);
+ expect(nutritionWeek(planned,monday,monday,member).dailyLimitAlerts).toEqual([]);
+ expect(evaluateWeek(planned,[{slot:selected,recipe}],monday,monday).dailyExcess).toBe(0);
+});
