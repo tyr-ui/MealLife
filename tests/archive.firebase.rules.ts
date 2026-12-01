@@ -248,7 +248,6 @@ it('次の世代へ古い記録を繰り越しても元の履歴と個人記録�
  const first='roll-first',second='roll-second'
  await saveArchiveTrial(owner,first,today)
  await saveOwnArchiveTrial(partner,first,today)
- const lock=(db:Firestore)=>doc(db,'households',group,'migrationControl','lock')
  async function install(id:string,a:Awaited<ReturnType<typeof prepareDailySeed>>,b:Awaited<ReturnType<typeof prepareDailySeed>>){
   expect(a.shared).toEqual(b.shared)
   await emulator.withSecurityRulesDisabled(async ctx=>{
@@ -256,7 +255,7 @@ it('次の世代へ古い記録を繰り越しても元の履歴と個人記録�
    await setDoc(doc(db,dailyReferences(owner,id).shared.path),a.shared)
    await setDoc(doc(db,dailyReferences(owner,id).personal.path),a.personal)
    await setDoc(doc(db,dailyReferences(partner,id).personal.path),b.personal)
-   await setDoc(lock(db),{trial:id,mode:'daily',cutoff:a.cutoff})
+   await setDoc(doc(db,'households',group,'migrationControl','lock'),{trial:id,mode:'daily',cutoff:a.cutoff})
   })
  }
  await install(first,await prepareDailySeed(owner,first),await prepareDailySeed(partner,first))
@@ -269,7 +268,7 @@ it('次の世代へ古い記録を繰り越しても元の履歴と個人記録�
  const before=await readDailyTrial(owner,first)
  await expect(prepareRollover(owner,first,second,'2027-04-01')).rejects.toThrow('保守停止')
  await emulator.withSecurityRulesDisabled(async ctx=>{
-  await setDoc(lock(ctx.firestore()),{trial:first,next:second,mode:'rollover',cutoff:'2026-09-02'})
+  await setDoc(doc(ctx.firestore(),'households',group,'migrationControl','lock'),{trial:first,next:second,mode:'rollover',cutoff:'2026-09-02'})
  })
  await expect(updateDailyTrial(owner,first,before.revisions,state=>({state}))).rejects.toThrow('有効ではありません')
  await expect(prepareRollover(owner,first,second,today)).rejects.toThrow('基準日')
