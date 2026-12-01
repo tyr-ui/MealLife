@@ -23,7 +23,7 @@
 
 - [ ] 特売情報の優先方針：チラシ画像OCRより許諾済みデータの直接取得を優先。利用許可を確認した公開HTTPS JSONフィードを本人操作で取得し、既存の価格取込へ渡す。CORSを尊重し、認証・クエリ・リダイレクト・外部プロキシなし、15秒・300KB・10万文字上限。URLの永続保存、定期巡回、実提供元の専用アダプタは未対応。テスト4件追加、CI未確認。2026-12-01調査：トクバイの一般向け公開API・個人アプリへの自動取得許諾は未確認（https://kufu.jp/terms/tokubai 第13・14条）。Shufoo! AIは法人向けで無料API未確認（https://biz.shufoo.net/news/news_release/24052/）。トクレピは2026-11-26にメディア向け無償データ提供を発表したが個人アプリ・機械取得の条件未確認（https://zero-press.net/p/r-mwxhj1h0wb6z）。提供元の明示許可とサンプル・店舗対応・価格/期限仕様を確認してから専用連携を実装する。実データ取得は未検証。
 
-- [ ] ヘルスケア連携第一段階：iPhoneのショートカット等で作成した日別集計（version/date/steps/activeKcalのみ）をJSON貼付して一時表示。未来日、不正な数値、追加の個人情報は拒否し、欠損とゼロを区別。普段のアクティブエネルギーとの差を参考表示し、本人が従来の活動フォームで調整値を決める。生データの保存・送信なし、自動摂取目標変更なし。Apple公式 https://developer.apple.com/documentation/healthkit/setting-up-healthkit 、https://support.apple.com/ja-jp/guide/shortcuts/-apd3c845e881/ios 。ショートカットの実機作成・重複のない日別集計・自動受渡しは未確認。単体テスト3件追加、CI未確認。
+- [ ] 特売テキスト取込：許諾済みメール・ページ等からコピーし、明示的な「食材名 300g 税込298円」形式へ整えた1〜50行を既存の価格JSONへ変換。販売単位の可食部重量・税込総額・共通期限・出典URL・対象店舗の本人確認が必要。100g当たり価格・税抜・曖昧な食品名は拒否。実メールのフォーマット未確認、自動接続・定期取得なし。トクバイ公式のメール配信（https://tokubai.co.jp/helps）、トクレピ11月27日発表の545店舗・通常月額480円（https://zero-press.net/p/r-mwyzicnnrylt）、メディア向け無償提供窓口（https://zero-press.net/p/r-mwxhj1h0wb6z）を確認。個人アプリ向け提供許諾・価格API未確認。単体テスト3件追加、CI未確認。
 
 ## 検証
 
@@ -138,3 +138,5 @@
 ## 特売価格データの取込
 - 利用許可済みJSONを選択済み店舗へ最大50件一括取込。既存の価格スキーマで可食部g・税込価格・有効期限・出典URLを検証し、プレビュー後に明示保存。確認済み指定は本人の選択のみ。期限切れ、未来確認日、重複、既存同一日価格の上書き、履歴600件超過は拒否。既存の献立・購入先比較に連動し、新規保存形式や依存はなし。
 - 公開特売APIの無償利用許諾は確認できていない。Shufoo!の利用条件・楽天ウェブサービスのAPI仕様を確認。楽天市場のAPIは実店舗の特売・会員クーポンの代替ではない。https://www.shufoo.net/contents/notice/20250604_1.html 、https://webservice.rakuten.co.jp/index.php/documentation/ichiba-product-search 。自動取得、クーポン自動適用、OCRは未対応。実店舗価格・CI・iPhone実機は確認前。
+
+- [ ] ヘルスケア連携第一段階：iPhoneのショートカット等で作成した日別集計（version/date/steps/activeKcalのみ）をJSON貼付して一時表示。未来日、不正な数値、追加の個人情報は拒否し、欠損とゼロを区別。普段のアクティブエネルギーとの差を参考表示し、本人が従来の活動フォームで調整値を決める。生データの保存・送信なし、自動摂取目標変更なし。Apple公式 https://developer.apple.com/documentation/healthkit/setting-up-healthkit 、https://support.apple.com/ja-jp/guide/shortcuts/-apd3c845e881/ios 。ショートカットの実機作成・重複のない日別集計・自動受渡しは未確認。単体テスト3件追加、CI未確認。
