@@ -8,7 +8,7 @@ import { findRecipe } from '../src/domain/catalog'
 import { finishCooking, recordPurchase, shoppingList } from '../src/domain/inventory'
 import { defaultState,getSlot,saveSlot,recipeAmounts,type Lot } from '../src/domain/state'
 import { saveArchiveTrial,readArchiveTrial,readArchiveTrialMonth,saveOwnArchiveTrial,verifyOwnArchiveTrial } from './support/archiveEmulator'
-import { dailyReferences,prepareDailySeed,readDailyTrial,updateDailyTrial,prepareRollover } from './support/dailyEmulator'
+import { dailyReferences,prepareDailySeed,readDailyTrial,updateDailyTrial,prepareRollover,readGenerationMonth } from './support/dailyEmulator'
 import { archiveTestRules } from './support/archiveTrialRules'
 
 const group='archive-test-household',today='2026-12-01'
@@ -288,4 +288,16 @@ it('次の世代へ古い記録を繰り越しても元の履歴と個人記録�
  await expect(updateDailyTrial(owner,first,before.revisions,state=>({state}))).rejects.toThrow('有効ではありません')
  await updateDailyTrial(owner,second,next.revisions,state=>({state:saveSlot(state,{...getSlot(state,'2027-04-01','dinner'),recipeId:'natto-rice'})}))
  expect(getSlot((await readDailyTrial(partner,second)).state,'2027-04-01','dinner').recipeId).toBe('natto-rice')
+ const chain=[{id:first,cutoff:'2026-09-02'},{id:second,cutoff:'2027-01-01'}]
+ const may=await readGenerationMonth(owner,chain,'2026-05')
+ expect(may.shared.slots.map(s=>s.date)).toEqual(['2026-05-01'])
+ const december=await readGenerationMonth(owner,chain,'2026-12')
+ expect(december.shared.slots.map(s=>s.date)).toEqual([today])
+ expect(december.personal.activityDays).toEqual([{date:today,kind:'usual',extraKcal:0}])
+ expect((await readGenerationMonth(partner,chain,'2026-12')).personal.activityDays).toEqual([{date:today,kind:'training',extraKcal:100}])
+ const april=await readGenerationMonth(owner,chain,'2027-04')
+ expect(april.shared.slots.map(s=>s.date)).toEqual(['2027-04-01'])
+ await expect(readGenerationMonth(owner,[...chain].reverse(),'2026-12')).rejects.toThrow('順序')
+ await expect(readGenerationMonth(owner,[chain[0]!],'2026-12')).rejects.toThrow('現行の履歴世代')
+
 })
