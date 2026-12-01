@@ -8,16 +8,15 @@ import { findRecipe } from '../src/domain/catalog'
 import { finishCooking } from '../src/domain/inventory'
 import { defaultState,getSlot,saveSlot,recipeAmounts,type Lot } from '../src/domain/state'
 import { saveArchiveTrial,readArchiveTrial,readArchiveTrialMonth,saveOwnArchiveTrial,verifyOwnArchiveTrial } from './support/archiveEmulator'
-import { trialRules } from './support/archiveTrialRules'
+import { archiveTestRules } from './support/archiveTrialRules'
 
 const group='archive-test-household',today='2026-12-01'
 const uuid=(i:number)=>'00000000-0000-4000-8000-'+String(i).padStart(12,'0')
 let emulator:RulesTestEnvironment
 const originalRules=readFileSync('firestore.rules','utf8')
-const marker='      // Household membership is provisioned'
 beforeAll(async()=>{
- if(!process.env.FIRESTORE_EMULATOR_HOST||!originalRules.includes(marker))throw Error('Run using the isolated emulator.')
- emulator=await initializeTestEnvironment({projectId:'demo-meallife',firestore:{rules:originalRules.replace(marker,()=>trialRules+'\n'+marker)}})
+ if(!process.env.FIRESTORE_EMULATOR_HOST)throw Error('Run using the isolated emulator.')
+ emulator=await initializeTestEnvironment({projectId:'demo-meallife',firestore:{rules:archiveTestRules(originalRules)}})
 })
 beforeEach(async()=>{
  await emulator.clearFirestore()
@@ -141,4 +140,43 @@ it('両者が本人の履歴を別々に準備・検証し、元データ変更�
  expect((await getDocFromServer(doc(partner.db,'households',group,'private','sample-b','archiveTrials','migration-two'))).exists()).toBe(false)
  await saveOwnArchiveTrial(partner,'migration-two',today)
  await expect(verifyOwnArchiveTrial(partner,'migration-two')).resolves.toEqual({verified:true,sharedRevision:2})
+})
+
+it('管理者の停止中は旧版の共有・個人書込を拒否し、両者の復元検証後も元データから安全に再開できる',async()=>{
+ const {owner,partner}=await fixture()
+ await saveArchiveTrial(owner,'freeze-one',today)
+ await saveOwnArchiveTrial(partner,'freeze-one',today)
+ const sharedRef=cloudReferences(owner).shared
+ const ownRef=cloudReferences(owner).personal
+ const partnerRef=cloudReferences(partner).personal
+ const beforeShared=(await getDocFromServer(sharedRef)).data()!
+ const beforeOwn=(await getDocFromServer(ownRef)).data()!
+ const lock=(db:Firestore)=>doc(db,'households',group,'migrationControl','lock')
+ await assertFails(setDoc(lock(owner.db),{trial:'freeze-one'}))
+ await emulator.withSecurityRulesDisabled(async ctx=>{
+  await setDoc(doc(ctx.firestore(),'households',group,'migrationControl','lock'),{trial:'freeze-one'})
+ })
+ try{
+  await assertSucceeds(getDocFromServer(lock(partner.db)))
+  await assertFails(deleteDoc(lock(owner.db)))
+  await assertFails(setDoc(lock(partner.db),{trial:'other'}))
+  await assertFails(setDoc(sharedRef,{...beforeShared,revision:beforeShared.revision+1}))
+  await assertFails(setDoc(doc(partner.db,sharedRef.path),{...beforeShared,revision:beforeShared.revision+1}))
+  await assertFails(setDoc(ownRef,{...beforeOwn,revision:beforeOwn.revision+1}))
+  await assertFails(setDoc(partnerRef,{revision:1,json:'{"eaten":[]}'}))
+  await assertFails(updateCloudHousehold(owner,{shared:1,personal:1},state=>({state:saveSlot(state,{...getSlot(state,today,'dinner'),recipeId:'natto-rice'})})))
+  await expect(verifyOwnArchiveTrial(owner,'freeze-one')).resolves.toEqual({verified:true,sharedRevision:1})
+  await expect(verifyOwnArchiveTrial(partner,'freeze-one')).resolves.toEqual({verified:true,sharedRevision:1})
+  expect((await getDocFromServer(sharedRef)).data()).toEqual(beforeShared)
+  expect((await getDocFromServer(ownRef)).data()).toEqual(beforeOwn)
+  expect((await getDocFromServer(partnerRef)).exists()).toBe(false)
+  await assertFails(getDocFromServer(lock(client('outsider'))))
+ }finally{
+  await emulator.withSecurityRulesDisabled(async ctx=>{
+   await deleteDoc(doc(ctx.firestore(),'households',group,'migrationControl','lock'))
+  })
+ }
+ await assertSucceeds(updateCloudHousehold(owner,{shared:1,personal:1},state=>({state:saveSlot(state,{...getSlot(state,today,'dinner'),recipeId:'natto-rice'})})))
+ await assertSucceeds(updateCloudHousehold(partner,{shared:2,personal:0},state=>({state:{...state,members:state.members.map(m=>m.id==='m2'?{...m,activityDays:[{date:today,kind:'usual' as const,extraKcal:0}]}:m)}})))
+ await expect(verifyOwnArchiveTrial(owner,'freeze-one')).rejects.toThrow('元データが更新')
 })
