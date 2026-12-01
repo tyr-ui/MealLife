@@ -5,6 +5,7 @@ import { receiptFood, uniqueReceiptMatches } from '../domain/receiptFoodMatch'
 import { addDays } from '../domain/dates'
 import { lotSchema, type Lot } from '../domain/state'
 import type { ScreenProps } from './context'
+import { ReceiptStockImport } from './ReceiptStockImport'
 
 const japaneseDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo', dateStyle: 'short' })
 const purchaseDate = (lot: Lot) => japaneseDate.format(new Date(lot.at))
@@ -43,6 +44,7 @@ export function PurchaseHistory({ state, week, commit }: Pick<ScreenProps, 'stat
       return next
     })
   }
+  const newCandidates = candidates.filter(c => !Object.values(drafts).some(d => d.line === c.line))
   const stores = state.stores ?? []
   const recorded = records.filter((lot) => lot.purchase && lot.purchase.spent !== null)
   const spent = recorded.reduce((total, item) => total + (item.purchase?.spent ?? 0), 0)
@@ -64,7 +66,8 @@ export function PurchaseHistory({ state, week, commit }: Pick<ScreenProps, 'stat
         })}</ul>
         <button type="button" disabled={!suggestions.length} onClick={fillSuggestions}>一意に一致した{suggestions.length}件の金額を入力欄に反映</button>
         <p>同じ食材が複数ある場合や金額登録済みの場合は自動入力しません。反映しても保存されません。</p>
-        <p>下の購入履歴で対象食材を開き、候補を選んで修正・保存してください。購入記録がない食材は先に通常の購入操作で登録してください。</p>
+        <p>既存購入は下の購入履歴で修正・保存し、今日の未登録購入は次の一括登録を使えます。</p>
+        {newCandidates.length > 0 && <ReceiptStockImport key={newCandidates.map(c => c.line + ':' + c.name + ':' + c.amount).join('|')} state={state} commit={commit} candidates={newCandidates} onSaved={lines => setCandidates(old => old.filter(c => !lines.includes(c.line)))} />}
       </>}
     </details>
     {records.length === 0 && <p>この週の購入記録はありません。</p>}
