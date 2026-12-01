@@ -10,6 +10,7 @@ import { PreferenceEvaluation } from './PreferenceEvaluation'
 import { WeeklyLearningComparison } from './WeeklyLearningComparison'
 import { WeightReview } from './WeightReview'
 import { StorageCapacity } from './StorageCapacity'
+import { HistoryPartitionReview } from './HistoryPartitionReview'
 import type { storageCapacity } from '../data/storageCapacity'
 import type { ScreenProps } from './context'
 
@@ -139,6 +140,7 @@ export function Settings({ state, today, commit, revision, cloudMember, capacity
     <section className="panel">
       <h2>バックアップ</h2>
       <StorageCapacity report={capacity} shared={Boolean(cloudMember)}/>
+      {cloudMember&&<HistoryPartitionReview state={state} today={today} me={cloudMember}/>}
       <p>予定、在庫、食事記録、設定をJSONに保存できます。{cloudMember ? '共有データと自分の栄養情報を含みます。' : '復元すると、この端末のMealLifeデータが置き換わります。'}</p>
       <button type="button" onClick={() => exportBackup(state, today)}>JSONを書き出す</button>
       {!cloudMember && <>
