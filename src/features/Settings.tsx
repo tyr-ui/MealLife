@@ -14,9 +14,12 @@ import { HistoryPartitionReview } from './HistoryPartitionReview'
 import type { storageCapacity } from '../data/storageCapacity'
 import type { ScreenProps } from './context'
 
-export function Settings({ state, today, commit, revision, cloudMember, capacity,dailyCutoff }: ScreenProps & { revision: number; capacity: ReturnType<typeof storageCapacity>; dailyCutoff?:string }) {
+export function Settings({ state, today, commit, revision, cloudMember, capacity,dailyCutoff,archiveTrial }: ScreenProps & { revision: number; capacity: ReturnType<typeof storageCapacity>; dailyCutoff?:string; archiveTrial?:boolean }) {
   const [issue, setIssue] = useState('')
   const [backupIssue, setBackupIssue] = useState('')
+  const [backupCheck, setBackupCheck] = useState('')
+  const [checkingBackup, setCheckingBackup] = useState(false)
+  const [reviewOpened, setReviewOpened] = useState(false)
   const evidence = preferenceEvidence(state, today)
   const activeCount = state.members.filter((member) => member.active).length
 
@@ -114,7 +117,7 @@ export function Settings({ state, today, commit, revision, cloudMember, capacity
         <button type="submit" className="primary">世帯設定を保存</button>
       </form>
     </section>
-    <section className="panel"><h2>献立提案の自己改善の検証</h2><PreferenceEvaluation state={state} today={today}/><WeeklyLearningComparison state={state} today={today}/><WeightReview state={state} today={today} commit={commit}/></section>
+    <section className="panel"><details onToggle={event=>{if(event.currentTarget.open)setReviewOpened(true)}}><summary>献立提案の自己改善の検証（詳細設定）</summary>{reviewOpened&&<><PreferenceEvaluation state={state} today={today}/><WeeklyLearningComparison state={state} today={today}/><WeightReview state={state} today={today} commit={commit}/></>}</details></section>
     <MealPreferences state={state} today={today} commit={commit} cloudMember={cloudMember} />
     <section className="panel">
       <h2>料理から除外する食材</h2>
@@ -140,9 +143,31 @@ export function Settings({ state, today, commit, revision, cloudMember, capacity
     <section className="panel">
       <h2>バックアップ</h2>
       <StorageCapacity report={capacity} shared={Boolean(cloudMember)}/>
-      {cloudMember&&!dailyCutoff&&<HistoryPartitionReview state={state} today={today} me={cloudMember}/>}
+      {archiveTrial&&cloudMember&&!dailyCutoff&&<HistoryPartitionReview state={state} today={today} me={cloudMember}/>}
       <p>予定、在庫、食事記録、設定をJSONに保存できます。{cloudMember ? '共有データと自分の栄養情報を含みます。' : '復元すると、この端末のMealLifeデータが置き換わります。'}</p>
       {dailyCutoff?<p className="notice">分割保存試験中は全期間のJSON書き出しが未対応のため、バックアップの書き出しを停止しています。</p>:<button type="button" onClick={() => exportBackup(state, today)}>JSONを書き出す</button>}
+      <p className="muted">JSONは暗号化されていません。個人情報を含むため、各自が安全な場所で保管し、相手や外部サービスへ不用意に送らないでください。</p>
+      {cloudMember&&!dailyCutoff&&<>
+        <label className="upload">保存したJSONの形式を確認
+          <input type="file" accept=".json,application/json" disabled={checkingBackup} onChange={async event=>{
+            const file=event.currentTarget.files?.[0]
+            event.currentTarget.value=''
+            if(!file)return
+            setCheckingBackup(true)
+            setBackupCheck('')
+            setBackupIssue('')
+            try{
+              const restored=await loadBackup(file)
+              setBackupCheck(`形式確認済み：予定 ${restored.slots.length} 件、在庫ロット ${restored.lots.length} 件。現在の世帯データは変更していません。`)
+            }catch(error){setBackupIssue(error instanceof Error?error.message:'確認できませんでした。')}
+            finally{setCheckingBackup(false)}
+          }}/>
+        </label>
+        <p className="muted">端末内でJSONの形式だけを確認します。作成元・本人性・内容の完全性・復元可能性は保証しません。共有世帯への上書きは行いません。</p>
+        {checkingBackup&&<p role="status">ファイルを確認中…</p>}
+        {backupCheck&&<p role="status">{backupCheck}</p>}
+        {backupIssue&&<p role="alert">{backupIssue}</p>}
+      </>}
       {!cloudMember && <>
       <label className="upload">JSONを読み込む
         <input type="file" accept=".json,application/json" onChange={async (event) => {
@@ -170,7 +195,7 @@ export function Settings({ state, today, commit, revision, cloudMember, capacity
     </section>
     {!cloudMember && <section className="panel">
       <h2>ローカル版の範囲</h2>
-      <p>データはこのブラウザに保存します。端末共有・価格の自動取得・OCR・通知・栄養目標の自動算定は準備中です。</p>
+      <p>データはこのブラウザに保存します。他の端末とは同期しません。価格取得・通知などは利用環境や取得元の対応状況により制限されます。</p>
     </section>}
   </>
 }
