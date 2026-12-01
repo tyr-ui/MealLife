@@ -18,11 +18,12 @@ export function StockSnack({state,member,today,commit}:{state:State;member:Membe
  const amount=Number(grams)
  const valid=!!food&&choices.some(id=>id===food)&&Number.isFinite(amount)&&amount>=10&&amount<=250&&Number.isInteger(amount*4)
  const available=food?snackAvailable(state,food,today):0
+ const planned=member.snackPlans?.find(row=>row.date===today&&row.foodId===food)?.grams??0
  const energy=food&&valid?nutrientAmount(food,'kcal',amount):null
  async function save(e:FormEvent<HTMLFormElement>){
   e.preventDefault()
   if(pending.current||!food||!valid||today!==todayJst())return
-  if(!window.confirm('実際に食べた補食を記録し、共有在庫を減らしますか？ 記録の削除だけでは在庫は戻りません。'))return
+  if(!window.confirm('実際に食べた補食を記録し、共有在庫を減らしますか？ 同日の同じ食材の追加予定があれば実食量分を差し引きます。記録の削除だけでは在庫は戻りません。'))return
   const key=JSON.stringify([member.id,food,amount,today])
   if(attempt.current?.key!==key)attempt.current={key,id:crypto.randomUUID()}
   const id=attempt.current.id
@@ -34,11 +35,12 @@ export function StockSnack({state,member,today,commit}:{state:State;member:Membe
   }finally{pending.current=false;setBusy(false)}
  }
  return <details><summary>在庫から食べた補食を記録</summary>
-  <p>今日実際に食べた分のみ対象です。個人の栄養記録と共有在庫を同時に更新します。購入予定の追加や自動摂取は行いません。</p>
+  <p>今日実際に食べた分のみ対象です。個人の栄養記録と共有在庫を同時に更新します。同日の同じ食材の追加予定から実食量を差し引きます。予定の自動摂取は行いません。</p>
   <form className="stacked-form" onSubmit={save}>
    <label>補食の食材<select value={food} disabled={busy} onChange={e=>setFood(e.currentTarget.value as FoodId|'')}><option value="">選択する</option>{choices.map(id=><option key={id} value={id}>{foods[id].name}</option>)}</select></label>
    <label>実際に食べた可食部（g）<input type="number" min={10} max={250} step={0.25} required disabled={busy} value={grams} onChange={e=>setGrams(e.currentTarget.value)}/></label>
    {food&&<p>数量既知の期限内・期限未登録在庫：{available} g ／ {foods[food].basis}</p>}
+   {planned>0&&<p>本日の残り追加予定：{planned}g。今回の実食記録後：{valid?Math.max(0,planned-amount):planned}g。</p>}
    {energy!==null&&<p>エネルギー：約{Math.round(energy)} kcal（概算）</p>}
    {valid&&amount>available&&<p>在庫が不足しています。冷蔵庫を確認してください。</p>}
    <p className="muted">商品表示・保存状態・期限を確認してください。記録の削除は栄養記録だけに作用し、消費済み在庫を自動で戻しません。</p>
