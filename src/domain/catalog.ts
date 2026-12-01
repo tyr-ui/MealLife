@@ -64,6 +64,9 @@ export const foods = {
   pork: { name: '豚ロース', code: '11123', basis: '脂身つきの生重量', aisle: '肉', pack: 200, location: '冷蔵' },
   chickenBreast: { name: '鶏むね肉（皮なし）', code: '11220', basis: '若鶏、皮を除いた生重量', aisle: '肉', pack: 250, location: '冷蔵' },
   chickenThigh: { name: '鶏もも肉', code: '11221', basis: '若鶏、皮つき骨なしの生重量', aisle: '肉', pack: 250, location: '冷蔵' },
+  groundPork: { name: '豚ひき肉', code: '11163', basis: '生のひき肉の正味重量', aisle: '肉', pack: 200, location: '冷蔵' },
+  beanSprouts: { name: '緑豆もやし', code: '06291', basis: '生の可食部（大豆もやしとは別）', aisle: '野菜・果物', pack: 200, location: '冷蔵' },
+  enoki: { name: 'えのきたけ', code: '08001', basis: '石づきを除いた生の可食部', aisle: '野菜・果物', pack: 85, location: '冷蔵' },
   egg: { name: '鶏卵', code: '12004', basis: '殻を除いた全卵の生重量', aisle: '卵', pack: 300, location: '冷蔵' },
   canola: { name: 'なたね油', code: '14008', basis: '製品', aisle: '調味料', pack: 400, location: '常温' },
   sesameOil: { name: 'ごま油', code: '14002', basis: '製品', aisle: '調味料', pack: 150, location: '常温' },
@@ -87,7 +90,7 @@ export const allergenFoods = {
   さば: ['mackerel'],
   ごま: ['sesame', 'sesameOil'],
   鶏肉: ['chickenBreast', 'chickenThigh'],
-  豚肉: ['pork'],
+  豚肉: ['pork', 'groundPork'],
   牛肉: ['beef'],
   バナナ: ['banana'],
 } as const satisfies Record<string, readonly FoodId[]>
@@ -205,7 +208,7 @@ export function safetyNotes(recipe: Recipe) {
   const notes = [
     '使う食品の期限・保存状態・原材料表示を確認し、調理後は早めに食べる。残す場合は浅い容器に小分けして速やかに冷蔵し、再加熱時は中心まで十分に加熱する。',
   ]
-  if (['chickenBreast', 'chickenThigh', 'pork', 'beef', 'salmon', 'yellowtail'].some((id) => ingredients[id as FoodId])) {
+  if (['chickenBreast', 'chickenThigh', 'pork', 'groundPork', 'beef', 'salmon', 'yellowtail'].some((id) => ingredients[id as FoodId])) {
     notes.unshift('生の肉や魚に触れた手・器具は洗い、食べる直前の食材と分ける。中心部75℃で1分間以上を目安に十分に加熱する。')
   }
   if (ingredients.egg) notes.unshift('卵は調理の直前に割り、白身と黄身を中心まで十分に固める。')
