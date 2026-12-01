@@ -9,9 +9,11 @@ import { MealPreferences } from './MealPreferences'
 import { PreferenceEvaluation } from './PreferenceEvaluation'
 import { WeeklyLearningComparison } from './WeeklyLearningComparison'
 import { WeightReview } from './WeightReview'
+import { StorageCapacity } from './StorageCapacity'
+import type { storageCapacity } from '../data/storageCapacity'
 import type { ScreenProps } from './context'
 
-export function Settings({ state, today, commit, revision, cloudMember }: ScreenProps & { revision: number }) {
+export function Settings({ state, today, commit, revision, cloudMember, capacity }: ScreenProps & { revision: number; capacity: ReturnType<typeof storageCapacity> }) {
   const [issue, setIssue] = useState('')
   const [backupIssue, setBackupIssue] = useState('')
   const evidence = preferenceEvidence(state, today)
@@ -136,6 +138,7 @@ export function Settings({ state, today, commit, revision, cloudMember }: Screen
     </section>
     <section className="panel">
       <h2>バックアップ</h2>
+      <StorageCapacity report={capacity} shared={Boolean(cloudMember)}/>
       <p>予定、在庫、食事記録、設定をJSONに保存できます。{cloudMember ? '共有データと自分の栄養情報を含みます。' : '復元すると、この端末のMealLifeデータが置き換わります。'}</p>
       <button type="button" onClick={() => exportBackup(state, today)}>JSONを書き出す</button>
       {!cloudMember && <>
