@@ -347,3 +347,36 @@ it('外食の未入力を0と扱わず、個人記録を共有文書から除外
  expect(externalTotal([meal,missing],'protein')).toEqual({value:20,missing:1});expect(externalTotal([meal],'salt')).toEqual({value:0,missing:0});expect(externalTotal([missing],'fat')).toEqual({value:null,missing:1});expect(combinedTotal({value:null,missing:0},externalTotal([meal],'kcal'))).toEqual({value:600,missing:0});expect(externalMealsSchema.safeParse([meal,meal]).success).toBe(false);
  const state=defaultState();state.members[0]!.externalMeals=[meal];state.members[1]!.externalMeals=[missing];const split=splitSharedState(state,'m1');expect(split.personal.externalMeals).toEqual([meal]);expect(JSON.stringify(split.shared)).not.toContain('架空外食');const encoded={revision:1,...encodeShared(split.shared,'m1')};const publicState=decodeShared(encoded);expect(joinShared(publicState,split.personal,'m1').members[0]!.externalMeals).toEqual([meal]);expect(joinShared(publicState,{eaten:[]},'m2').members[0]!.externalMeals).toBeUndefined();
 });
+
+import {scoreContext,scoreRecipe} from '../src/planner/score'
+it('本人の外食を日別上限・提案・週間評価に反映し、他日や未来の記録を混入しない',()=>{
+ const state=defaultState(), recipe=findRecipe('salmon-shio')!,slot=getSlot(state,monday,'dinner');
+ const salt=totalNutrient([{recipe,servings:1}],'salt').value!;
+ const cap=salt*1.5;
+ state.members[0]!.nutritionTargets={salt:{kind:'max',max:cap}};
+ state.settings.plannerWeights={nutrition:0,price:0,stock:0,time:0,variety:0,preference:100};
+ state.recipePreferences={[recipe.id]:{favorite:true,rating:5}};
+ expect(propose(state,slot)?.id).toBe(recipe.id);
+ const meal:ExternalMeal={id:uuid(93),date:monday,title:'架空の昼食',kind:'restaurant',accuracy:'label',amounts:{salt}};
+ state.members[0]!.externalMeals=[meal];
+ expect(scoreRecipe(state,slot,recipe,scoreContext(state,slot,[],monday)).dailyExcess).toBeGreaterThan(0);
+ expect(propose(state,slot)?.id).not.toBe(recipe.id);
+ const selected={...slot,recipeId:recipe.id},planned=saveSlot(state,selected);
+ expect(nutritionWeek(planned,monday,monday,planned.members[0]!).dailyLimitAlerts).toMatchObject([{date:monday,nutrient:'salt',limit:cap}]);
+ expect(evaluateWeek(planned,[{slot:selected,recipe}],monday,monday).dailyExcess).toBeGreaterThan(0);
+ expect(nutritionWeek(planned,monday,monday,planned.members[1]!).dailyLimitAlerts).toEqual([]);
+ state.members[0]!.externalMeals=[{...meal,date:addDays(monday,1)}];
+ expect(propose(state,slot,false,monday)?.id).toBe(recipe.id);
+ state.members[0]!.externalMeals=[{...meal,amounts:{}}];
+ expect(evaluateWeek(state,[{slot:selected,recipe}],monday,monday).unknownMeasurements).toBe(1);
+});
+it('外食のエネルギーが判明した場合だけ当日の目標に対する候補評価を変える',()=>{
+ const state=defaultState(), recipe=findRecipe('natto-rice')!,slot=getSlot(state,monday,'dinner');
+ const kcal=totalNutrient([{recipe,servings:1}],'kcal').value!;
+ state.members[0]!.nutritionTargets={kcal:{kind:'min',min:kcal*2}};
+ const stats=()=>scoreRecipe(state,slot,recipe,scoreContext(state,slot,[],monday)).nutrition;
+ expect(stats()).toBeGreaterThan(0.5);
+ const meal:ExternalMeal={id:uuid(94),date:monday,title:'架空間食',kind:'snack',accuracy:'estimate',amounts:{kcal:kcal*2}};
+ state.members[0]!.externalMeals=[meal];expect(stats()).toBeCloseTo(0.5);
+ state.members[0]!.externalMeals=[{...meal,amounts:{}}];expect(stats()).toBeCloseTo(0.5);
+});

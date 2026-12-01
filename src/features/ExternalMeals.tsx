@@ -55,6 +55,6 @@ export function ExternalMeals({member,today,week,commit}:{member:Member;today:st
    <div className="button-row"><button type="submit" className="primary" disabled={busy}>食事記録を保存</button><button type="button" disabled={busy} onClick={()=>{setShow(false);setEditing(null);setError('')}}>閉じる</button></div>
   </form>}
   {rows.map(row=><article key={row.id} className="panel"><strong>{row.title}</strong><p>{formatDay(row.date)} ・ {externalLabels[row.kind]} ・ {row.accuracy==='label'?'表示値':'概算'}</p><p>{row.amounts.kcal===undefined?'エネルギー不明':row.amounts.kcal+' kcal'} ／ {row.amounts.protein===undefined?'たんぱく質不明':row.amounts.protein+' g'}</p><div className="button-row"><button type="button" disabled={busy} onClick={()=>{setEditing(row);setShow(true);setError('')}}>編集</button><button type="button" disabled={busy} onClick={()=>void remove(row)}>削除</button></div></article>)}
-  <p className="muted">記録上限365件（本人ごと）。共有献立・在庫・買い物リストには反映しません。記録の自動取得や献立評価への反映は未対応です。</p>
+  <p className="muted">記録上限365件（本人ごと）。共有献立・在庫・買い物リストには反映しません。記録の自動取得は未対応です。本人の設定目標がある栄養素について、分かる範囲で献立評価に反映します。共有献立の選択結果は相手にも見えますが、食事名・栄養記録自体は共有しません。</p>
  </section>
 }
