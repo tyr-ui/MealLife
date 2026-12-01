@@ -3,6 +3,8 @@ import { z } from 'zod'
 export const trackedTargets = {
   kcal: ['エネルギー', 'kcal'],
   protein: ['たんぱく質', 'g'],
+  fat: ['脂質', 'g'],
+  carb: ['炭水化物', 'g'],
   fiber: ['食物繊維', 'g'],
   salt: ['食塩相当量', 'g'],
   calcium: ['カルシウム', 'mg'],

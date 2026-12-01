@@ -84,7 +84,7 @@ export function MealPreferences({ state, today, commit, cloudMember }: Pick<Scre
     </details>
     <details>
       <summary>1日当たりの栄養目標</summary>
-      <p className="muted">設定した値を計画に反映します。値が不要な欄は空けてください。医師・管理栄養士の指示がある場合はその値を使ってください。</p>
+      <p className="muted">設定した値を計画に反映します。エネルギー・PFCの目標は各自で入力します。脂質・炭水化物の上限を厳しく設定すると候補が見つからない場合があります。値が不要な欄は空けてください。医師・管理栄養士の指示がある場合はその値を使ってください。</p>
       <p><a href={dietReference} rel="noreferrer" target="_blank">日本人の食事摂取基準（2025年版）</a></p>
       <form ref={targetForm} className="stacked-form" key={JSON.stringify([member.id, targets])} onSubmit={(event) => void saveTargets(event)}>
         <fieldset>

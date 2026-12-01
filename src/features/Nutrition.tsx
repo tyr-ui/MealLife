@@ -7,6 +7,8 @@ import type { ScreenProps } from './context'
 import { WeekNavigation } from './Plan'
 import { ExternalMeals } from './ExternalMeals'
 import { Activity } from './Activity'
+import { WellnessSettings } from './WellnessSettings'
+import { activityTarget } from '../domain/activity'
 import { externalTotal, combinedTotal } from '../domain/externalMeals'
 
 function formatTotal(total: {value:number|null;missing:number}, key:Nutrient) {
@@ -32,6 +34,8 @@ export function Nutrition({ state, week, today, cloudMember, commit, shiftWeek }
   const member = members.find((item) => item.id === person) ?? members[0]!
   const summary = nutritionWeek(state, week, today, member)
   const external=(member.externalMeals??[]).filter(r=>r.date>=week&&r.date<=addDays(week,6)&&r.date<=today)
+  const focus= today>=week&&today<=addDays(week,6)?today:week
+  const actualDay=summary.actual.filter(r=>r.date===focus),plannedDay=summary.planned.filter(r=>r.date===focus),externalDay=external.filter(r=>r.date===focus)
 
   return <>
     <header className="screen-title"><h1>栄養</h1><p>メンバーごとの週間記録</p></header>
@@ -56,8 +60,12 @@ export function Nutrition({ state, week, today, cloudMember, commit, shiftWeek }
         </tr>)}</tbody>
       </table>
       <p className="muted">「一部」は欠損や微量値を除いて算出した合計です。記録合計には記録した自宅の料理と外食・間食が含まれます。外食・間食の記録件数は上の食事カバー率とは別に表示します。未入力は0ではありません。</p>
+      <h3>{formatDay(focus,true)}のエネルギー・PFC</h3>
+      <table><caption>記録・予定・設定目標（概算）</caption><thead><tr><th>項目</th><th>記録</th><th>予定</th><th>目標</th></tr></thead><tbody>{(['kcal','protein','fat','carb'] as const).map(key=>{const target=activityTarget(member,key,focus);return <tr key={key}><th scope="row">{nutrientLabels[key][0]}</th><td>{actualDay.length||externalDay.length?formatTotal(combinedTotal(totalNutrient(actualDay,key),externalTotal(externalDay,key)),key):'—'}</td><td>{totalCell(plannedDay,key)}</td><td>{target?targetText(target,nutrientLabels[key][1]):'未設定'}</td></tr>})}</tbody></table>
+      <p className="muted">記録がない食事は集計されません。目標との差を実際の不足量として断定しません。</p>
       <ExternalMeals key={member.id} member={member} today={today} week={week} commit={commit} />
       <Activity key={'activity-'+member.id} member={member} today={today} week={week} commit={commit}/>
+      <WellnessSettings key={'wellness-'+member.id} member={member} today={today} commit={commit}/>
       <h3>通常日1日当たりの設定目標</h3>
       {targetNutrients.some((key) => member.nutritionTargets?.[key]) ? <ul>
         {targetNutrients.map((key) => {

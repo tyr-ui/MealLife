@@ -410,3 +410,29 @@ it('活動日のエネルギー範囲が候補の上限評価と日別警告に�
  expect(nutritionWeek(planned,monday,monday,member).dailyLimitAlerts).toEqual([]);
  expect(evaluateWeek(planned,[{slot:selected,recipe}],monday,monday).dailyExcess).toBe(0);
 });
+
+import {wellnessSchema,putWeight,weightSummary} from '../src/domain/wellness'
+it('PFCの目標を既存の栄養目標と同様に検証し、脂質上限を候補評価に反映する',()=>{
+ expect(targetsSchema.safeParse({fat:{kind:'max',max:70},carb:{kind:'range',min:200,max:350}}).success).toBe(true);
+ expect(targetsSchema.safeParse({fat:{kind:'range',min:80,max:50}}).success).toBe(false);
+ const state=defaultState(),slot=getSlot(state,monday,'dinner'),recipe=findRecipe('natto-rice')!;
+ const amount=totalNutrient([{recipe,servings:1}],'fat').value!;
+ expect(amount).toBeGreaterThan(0);
+ state.members[0]!.nutritionTargets={fat:{kind:'max',max:amount/2}};
+ expect(scoreRecipe(state,slot,recipe,scoreContext(state,slot,[],monday)).dailyExcess).toBeGreaterThan(0);
+});
+it('体重記録は日別に置換し、十分な記録がある場合だけ7日平均を比較する',()=>{
+ let profile=wellnessSchema.parse({goal:'muscle',targetKg:60,weights:[]});
+ for(const [offset,kg] of [[-13,55],[-10,55],[-7,55],[-6,56],[-3,56],[0,56]] as const)profile=putWeight(profile,{date:addDays(monday,offset),kg});
+ expect(weightSummary(profile.weights,monday)).toMatchObject({current:56,previous:55,change:1});
+ expect(weightSummary(profile.weights.slice(-2),monday).change).toBeNull();
+ profile=putWeight(profile,{date:monday,kg:56.5});
+ expect(profile.weights).toHaveLength(6);
+ expect(weightSummary(profile.weights,monday).latest?.kg).toBe(56.5);
+ expect(wellnessSchema.safeParse({...profile,weights:[...profile.weights,profile.weights[0]]}).success).toBe(false);
+ const state=defaultState();state.members[0]!.wellness=profile;
+ const split=splitSharedState(state,'m1');expect(JSON.stringify(split.shared)).not.toContain('wellness');
+ const pub=decodeShared({revision:1,...encodeShared(split.shared,'m1')});
+ expect(joinShared(pub,split.personal,'m1').members[0]!.wellness).toEqual(profile);
+ expect(joinShared(pub,{eaten:[]},'m2').members[0]!.wellness).toBeUndefined();
+});
