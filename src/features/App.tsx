@@ -25,6 +25,7 @@ interface AppOptions {
   cloudConnected?: boolean
   logout?: () => void
   returnToBeta?: () => void
+  openArchiveHistory?:()=>void
 }
 
 export function App(options: Partial<AppOptions>) {
@@ -35,7 +36,7 @@ function LocalApp() {
   return <AppInterface controller={useHousehold()} />
 }
 
-function AppInterface({ controller, cloudMember, cloudConnected, logout, returnToBeta }: AppOptions) {
+function AppInterface({ controller, cloudMember, cloudConnected, logout, returnToBeta, openArchiveHistory }: AppOptions) {
   const { saved, commit, busy, message, error } = controller
   const capacity=useMemo(()=>saved?storageCapacity(saved.state,cloudMember):null,[saved,cloudMember])
   const [screen, setScreen] = useState<Tab | 'settings'>(() => window.location.hash === '#health-import' ? 'nutrition' : 'home')
@@ -123,6 +124,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
         {screen === 'shopping' && <Shopping {...context} shiftWeek={shiftWeek} />}
         {screen === 'stock' && <Stock {...context} />}
         {screen === 'nutrition' && <Nutrition {...context} shiftWeek={shiftWeek} />}
+        {screen==='settings'&&openArchiveHistory&&<button type="button" onClick={openArchiveHistory}>月別履歴（試験版）を開く</button>}
         {screen === 'settings' && capacity && <Settings {...context} revision={saved.revision} capacity={capacity} />}
       </fieldset>}
     </main>
