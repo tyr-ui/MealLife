@@ -65,7 +65,7 @@ export function Nutrition({ state, week, today, cloudMember, commit, shiftWeek }
       </ul> : <p>設定で目標を入力できます。</p>}
       {summary.dailyLimitAlerts.length > 0 && <section className="notice">
         <h3>日別上限を超える見込み</h3>
-        <p>各日の自宅の記録・予定のうち、成分量が分かる料理の合計です。外食・間食の上限評価と献立への反映は今後追加します。</p>
+        <p>各日の自宅の記録・予定と外食・間食のうち、分かる成分量の合計です。未入力や概算があるため実際の摂取量を保証するものではありません。</p>
         <ul>{summary.dailyLimitAlerts.map(({ date, nutrient, amount, limit }) => <li key={date + nutrient}>
           {formatDay(date, true)} {trackedTargets[nutrient][0]} {amount.toFixed(1)} {trackedTargets[nutrient][1]}（上限 {limit}）
         </li>)}</ul>
