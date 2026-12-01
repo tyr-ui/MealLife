@@ -1,3 +1,5 @@
+import { eligibleSnackPlans } from '../domain/snackPlans'
+import { snackPlanTotal } from '../domain/snackNutrition'
 import { allocate, inventoryPool } from '../domain/allocation'
 import { combineMenu, findRecipe, foodIds, type Recipe } from '../domain/catalog'
 import { totalNutrient } from '../domain/composition'
@@ -72,11 +74,14 @@ export function scoreRecipe(state: State, slot: Slot, recipe: Recipe, context: R
     const outside = (member.externalMeals ?? []).filter(row => row.date >= start && row.date <= addDays(start,6) && row.date <= context.today)
     for (const row of outside) dates.add(row.date)
     const outsideToday = outside.filter(row => row.date === slot.date)
+    const snacks = eligibleSnackPlans(state,member,start,addDays(start,6),context.today)
+    const snacksToday = snacks.filter(row=>row.date===slot.date)
+    for (const row of snacks) dates.add(row.date)
     for (const nutrient of targetNutrients) {
       const target = activityTarget(member,nutrient,slot.date)
       if (!target) continue
-      const previous = combinedTotal(totalNutrient(entries, nutrient), externalTotal(outside,nutrient))
-      const daily = combinedTotal(totalNutrient(sameDay,nutrient), externalTotal(outsideToday,nutrient))
+      const previous = combinedTotal(combinedTotal(totalNutrient(entries, nutrient), externalTotal(outside,nutrient)),snackPlanTotal(snacks,nutrient))
+      const daily = combinedTotal(combinedTotal(totalNutrient(sameDay,nutrient), externalTotal(outsideToday,nutrient)),snackPlanTotal(snacksToday,nutrient))
       const extra = totalNutrient([{ recipe: menu, servings }], nutrient)
       if ('max' in target) {
         dailyMissing += extra.missing
@@ -89,7 +94,7 @@ export function scoreRecipe(state: State, slot: Slot, recipe: Recipe, context: R
       }
       // When today's external intake is recorded, prefer a same-day energy/protein fit.
       // Unknown recorded nutrients cannot be treated as a deficit.
-      const useDaily = (outsideToday.length > 0 && (['kcal','protein','fat','carb'].includes(nutrient))) || (nutrient === 'kcal' && member.activityDays?.some(row=>row.date===slot.date))
+      const useDaily = ((outsideToday.length > 0 || snacksToday.length > 0) && (['kcal','protein','fat','carb'].includes(nutrient))) || (nutrient === 'kcal' && member.activityDays?.some(row=>row.date===slot.date))
       const base = useDaily ? daily : previous
       const days = useDaily ? 1 : dates.size
       if (extra.value === null || extra.missing || base.missing) continue
