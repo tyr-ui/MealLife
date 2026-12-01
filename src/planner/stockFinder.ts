@@ -1,0 +1,38 @@
+import {allocate,inventoryPool} from '../domain/allocation'
+import {foodIds,meals,type FoodId} from '../domain/catalog'
+import {portions,recipeAmounts,type Slot,type State} from '../domain/state'
+import {availableRecipes,plannedRecipe} from './planner'
+import {scoreContext,scoreRecipe,comparisonTolerance} from './score'
+import {weekStarting,addDays} from '../domain/dates'
+
+export function stockRecipeCandidates(state:State,slot:Slot,today:string,required:FoodId[]=[],onlyStock=false){
+ if(slot.date<today||slot.fixed||slot.preparation||slot.guests||!portions(state,slot).total)return []
+ const selection={...slot,componentIds:[]}
+ const before=state.slots.filter(s=>s.date>=today&&!s.preparation&&(s.date<slot.date||(s.date===slot.date&&meals.indexOf(s.meal)<meals.indexOf(slot.meal)))).sort((a,b)=>a.date.localeCompare(b.date)||meals.indexOf(a.meal)-meals.indexOf(b.meal))
+ const pool=inventoryPool(state.lots)
+ for(const prior of before){
+  const recipe=plannedRecipe(state,prior)
+  if(!recipe)continue
+  const amounts=recipeAmounts(recipe.grams,portions(state,prior).total)
+  for(const food of foodIds())if(amounts[food])allocate(pool,food,amounts[food]!,prior.date)
+ }
+ const start=weekStarting(slot.date),end=addDays(start,6)
+ const planned=state.slots.filter(s=>s.date>=start&&s.date<=end&&(s.date!==slot.date||s.meal!==slot.meal)).flatMap(s=>{const recipe=plannedRecipe(state,s);return recipe?[{slot:s,recipe}]:[]})
+ const context=scoreContext(state,selection,planned,today)
+ const candidates=availableRecipes(state,selection).filter(r=>required.every(food=>!!r.grams[food])).flatMap(recipe=>{
+  const stats=scoreRecipe(state,selection,recipe,context)
+  if(stats.dailyExcess>comparisonTolerance)return []
+  const available=pool.map(p=>({...p}))
+  const amounts=recipeAmounts(recipe.grams,portions(state,slot).total)
+  const ingredients=foodIds().flatMap(food=>{
+   const needed=amounts[food]
+   if(!needed)return []
+   const {missing}=allocate(available,food,needed,slot.date)
+   return [{food,needed,missing,unknown:missing>0&&state.lots.some(l=>l.foodId===food&&l.grams===null&&(!l.expiry||l.expiry.date>=slot.date))}]
+  })
+  const missing=ingredients.filter(r=>r.missing>0)
+  if(onlyStock&&missing.length)return []
+  return [{recipe,ingredients,missing,dailyMissing:stats.dailyMissing,coverage:ingredients.filter(r=>!r.missing).length/ingredients.length}]
+ })
+ return candidates.sort((a,b)=>a.dailyMissing-b.dailyMissing||a.missing.length-b.missing.length||b.coverage-a.coverage||a.recipe.minutes-b.recipe.minutes||a.recipe.id.localeCompare(b.recipe.id))
+}
