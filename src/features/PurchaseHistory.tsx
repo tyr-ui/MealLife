@@ -7,6 +7,7 @@ import { lotSchema, type Lot } from '../domain/state'
 import type { ScreenProps } from './context'
 import { ReceiptStockImport } from './ReceiptStockImport'
 import { ReceiptImageOcr } from './ReceiptImageOcr'
+import { BudgetReceiptHandoff } from './BudgetReceiptHandoff'
 
 const japaneseDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo', dateStyle: 'short' })
 const purchaseDate = (lot: Lot) => japaneseDate.format(new Date(lot.at))
@@ -72,6 +73,7 @@ export function PurchaseHistory({ state, week, commit }: Pick<ScreenProps, 'stat
         {newCandidates.length > 0 && <ReceiptStockImport key={newCandidates.map(c => c.line + ':' + c.name + ':' + c.amount).join('|')} state={state} commit={commit} candidates={newCandidates} onSaved={lines => setCandidates(old => old.filter(c => !lines.includes(c.line)))} />}
       </>}
     </details>
+    <BudgetReceiptHandoff key={week} state={state} records={records} />
     {records.length === 0 && <p>この週の購入記録はありません。</p>}
     {records.map((lot) => <details key={lot.id}>
       <summary>{purchaseDate(lot)} {foods[lot.foodId].name}{lot.purchase?.spent != null ? ` ／ ${lot.purchase.spent}円` : ''}</summary>
