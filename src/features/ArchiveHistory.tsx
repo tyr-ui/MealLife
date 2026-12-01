@@ -4,6 +4,7 @@ import { findRecipe,foods,mealLabels } from '../domain/catalog'
 import { externalLabels } from '../domain/externalMeals'
 import { activityLabels } from '../domain/activity'
 import { downloadBrowserArchive,readBrowserHistory } from '../data/browserHistory'
+import { backupUsage } from '../data/archiveRecovery'
 import { readArchiveBackup } from '../data/archiveBackup'
 import { cloudError } from '../data/useCloudHousehold'
 import type { CloudSession } from '../data/cloud'
@@ -31,7 +32,8 @@ export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>voi
   try{
    if(file){
     const restored=await readArchiveBackup(file,session.member)
-    setBackupMessage('全'+restored.generations.length+'世代と現行文書の復元検証が完了しました。保存先には書き込んでいません。')
+    const usage=backupUsage(restored)
+    setBackupMessage('全'+restored.generations.length+'世代と現行文書の復元検証が完了しました。対象文書 '+usage.documents.toLocaleString('ja-JP')+'件、論理JSON '+usage.payloadBytes.toLocaleString('ja-JP')+' B。実際のFirestore課金量ではありません。保存先には書き込んでいません。')
    }else{
     const count=await downloadBrowserArchive(session)
     setBackupMessage('全'+count+'世代と現行文書のJSONを書き出しました。ダウンロード先を確認してください。')
