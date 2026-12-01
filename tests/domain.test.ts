@@ -197,7 +197,7 @@ describe('家庭料理カタログと組み合わせ', () => {
         expect(nutrientAmount(ingredient as FoodId, 'kcal', 100)).not.toBeNull()
       }
     }
-    expect(indexed.size).toBe(42)
+    expect(indexed.size).toBe(66)
     expect(foodIds().length).toBe(49)
     expect(safetyNotes(findRecipe('pork-ginger')!).join(' ')).toContain('75℃で1分間')
     expect(safetyNotes(findRecipe('egg-omelet')!).join(' ')).toContain('白身と黄身')
@@ -451,4 +451,16 @@ it('料理全体の分量を0.25人前単位で試算し、範囲外を明示す
  expect(portionSuggestion(recipe,kcal*0.25)).toMatchObject({servings:0.5,limited:true})
  expect(portionSuggestion(recipe,0)).toBeUndefined()
  expect(portionSuggestion(recipe,kcal*1.5)?.protein).toBeCloseTo(totalNutrient([{recipe,servings:1.5}],'protein').value!)
+});
+
+it('追加の日常料理を検索・組み合わせ・食材量・栄養計算に利用できる',()=>{
+ const state=defaultState(),slot=getSlot(state,monday,'dinner');
+ const main=findRecipe('chicken-breast-vinegar')!;
+ const selected={...slot,recipeId:main.id,componentIds:['cabbage-vinegar-side','plain-rice']};
+ const menu=plannedRecipe({...state,settings:{...state.settings,weekdayMinutes:60}},selected)!;
+ expect(menu.grams).toMatchObject({chickenBreast:130,cabbage:85,rice:150});
+ expect(totalNutrient([{recipe:menu,servings:2}],'kcal').value).toBeGreaterThan(0);
+ const excluded={...state,members:[{...state.members[0]!,allergens:['鶏肉' as const]},state.members[1]!]};
+ expect(availableRecipes(excluded,slot).some(r=>r.id===main.id)).toBe(false);
+ expect(findRecipe('tuna-egg-toast-style')?.meals).toContain('breakfast');
 });
