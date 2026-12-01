@@ -3,6 +3,22 @@ import { foodIds, foods, meals, type FoodId } from './catalog'
 import { addDays } from './dates'
 import { getAttendance, membersOn, portions, recipeAmounts, saveSlot, type Slot, type State } from './state'
 import { plannedRecipe } from '../planner/planner'
+import { canUseSnack } from './snackPlans'
+
+// Meals and planned snacks share a single expiry-ordered stock pool.
+function plannedDemands(state: State, today: string, end: string) {
+  const demands: { date: string; amounts: Partial<Record<FoodId, number>>; order: number }[] = []
+  for (const slot of state.slots) {
+    if (slot.date < today || slot.date > end || slot.preparation) continue
+    const recipe = plannedRecipe(state, slot)
+    if (recipe) demands.push({ date: slot.date, amounts: recipeAmounts(recipe.grams, portions(state, slot).total), order: meals.indexOf(slot.meal) })
+  }
+  for (const member of state.members) for (const row of member.snackPlans ?? []) {
+    if (row.date < today || row.date > end || !membersOn(state, row.date).some(m => m.id === member.id) || !canUseSnack(member, row.foodId)) continue
+    demands.push({ date: row.date, amounts: { [row.foodId]: row.grams }, order: meals.length })
+  }
+  return demands.sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order)
+}
 
 export function shoppingList(state: State, start: string, today: string) {
   const pool = inventoryPool(state.lots)
@@ -10,17 +26,12 @@ export function shoppingList(state: State, start: string, today: string) {
   const earlier: Partial<Record<FoodId, number>> = {}
   // Reserve stock for earlier meals before quoting the selected week's shortfall.
   const end = addDays(start, 6)
-  const planned = state.slots.filter((slot) => slot.date >= today && slot.date <= end)
-    .sort((a, b) => a.date.localeCompare(b.date) || meals.indexOf(a.meal) - meals.indexOf(b.meal))
-  for (const slot of planned) {
-    const recipe = plannedRecipe(state, slot)
-    if (!recipe || slot.preparation) continue
-    const amounts = recipeAmounts(recipe.grams, portions(state, slot).total)
+  for (const { date, amounts } of plannedDemands(state, today, end)) {
     for (const foodId of foodIds()) {
       const grams = amounts[foodId]
       if (!grams) continue
-      const allocation = allocate(pool, foodId, grams, slot.date)
-      const shortfall = slot.date >= start ? missing : earlier
+      const allocation = allocate(pool, foodId, grams, date)
+      const shortfall = date >= start ? missing : earlier
       shortfall[foodId] = (shortfall[foodId] ?? 0) + allocation.missing
     }
   }
@@ -98,13 +109,8 @@ export function undoCooking(state: State, slot: Slot, expectedId: string) {
 export function expiryForecast(state:State,today:string){
  const end=addDays(today,6)
  const pool=inventoryPool(state.lots)
- const planned=state.slots.filter(s=>s.date>=today&&s.date<=end&&!s.preparation)
-  .sort((a,b)=>a.date.localeCompare(b.date)||meals.indexOf(a.meal)-meals.indexOf(b.meal))
- for(const slot of planned){
-  const recipe=plannedRecipe(state,slot)
-  if(!recipe)continue
-  const amounts=recipeAmounts(recipe.grams,portions(state,slot).total)
-  for(const food of foodIds())if(amounts[food])allocate(pool,food,amounts[food]!,slot.date)
+ for(const {date,amounts} of plannedDemands(state,today,end)){
+  for(const food of foodIds())if(amounts[food])allocate(pool,food,amounts[food]!,date)
  }
  const remaining=new Map(pool.map(p=>[p.lot.id,p.remaining]))
  return state.lots.filter(l=>l.grams!==0&&l.expiry&&l.expiry.date<=end).map(lot=>{
