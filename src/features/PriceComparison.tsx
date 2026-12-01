@@ -4,6 +4,7 @@ import { addDays } from '../domain/dates'
 import { compareAdvancePurchase, compareBaskets, isShelfStaple, offerSchema, pricesWithHistory, storeSchema, type Offer, type BasketPriority } from '../domain/pricing'
 import type { ScreenProps } from './context'
 import { appendOfferFeed, parseOfferFeed } from '../domain/offerFeed'
+import { OfferFeedUrl } from './OfferFeedUrl'
 
 const number = (fields: FormData, name: string) => Number(fields.get(name) || 0)
 const money = (value: number) => value.toLocaleString('ja-JP') + '円'
@@ -242,6 +243,7 @@ export function PriceComparison({ state, commit, week, today, needs, future }: S
         <option value="">選択する</option>
         {stores.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
       </select></label>
+      {feedStore && <OfferFeedUrl key={feedStore} onText={text => { setFeedText(text); resetFeedPreview(); setIssue('') }} />}
       <label>JSONデータ<textarea rows={5} maxLength={100000} value={feedText} onChange={e => { setFeedText(e.currentTarget.value); resetFeedPreview() }} /></label>
       <details><summary>形式と食材IDを確認</summary>
         <pre>{JSON.stringify([{ foodId: 'tofu', packGrams: 150, price: 98, available: true, checkedOn: today, until: today, source: 'https://example.com/' }], null, 2)}</pre>
