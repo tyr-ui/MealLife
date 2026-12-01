@@ -40,7 +40,7 @@ export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>voi
     <h2>{month}の献立・調理履歴</h2>
     {result.shared.slots.length===0?<p>記録なし</p>:<ul className="clean-list">{result.shared.slots.map(slot=><li key={slot.date+'/'+slot.meal}>
      <strong>{slot.date} {mealLabels[slot.meal]}</strong>
-     <p>{slot.externalPlan?.title??(slot.recipeId?findRecipe(slot.recipeId)?.name??'レシピ記録':'献立未選択')} ／ {slot.preparation?'調理済み':'調理記録なし'}{slot.preparation&&result.personal.eaten.includes(slot.preparation.id)?' ／ 本人食事確認済み':''}</p>
+     <p>{slot.externalPlan?.draft.title??(slot.recipeId?findRecipe(slot.recipeId)?.name??'レシピ記録':'献立未選択')} ／ {slot.preparation?'調理済み':'調理記録なし'}{slot.preparation&&result.personal.eaten.includes(slot.preparation.id)?' ／ 本人食事確認済み':''}</p>
     </li>)}</ul>}
    </section>
    <section className="panel">
