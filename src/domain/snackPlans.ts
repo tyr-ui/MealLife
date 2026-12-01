@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { allergenFoods, type FoodId } from './catalog'
 import { addDays } from './dates'
+import { membersOn } from './state'
 import type { Member, MemberId, State } from './state'
 
 export const easyFoods = ['rice', 'brownRice', 'bread', 'banana', 'yogurt'] as const satisfies readonly FoodId[]
@@ -17,14 +18,15 @@ export function canUseSnack(member: Member, foodId: FoodId) {
     !member.allergens.some(a => (allergenFoods[a] as readonly FoodId[]).includes(foodId))
 }
 
-export function addSnackPlans(state: State, memberId: MemberId, foodId: FoodId, grams: number, dates: string[], today: string): State {
+export function addSnackPlans(state: State, memberId: MemberId, foodId: FoodId, grams: number, dates: string[], today: string, weeks = 1): State {
   const member = state.members.find(m => m.id === memberId)
   if (!member?.active || !canUseSnack(member, foodId)) throw Error('本人の設定または食事制約を確認してください。')
   if (!dates.length || dates.length > 7 || new Set(dates).size !== dates.length || dates.some(date => date < today || date > addDays(today, 90))) throw Error('今日から90日以内の1〜7日を選択してください。')
+  const expanded = repeatSnackDates(dates, weeks, today)
   if (!Number.isFinite(grams) || grams < 10) throw Error('1日の予定量は10〜250gで入力してください。')
   // Past unfulfilled plans are no longer shopping demands; discard them when adding.
   const existing = (member.snackPlans ?? []).filter(row => row.date >= today)
-  const rows = snackPlansSchema.parse([...existing, ...dates.map(date => ({ date, foodId, grams }))])
+  const rows = snackPlansSchema.parse([...existing, ...expanded.map(date => ({ date, foodId, grams }))])
   return { ...state, members: state.members.map(m => m.id === memberId ? { ...m, snackPlans: rows } : m) }
 }
 
@@ -43,4 +45,23 @@ export function fulfillSnackPlans(plans: SnackPlan[] | undefined, date: string, 
     const remaining = row.grams - grams
     return remaining > 0 ? [{ ...row, grams: remaining }] : []
   })
+}
+
+export function repeatSnackDates(dates: string[], weeks: number, today: string) {
+  if (![1, 2, 4, 8, 12].includes(weeks) || !dates.length || dates.length > 7 || new Set(dates).size !== dates.length) throw Error('繰り返し期間と対象日を確認してください。')
+  const result = Array.from({ length: weeks }, (_, i) => dates.map(date => addDays(date, i * 7))).flat().sort()
+  if (new Set(result).size !== result.length || result.some(date => date < today || date > addDays(today, 90))) throw Error('予定は今日から90日以内にしてください。')
+  return result
+}
+
+export function eligibleSnackPlans(state: State, member: Member, start: string, end: string, today: string) {
+  return (member.snackPlans ?? []).filter(row => row.date >= today && row.date >= start && row.date <= end &&
+    membersOn(state, row.date).some(m => m.id === member.id) && canUseSnack(member, row.foodId))
+}
+
+export function cancelFutureSnackPlans(state: State, memberId: MemberId, foodId: FoodId, from: string, expected: SnackPlan[]) {
+  const member = state.members.find(m => m.id === memberId)
+  const matches = (member?.snackPlans ?? []).filter(r => r.foodId === foodId && r.date >= from)
+  if (!member || !matches.length || JSON.stringify(matches) !== JSON.stringify(expected)) throw Error('予定が変更されました。再確認してください。')
+  return { ...state, members: state.members.map(m => m.id === memberId ? { ...m, snackPlans: (m.snackPlans ?? []).filter(r => r.foodId !== foodId || r.date < from) } : m) }
 }
