@@ -28,7 +28,7 @@ describe('use-up meal preview',()=>{
   expect(next.lots).toEqual(state.lots)
   expect(JSON.stringify(state)).toBe(before)
   for(const row of preview.proposed){
-   expect(row.date).toBeLessThanOrEqual('2026-12-04')
+   expect(row.date <= '2026-12-04').toBe(true)
    expect(constraints(next,getSlot(next,row.date,row.meal),findRecipe(row.recipeId)!)).toEqual([])
   }
  })
