@@ -5,6 +5,7 @@ import { targetsSchema } from './targets'
 import { externalMealsSchema } from './externalMeals'
 import { activityDaysSchema } from './activity'
 import { wellnessSchema } from './wellness'
+import { snackPlansSchema } from './snackPlans'
 import { recipeLinkSchema } from './recipeLinks'
 import { externalRecipeDraftsSchema } from './externalRecipeDrafts'
 import { externalPlanId, externalPlanSchema, resolveSlotRecipe } from './externalPlan'
@@ -44,6 +45,7 @@ const memberSchema = z.strictObject({
   externalMeals: externalMealsSchema.optional(),
   activityDays: activityDaysSchema.optional(),
   wellness: wellnessSchema.optional(),
+  snackPlans: snackPlansSchema.optional(),
   sharingReady: z.boolean().optional(),
   name: z.string().trim().min(1).max(24),
   allergens: z.array(z.enum(allergens)).max(allergens.length),
