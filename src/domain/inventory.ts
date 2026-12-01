@@ -20,6 +20,23 @@ function plannedDemands(state: State, today: string, end: string) {
   return demands.sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order)
 }
 
+/** Today's confirmed, unprepared food demands only; does not modify stock. */
+export function todayShortfalls(state: State, today: string) {
+  const pool = inventoryPool(state.lots)
+  const missing: Partial<Record<FoodId, number>> = {}
+  for (const { date, amounts } of plannedDemands(state, today, today)) {
+    for (const foodId of foodIds()) {
+      const grams = amounts[foodId]
+      if (!grams) continue
+      const shortage = allocate(pool, foodId, grams, date).missing
+      if (shortage) missing[foodId] = (missing[foodId] ?? 0) + shortage
+    }
+  }
+  return foodIds().flatMap(foodId => missing[foodId] ? [{
+    foodId, grams: missing[foodId]!, unknown: state.lots.some(lot => lot.foodId === foodId && lot.grams === null),
+  }] : [])
+}
+
 export function shoppingList(state: State, start: string, today: string) {
   const pool = inventoryPool(state.lots)
   const missing: Partial<Record<FoodId, number>> = {}
