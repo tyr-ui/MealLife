@@ -3,6 +3,7 @@ import { learnedPreference, preferenceEvidence } from './adaptivePreference'
 import { eligibleSnackPlans } from '../domain/snackPlans'
 import { snackPlanTotal } from '../domain/snackNutrition'
 import { allocate, inventoryPool } from '../domain/allocation'
+import { collectDemands } from '../domain/plannedDemands'
 import { combineMenu, findRecipe, foodIds, type Recipe } from '../domain/catalog'
 import { totalNutrient } from '../domain/composition'
 import { combinedTotal, externalTotal } from '../domain/externalMeals'
@@ -21,11 +22,11 @@ export function scoreContext(state: State, slot: Slot, planned: { slot: Slot; re
   const end = addDays(start, 6)
   const week = planned.filter((item) => item.slot.date >= start && item.slot.date <= end)
   const pool = inventoryPool(state.lots)
-  for (const item of planned.filter((item) => item.slot.date >= today && item.slot.date <= slot.date && !item.slot.preparation)
-    .sort((a, b) => a.slot.date.localeCompare(b.slot.date))) {
-    const amounts = recipeAmounts(item.recipe.grams, portions(state, item.slot).total)
+  // Reserve existing meal and supplemental demand through the candidate date.
+  // The candidate is excluded by the caller. No actual stock is modified.
+  for (const {date,amounts} of collectDemands(state,planned,today,slot.date,today)) {
     for (const food of foodIds()) {
-      if (amounts[food]) allocate(pool, food, amounts[food], item.slot.date)
+      if (amounts[food]) allocate(pool,food,amounts[food],date)
     }
   }
   const marketRates: Partial<Record<ReturnType<typeof foodIds>[number], number>> = {}
