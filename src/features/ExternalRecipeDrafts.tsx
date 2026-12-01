@@ -3,8 +3,9 @@ import {foodIds,foods,type FoodId} from '../domain/catalog'
 import {nutrientLabels} from '../domain/composition'
 import {externalRecipeDraftSchema,draftAmounts,draftNutrition,type ExternalRecipeDraft} from '../domain/externalRecipeDrafts'
 import type {ScreenProps} from './context'
+import {ExternalRecipeSearch} from './ExternalRecipeSearch'
 
-function DraftForm({initial,commit,done}:{initial?:ExternalRecipeDraft;commit:ScreenProps['commit'];done:()=>void}){
+function DraftForm({initial,commit,done,suggestedTitle}:{initial?:ExternalRecipeDraft;commit:ScreenProps['commit'];done:()=>void;suggestedTitle?:string}){
  const [rows,setRows]=useState<{food:FoodId|'';grams:string}[]>(initial?.ingredients.map(r=>({food:r.food,grams:String(r.grams)}))??[{food:'',grams:''}])
  const [issue,setIssue]=useState('')
  const [busy,setBusy]=useState(false)
@@ -27,7 +28,7 @@ function DraftForm({initial,commit,done}:{initial?:ExternalRecipeDraft;commit:Sc
   }finally{setBusy(false)}
  }
  return <form className="stacked-form" onSubmit={save}>
-  <label>参照料理名<input name="title" required maxLength={80} defaultValue={initial?.title}/></label>
+  <label>参照料理名<input name="title" required maxLength={80} defaultValue={initial?.title??suggestedTitle}/></label>
   <label>レシピの参照URL<input name="url" type="url" required maxLength={2048} defaultValue={initial?.url}/></label>
   <label>元のレシピの人数<input name="servings" type="number" min={1} max={20} step={1} required defaultValue={initial?.sourceServings??2}/></label>
   <p className="muted">元のレシピ全体の正味重量を入力してください。小さじ・個数・大さじ等は商品表示や実測でgに換算し、材料を推測で登録しないでください。登録済み食材のみ対象です。</p>
@@ -57,11 +58,15 @@ function Preview({draft}:{draft:ExternalRecipeDraft}){
 export function ExternalRecipeDrafts({state,commit}:Pick<ScreenProps,'state'|'commit'>){
  const [editing,setEditing]=useState<'new'|ExternalRecipeDraft|null>(null)
  const drafts=state.externalRecipeDrafts??[]
+ const [suggestedTitle,setSuggestedTitle]=useState('')
+ const [formKey,setFormKey]=useState(0)
+ function openNew(title=''){if(editing&&!window.confirm('編集中の内容を破棄して新規登録しますか？'))return;setSuggestedTitle(title);setFormKey(k=>k+1);setEditing('new')}
  return <section className="panel">
  <h2>外部レシピの材料メモ</h2>
- <p>参照先と確認済みの材料・重量を共有し、人数変更と栄養を試算します。まだ献立・自動在庫消費・買い物リストには登録されません。URLの内容は自動取得しません。</p>
- <button type="button" onClick={()=>setEditing('new')}>＋ 参照レシピの材料を登録</button>
- {editing&&<DraftForm key={editing==='new'?'new':editing.id} initial={editing==='new'?undefined:editing} commit={commit} done={()=>setEditing(null)}/>}
+ <p>参照先と確認済みの材料・重量を共有し、人数変更と栄養を試算します。保存後、献立画面の外部レシピ選択から利用できます。URLの内容は自動取得しません。</p>
+ <ExternalRecipeSearch register={openNew}/>
+ <button type="button" onClick={()=>openNew()}>＋ 参照レシピの材料を登録</button>
+ {editing&&<DraftForm key={editing==='new'?'new-'+formKey:editing.id} suggestedTitle={suggestedTitle} initial={editing==='new'?undefined:editing} commit={commit} done={()=>setEditing(null)}/>}
  <p>{drafts.length} / 50件</p>
  {drafts.map(d=><details key={d.id}><summary>{d.title}</summary><p><a href={d.url} target="_blank" rel="noreferrer noopener">元のレシピを開く（{new URL(d.url).hostname}）</a> ／ 元の分量 {d.sourceServings}人分</p>
  <Preview draft={d}/>

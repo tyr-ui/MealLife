@@ -603,3 +603,12 @@ it('文章条件は認識済みの条件のみ適用し、否定や不明な語�
  expect(queryMatches(findRecipe('natto-rice')!,parseRecipeQuery('5分以内'))).toBe(false)
  expect(queryMatches(findRecipe('natto-rice')!,parseRecipeQuery('たんぱく質200g以上'))).toBe(false)
 });
+
+import {recipeSearchLinks} from '../src/domain/recipeSearch'
+it('外部検索は固定HTTPS検索先に入力語だけをエンコードし、空欄や長すぎる入力を拒否する',()=>{
+ expect(recipeSearchLinks('  ')).toEqual([])
+ expect(recipeSearchLinks('あ'.repeat(121))).toEqual([])
+ const links=recipeSearchLinks(' 豚肉　キャベツ & 時短 ')
+ expect(links).toHaveLength(6)
+ for(const link of links){const url=new URL(link.url);expect(url.origin).toBe('https://www.google.com');expect(url.pathname).toBe('/search');expect(url.searchParams.get('q')).toBe('豚肉 キャベツ & 時短 レシピ'+(link.domain?' site:'+link.domain:''));expect([...url.searchParams.keys()]).toEqual(['q'])}
+});
