@@ -3,7 +3,8 @@ import { todayJst } from '../domain/dates'
 import { findRecipe,foods,mealLabels } from '../domain/catalog'
 import { externalLabels } from '../domain/externalMeals'
 import { activityLabels } from '../domain/activity'
-import { readBrowserHistory } from '../data/browserHistory'
+import { downloadBrowserArchive,readBrowserHistory } from '../data/browserHistory'
+import { readArchiveBackup } from '../data/archiveBackup'
 import { cloudError } from '../data/useCloudHousehold'
 import type { CloudSession } from '../data/cloud'
 
@@ -13,6 +14,7 @@ export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>voi
  const [loaded,setLoaded]=useState<{month:string;history:History}>()
  const [issue,setIssue]=useState('')
  const [busy,setBusy]=useState(false)
+ const [backupMessage,setBackupMessage]=useState('')
  const running=useRef(false)
  const result=loaded?.month===month?loaded.history:undefined
  async function read(){
@@ -21,6 +23,20 @@ export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>voi
   setBusy(true);setIssue('');setLoaded(undefined)
   try{setLoaded({month,history:await readBrowserHistory(session,month)})}
   catch(error){setIssue(cloudError(error))}
+  finally{running.current=false;setBusy(false)}
+ }
+ async function backup(file?:File){
+  if(running.current)return
+  running.current=true;setBusy(true);setIssue('');setBackupMessage('')
+  try{
+   if(file){
+    const restored=await readArchiveBackup(file,session.member)
+    setBackupMessage('全'+restored.generations.length+'世代と現行文書の復元検証が完了しました。保存先には書き込んでいません。')
+   }else{
+    const count=await downloadBrowserArchive(session)
+    setBackupMessage('全'+count+'世代と現行文書のJSONを書き出しました。ダウンロード先を確認してください。')
+   }
+  }catch(error){setIssue(cloudError(error))}
   finally{running.current=false;setBusy(false)}
  }
  return <main id="main" tabIndex={-1}>
@@ -34,6 +50,14 @@ export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>voi
    </div>
    {busy&&<p role="status">履歴を取得中…</p>}
    {issue&&<p className="notice error" role="alert">{issue}</p>}
+  </section>
+  <section className="panel">
+   <h2>全世代のバックアップ（試験版）</h2>
+   <p>共有履歴と本人の個人履歴、現行文書を保存します。相手の個人履歴は含まれません。試験ファイルは32 MiB以内です。個人情報を含む暗号化されていないJSONなので、安全な場所で管理してください。</p>
+   <button type="button" disabled={busy} onClick={()=>void backup()}>全世代のJSONを書き出す</button>
+   <label>バックアップの復元検証<input type="file" accept="application/json,.json" disabled={busy} onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value='';if(file)void backup(file)}}/></label>
+   <p>読み込んだファイルの内容と全世代の照合値を確認します。実データの上書き・移行は行いません。</p>
+   {backupMessage&&<p role="status">{backupMessage}</p>}
   </section>
   {result&&<>
    <section className="panel">
