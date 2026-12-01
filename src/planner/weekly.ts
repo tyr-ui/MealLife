@@ -3,12 +3,13 @@ import { learnedPreference, preferenceEvidence } from './adaptivePreference'
 import { eligibleSnackPlans } from '../domain/snackPlans'
 import { snackPlanTotal } from '../domain/snackNutrition'
 import { allocate, inventoryPool } from '../domain/allocation'
+import { collectDemands } from '../domain/plannedDemands'
 import { foodIds, foods, type Recipe } from '../domain/catalog'
 import { totalNutrient } from '../domain/composition'
 import { combinedTotal, externalTotal } from '../domain/externalMeals'
 import { addDays, weekDates } from '../domain/dates'
 import { pricesWithHistory } from '../domain/pricing'
-import { portions, recipeAmounts, type Slot, type State } from '../domain/state'
+import { portions, type Slot, type State } from '../domain/state'
 import { targetDeviation, targetNutrients } from '../domain/targets'
 import {activityTarget,periodTarget} from '../domain/activity'
 import { comparisonTolerance, scoreWeights } from './score'
@@ -23,13 +24,12 @@ export function evaluateWeek(state: State, entries: WeekEntry[], start: string, 
   const pastAndPlanned = entries.filter(({ slot }) => slot.date >= start && slot.date <= end)
   const future = pastAndPlanned.filter(({ slot }) => !slot.preparation && slot.date >= today)
     .sort((first, second) => first.slot.date.localeCompare(second.slot.date))
-  for (const { slot, recipe } of future) {
-    const amounts = recipeAmounts(recipe.grams, portions(state, slot).total)
+  for (const {date,amounts} of collectDemands(state,pastAndPlanned,start,end,today)) {
     for (const food of foodIds()) {
       const grams = amounts[food]
       if (!grams) continue
       demand[food] = (demand[food] ?? 0) + grams
-      missing[food] = (missing[food] ?? 0) + allocate(pool, food, grams, slot.date).missing
+      missing[food] = (missing[food] ?? 0) + allocate(pool, food, grams, date).missing
     }
   }
 
