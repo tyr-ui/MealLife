@@ -37,6 +37,23 @@ export function archiveTestRules(original:string){
       function legacyWritable() {
         return !exists(/databases/$(database)/documents/households/$(household)/migrationControl/lock);
       }
+      function dailyWritable(trial) {
+        let lock = get(/databases/$(database)/documents/households/$(household)/migrationControl/lock).data;
+        return lock.trial == trial && lock.mode == 'daily';
+      }
+      match /dailyTrials/{trial} {
+        allow get: if isMember(household);
+        allow update: if isMember(household) && dailyWritable(trial) && validPlan() &&
+          request.resource.data.revision == resource.data.revision + 1 &&
+          (isOwner(household) ? request.resource.data.m2 == resource.data.m2 :
+            request.resource.data.m1 == resource.data.m1);
+      }
+      match /private/{uid}/dailyTrials/{trial} {
+        allow get: if isMember(household) && request.auth.uid == uid;
+        allow update: if isMember(household) && request.auth.uid == uid && dailyWritable(trial) &&
+          validEnvelope(['revision', 'json'], 150000) &&
+          request.resource.data.revision == resource.data.revision + 1;
+      }
       match /migrationControl/lock {
         allow get: if isMember(household);
       }
