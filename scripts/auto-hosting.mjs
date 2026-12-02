@@ -39,7 +39,13 @@ export function hostingOnly(config) {
   const h = config?.hosting
   if (!h || typeof h !== 'object' || Array.isArray(h) || h.public !== 'dist' ||
       h.rewrites || h.redirects || h.frameworksBackend || h.source || h.site && h.site !== project) throw Error('Unexpected Hosting configuration; use manual release')
-  const {target: _target, predeploy: _pre, postdeploy: _post, ...staticHosting} = h
+  const staticHosting = {...h}
+  for (const key of Object.keys(staticHosting)) {
+    if (!['public','ignore','headers','site','target','predeploy','postdeploy'].includes(key)) throw Error('Unexpected Hosting option; use manual release')
+  }
+  delete staticHosting.target
+  delete staticHosting.predeploy
+  delete staticHosting.postdeploy
   // Retain the established headers/cache settings; never deploy rules or indexes.
   return {hosting:{...staticHosting,site:project}}
 }
@@ -56,7 +62,7 @@ function gate() {
     writeFileSync(process.env.GITHUB_OUTPUT,'eligible='+eligible+'\nbase='+base+'\n',{flag:'a'})
     console.log(reason)
   }
-  const ref=git(['show-ref','--verify','--hash',baseRef],true)
+  const ref=git(['rev-parse','--verify','--quiet',baseRef],true)
   if(!ref)return finish(false,'','Auto Hosting inactive: approved baseline branch is absent.')
   const base=ref.trim()
   if(!validSha(base))throw Error('Invalid approved baseline')
