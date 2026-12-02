@@ -2,13 +2,15 @@
 import { doc,getDocFromServer,runTransaction,type DocumentReference } from 'firebase/firestore'
 import { z } from 'zod'
 import { type CloudSession,cloudReferences } from './cloud'
-import { readArchiveBackup } from './archiveBackup'
+import { readArchiveBackup,validateArchiveCurrent } from './archiveBackup'
+import { openNormalizedBackup } from './normalizedSplitBackup'
+import type { NormalizedArchive } from './normalizedArchive'
 import { openSplitBackup } from './archiveSplitBackup'
 import { type ArchiveSnapshot } from './archiveSnapshot'
 import { readActiveCatalog } from './activePagedCatalog'
 import { dataJson,decodeShared,sharedDocumentSchema } from './sharedState'
 const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b)
-const schema=z.strictObject({mode:z.literal('restoreConsent'),trial:z.string(),cutoff:z.iso.date(),index:z.unknown()})
+const schema=z.strictObject({mode:z.literal('restoreConsent'),trial:z.string(),cutoff:z.iso.date(),index:z.unknown(),format:z.literal('normalized').optional()})
 const plan=(value:unknown)=>schema.parse(value)
 async function recoveryCatalog(session:CloudSession,lock:ReturnType<typeof plan>){
  return readActiveCatalog(session,{mode:'daily',trial:lock.trial,cutoff:lock.cutoff,index:lock.index})
@@ -18,13 +20,13 @@ function references(session:CloudSession){
  const base=doc(session.db,'households',session.household)
  return {base,lock:doc(base,'migrationControl','lock'),legacy:cloudReferences(session)}
 }
-async function compareSnapshot(ref:DocumentReference,snapshot:ArchiveSnapshot){
+async function compareSnapshot(ref:DocumentReference,snapshot:ArchiveSnapshot|NormalizedArchive){
  if((await getDocFromServer(ref)).data()?.json!==dataJson(snapshot.manifest,750000))throw Error('復元先の履歴索引が一致しません。')
  for(const {key} of snapshot.manifest.parts){
   if((await getDocFromServer(doc(ref,'parts',key))).data()?.json!==snapshot.parts[key])throw Error('復元先の分割履歴が一致しません。')
  }
 }
-async function seedArchive(session:CloudSession,ref:DocumentReference,snapshot:ArchiveSnapshot,lock:ReturnType<typeof plan>,write:boolean){
+async function seedArchive(session:CloudSession,ref:DocumentReference,snapshot:ArchiveSnapshot|NormalizedArchive,lock:ReturnType<typeof plan>,write:boolean){
  const r=references(session),json=dataJson(snapshot.manifest,750000)
  const entries=Object.entries(snapshot.parts)
  const bytes=new TextEncoder()
@@ -49,6 +51,7 @@ export async function prepareMemberRecovery(session:CloudSession,file:Blob|reado
  const single=source?undefined:await readArchiveBackup(file as Blob,session.member)
  const backup=source?.header??single!
  const lock=plan((await getDocFromServer(r.lock)).data())
+ if(lock.format==='normalized')throw Error('正規化形式の復元先です。')
  const catalog=await recoveryCatalog(session,lock)
  if((backup.index.version===3)!==(catalog.index.version===2)||!same(backup.index.generations,catalog.generations))throw Error('復元世代の索引が一致しません。')
  if((await getDocFromServer(r.legacy.shared)).exists()||(await getDocFromServer(r.legacy.personal)).exists())throw Error('復元先は空の試験用世帯に限ります。')
@@ -60,29 +63,56 @@ export async function prepareMemberRecovery(session:CloudSession,file:Blob|reado
   await seedArchive(session,doc(r.base,'archiveTrials',generation.id),generation.shared,lock,session.member==='m1')
   await seedArchive(session,doc(r.base,'private',session.uid,'archiveTrials',generation.id),generation.personal,lock,true)
  }
+ return seedRecoveryCurrent(session,lock,backup.current)
+}
+
+async function seedRecoveryCurrent(session:CloudSession,lock:ReturnType<typeof plan>,input:unknown){
+ const r=references(session),current=validateArchiveCurrent(input,session.member)
  const shared=doc(r.base,'dailyTrials',lock.trial),personal=doc(r.base,'private',session.uid,'dailyTrials',lock.trial)
  const approval=doc(r.base,'recoveryApprovals',lock.trial,'members',session.uid)
- const marker={trial:lock.trial,sharedRevision:backup.current.shared.revision,personalRevision:backup.current.personal.revision}
+ const marker={trial:lock.trial,sharedRevision:current.shared.revision,personalRevision:current.personal.revision}
  return runTransaction(session.db,async tx=>{
   const [state,a,b,approved,legacy,legacyOwn]=await Promise.all([tx.get(r.lock),tx.get(shared),tx.get(personal),tx.get(approval),tx.get(r.legacy.shared),tx.get(r.legacy.personal)])
   if(!same(plan(state.data()),lock)||legacy.exists()||legacyOwn.exists())throw Error('復元先が変更されたか空ではありません。')
-  const sameShared=a.exists()&&same(sharedDocumentSchema.parse(a.data()),backup.current.shared)
+  const sameShared=a.exists()&&same(sharedDocumentSchema.parse(a.data()),current.shared)
   const own=b.data()
   if(approved.exists()){
    const saved=approved.data()
-   if(saved.trial!==marker.trial||saved.sharedRevision!==marker.sharedRevision||saved.personalRevision!==marker.personalRevision||!sameShared||own?.revision!==backup.current.personal.revision||own?.json!==backup.current.personal.json)throw Error('保存済みの復元承認と一致しません。')
+   if(saved.trial!==marker.trial||saved.sharedRevision!==marker.sharedRevision||saved.personalRevision!==marker.personalRevision||!sameShared||own?.revision!==current.personal.revision||own?.json!==current.personal.json)throw Error('保存済みの復元承認と一致しません。')
    return {approved:true as const,alreadyApproved:true}
   }
   if(b.exists())throw Error('本人の復元先に既存データがあります。')
   if(session.member==='m1'){
    if(a.exists())throw Error('共有の復元先に既存データがあります。')
-   tx.set(shared,backup.current.shared)
+   tx.set(shared,current.shared)
   }else if(!sameShared)throw Error('共有の現行バックアップが一致しません。')
-  tx.set(personal,backup.current.personal)
+  tx.set(personal,current.personal)
   tx.set(approval,marker)
   return {approved:true as const,alreadyApproved:false}
  },{maxAttempts:3})
 }
+export async function prepareNormalizedMemberRecovery(session:CloudSession,files:readonly File[]){
+ const r=references(session),source=await openNormalizedBackup(files,session.member),header=source.header
+ const lock=plan((await getDocFromServer(r.lock)).data())
+ if(lock.format!=='normalized')throw Error('正規化形式専用の復元先ではありません。')
+ const catalog=await recoveryCatalog(session,lock)
+ if(!same(header.generations,catalog.generations))throw Error('復元世代の索引が一致しません。')
+ if((await getDocFromServer(r.legacy.shared)).exists()||(await getDocFromServer(r.legacy.personal)).exists())throw Error('復元先は空の試験用世帯に限ります。')
+ if(!decodeShared(header.current.shared).members.every(m=>m.sharingReady))throw Error('両者の参加確認が必要です。')
+ // Verify all files and cross-generation references before writing anything.
+ await source.verify()
+ for(const g of header.generations){
+  const allowed=(await getDocFromServer(doc(r.base,'normalizedRestoreGenerations',g.id))).data()
+  if(!same(allowed,{cutoff:g.cutoff}))throw Error('復元先の許可世代が一致しません。')
+ }
+ for(const g of header.generations){
+  const generation=await source.loadGeneration(g.id)
+  await seedArchive(session,doc(r.base,'normalizedArchives',g.id),generation.shared,lock,session.member==='m1')
+  await seedArchive(session,doc(r.base,'private',session.uid,'normalizedArchives',g.id),generation.personal,lock,true)
+ }
+ return seedRecoveryCurrent(session,lock,header.current)
+}
+
 export async function activateMemberRecovery(session:CloudSession){
  const r=references(session)
  if(session.member!=='m1')throw Error('世帯管理者が復元を確定してください。')

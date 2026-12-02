@@ -10,6 +10,8 @@ import { readActiveCatalog } from './activePagedCatalog'
 import { encodeArchiveBackup,archiveBackupLimit } from './archiveBackup'
 import { decodeShared,decodePersonal,sharedDocumentSchema } from './sharedState'
 import { createArchiveReadCache,readArchiveBatches,type ArchiveReadCache } from './archiveReadCache'
+import {prepareNormalizedBackupHeader,verifiedNormalizedGeneration} from './normalizedArchiveStore'
+import {validateNormalizedHeader,encodeNormalizedHeader,encodeNormalizedGeneration,normalizedIndexName,normalizedGenerationName,type NormalizedHeader} from './normalizedSplitBackup'
 
 export function archiveBrowserEnabled(){
  return import.meta.env.VITE_MEALLIFE_EMULATORS==='1'&&import.meta.env.VITE_FIREBASE_PROJECT_ID==='demo-meallife'&&['127.0.0.1','localhost'].includes(location.hostname)
@@ -169,4 +171,22 @@ export async function downloadSplitGeneration(session:CloudSession,header:SplitA
  const data=await encodeSplitGeneration(checked,generation)
  if(JSON.stringify((await getDocFromServer(refs.lock)).data())!==JSON.stringify(before))throw Error('保存世代が変更されました。')
  saveSplitFile(splitGenerationName(id),data)
+}
+
+export async function downloadNormalizedIndex(session:CloudSession){
+ if(!archiveBrowserEnabled()||session.db.app.options.projectId!=='demo-meallife')throw Error('バックアップは試験環境専用です。')
+ const header=await prepareNormalizedBackupHeader(session)
+ saveSplitFile(normalizedIndexName,await encodeNormalizedHeader(header))
+ return header
+}
+export async function downloadNormalizedGeneration(session:CloudSession,header:NormalizedHeader,id:string){
+ const refs=splitRefs(session),checked=validateNormalizedHeader(header,session.member)
+ const before=(await getDocFromServer(refs.lock)).data()
+ const active=await readActiveCatalog(session,before)
+ if(JSON.stringify(active.generations)!==JSON.stringify(checked.generations))throw Error('保存世代が変更されました。索引を作り直してください。')
+ if(!checked.generations.some(g=>g.id===id))throw Error('世代索引にないファイルです。')
+ const generation=await verifiedNormalizedGeneration(session,id)
+ const data=await encodeNormalizedGeneration(checked,generation)
+ if(JSON.stringify((await getDocFromServer(refs.lock)).data())!==JSON.stringify(before))throw Error('保存世代が変更されました。')
+ saveSplitFile(normalizedGenerationName(id),data)
 }

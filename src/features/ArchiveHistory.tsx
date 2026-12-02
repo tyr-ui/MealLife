@@ -4,13 +4,15 @@ import { todayJst } from '../domain/dates'
 import { findRecipe,foods,mealLabels } from '../domain/catalog'
 import { externalLabels } from '../domain/externalMeals'
 import { activityLabels } from '../domain/activity'
-import { downloadBrowserArchive,readBrowserHistory,downloadSplitIndex,downloadSplitGeneration } from '../data/browserHistory'
+import { downloadBrowserArchive,readBrowserHistory,downloadSplitIndex,downloadSplitGeneration,downloadNormalizedIndex,downloadNormalizedGeneration } from '../data/browserHistory'
 import { openSplitBackup,type SplitArchiveHeader } from '../data/archiveSplitBackup'
+import {openNormalizedBackup,type NormalizedHeader} from '../data/normalizedSplitBackup'
 import { backupUsage } from '../data/archiveRecovery'
 import { readArchiveBackup } from '../data/archiveBackup'
 import { listNormalizedGenerations,saveNormalizedArchive,inspectNormalizedArchive } from '../data/normalizedArchiveStore'
 import { prepareNormalizedMonthIndex,advanceNormalizedMonthIndex,verifyNormalizedIndexedMonth,readNormalizedIndexedMonth } from '../data/normalizedMonthStore'
 import type { Generation } from '../data/generationHistory'
+import { readStandaloneStoredMonth } from '../data/standaloneNormalizedStore'
 import { cloudError } from '../data/useCloudHousehold'
 import type { CloudSession } from '../data/cloud'
 
@@ -24,6 +26,8 @@ export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>voi
  const [backupMessage,setBackupMessage]=useState('')
  const [splitHeader,setSplitHeader]=useState<SplitArchiveHeader>()
  const [exported,setExported]=useState<string[]>([])
+ const [normalizedHeader,setNormalizedHeader]=useState<NormalizedHeader>()
+ const [normalizedExported,setNormalizedExported]=useState<string[]>([])
  const [generations,setGenerations]=useState<Generation[]>([])
  const [generation,setGeneration]=useState('')
  const [review,setReview]=useState<Review>()
@@ -33,11 +37,16 @@ export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>voi
  useEffect(()=>()=>cache.clear(),[cache,session])
  const running=useRef(false)
  const result=loaded?.month===month?loaded.history:undefined
- async function read(){
+ async function read(standalone=false){
   if(running.current)return
   running.current=true
   setBusy(true);setIssue('');setLoaded(undefined);setDirectReads(undefined)
-  try{setLoaded({month,history:await readBrowserHistory(session,month,cache)})}
+  try{
+   if(standalone){
+    const result=await readStandaloneStoredMonth(session,month)
+    setLoaded({month,history:{...result.history,archiveReads:{serverReads:result.normalizedReads,hits:0}}})
+   }else setLoaded({month,history:await readBrowserHistory(session,month,cache)})
+  }
   catch(error){setIssue(cloudError(error))}
   finally{running.current=false;setBusy(false)}
  }
@@ -73,6 +82,26 @@ export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>voi
     const source=await openSplitBackup(files,session.member)
     for(const {id} of source.header.index.generations)await source.loadGeneration(id)
     setBackupMessage('分割バックアップ全'+source.header.index.generations.length+'世代と現行文書の復元検証が完了しました。保存先への書込みはしていません。')
+   }
+  }catch(error){setIssue(cloudError(error))}
+  finally{running.current=false;setBusy(false)}
+ }
+ async function normalizedBackup(action:'index'|'generation'|'verify',id?:string,files?:File[]){
+  if(running.current)return
+  running.current=true;setBusy(true);setIssue('');setBackupMessage('')
+  try{
+   if(action==='index'){
+    setNormalizedHeader(undefined);setNormalizedExported([])
+    setNormalizedHeader(await downloadNormalizedIndex(session))
+    setBackupMessage('独立バックアップの索引を書き出しました。続けて全世代を保存してください。')
+   }else if(action==='generation'&&normalizedHeader&&id){
+    await downloadNormalizedGeneration(session,normalizedHeader,id)
+    setNormalizedExported(previous=>Array.from(new Set([...previous,id])))
+    setBackupMessage('世代ファイルを書き出しました。端末で保存を確認してください。')
+   }else if(action==='verify'&&files){
+    const source=await openNormalizedBackup(files,session.member)
+    const result=await source.verify()
+    setBackupMessage('独立バックアップ全'+result.generations+'世代の本文・世代横断参照の検証が完了しました。保存先への書込みはしていません。')
    }
   }catch(error){setIssue(cloudError(error))}
   finally{running.current=false;setBusy(false)}
@@ -114,6 +143,7 @@ export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>voi
    <label>履歴の年月<input type="month" value={month} disabled={busy} onChange={event=>{setMonth(event.target.value);setLoaded(undefined);setIssue('')}}/></label>
    <div className="button-row">
     <button type="button" className="primary" disabled={busy||!month} onClick={()=>void read()}>履歴を読み込む</button>
+    <button type="button" disabled={busy||!month} onClick={()=>void read(true)}>正規化履歴だけで読み込む</button>
     <button type="button" disabled={busy} onClick={back}>通常画面に戻る</button>
    </div>
    {busy&&<p role="status">履歴を取得中…</p>}
@@ -169,6 +199,19 @@ export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>voi
      </li>)}</ul>
     </>}
     <label>分割バックアップの一括検証<input type="file" multiple accept="application/json,.json" disabled={busy} onChange={event=>{const files=Array.from(event.currentTarget.files??[]);event.currentTarget.value='';if(files.length)void splitBackup('verify',undefined,files)}}/></label>
+   </details>
+   <details>
+    <summary>正規化形式の独立バックアップ（試験版）</summary>
+    <p>全世代の正規化候補を元履歴と照合してから、確定履歴と最新文書だけを別の形式で保存します。旧設定の完全復元はできません。従来のバックアップも保持してください。暗号化されていない本人用ファイルです。</p>
+    <button type="button" disabled={busy} onClick={()=>void normalizedBackup('index')}>独立バックアップの索引を書き出す</button>
+    {normalizedHeader&&<>
+     <p>書き出しを要求した世代：{normalizedExported.length} / {normalizedHeader.generations.length}（端末で実際の保存を確認してください）</p>
+     <ul className="clean-list">{normalizedHeader.generations.map(g=><li key={g.id}>
+      <button type="button" disabled={busy} onClick={()=>void normalizedBackup('generation',g.id)}>{g.cutoff} 正規化世代を保存{normalizedExported.includes(g.id)?'（書き出し要求済み）':''}</button>
+     </li>)}</ul>
+    </>}
+    <label>独立バックアップの一括検証<input type="file" multiple accept="application/json,.json" disabled={busy} onChange={event=>{const files=Array.from(event.currentTarget.files??[]);event.currentTarget.value='';if(files.length)void normalizedBackup('verify',undefined,files)}}/></label>
+    <p>索引と全世代を選択してください。ファイル名は変更しないでください。新形式の復元書込みは空の試験世帯でのみ検証中です。この画面では復元せず、ファイル検証のみ行います。</p>
    </details>
    {backupMessage&&<p role="status">{backupMessage}</p>}
   </section>
