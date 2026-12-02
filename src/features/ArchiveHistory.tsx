@@ -3,7 +3,8 @@ import { todayJst } from '../domain/dates'
 import { findRecipe,foods,mealLabels } from '../domain/catalog'
 import { externalLabels } from '../domain/externalMeals'
 import { activityLabels } from '../domain/activity'
-import { downloadBrowserArchive,readBrowserHistory } from '../data/browserHistory'
+import { downloadBrowserArchive,readBrowserHistory,downloadSplitIndex,downloadSplitGeneration } from '../data/browserHistory'
+import { openSplitBackup,type SplitArchiveHeader } from '../data/archiveSplitBackup'
 import { backupUsage } from '../data/archiveRecovery'
 import { readArchiveBackup } from '../data/archiveBackup'
 import { cloudError } from '../data/useCloudHousehold'
@@ -16,6 +17,8 @@ export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>voi
  const [issue,setIssue]=useState('')
  const [busy,setBusy]=useState(false)
  const [backupMessage,setBackupMessage]=useState('')
+ const [splitHeader,setSplitHeader]=useState<SplitArchiveHeader>()
+ const [exported,setExported]=useState<string[]>([])
  const running=useRef(false)
  const result=loaded?.month===month?loaded.history:undefined
  async function read(){
@@ -41,6 +44,27 @@ export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>voi
   }catch(error){setIssue(cloudError(error))}
   finally{running.current=false;setBusy(false)}
  }
+ async function splitBackup(action:'index'|'generation'|'verify',id?:string,files?:File[]){
+  if(running.current)return
+  running.current=true;setBusy(true);setIssue('');setBackupMessage('')
+  try{
+   if(action==='index'){
+    setSplitHeader(undefined);setExported([])
+    const header=await downloadSplitIndex(session)
+    setSplitHeader(header)
+    setBackupMessage('索引ファイルを書き出しました。続けて全世代のファイルを保存してください。')
+   }else if(action==='generation'&&splitHeader&&id){
+    await downloadSplitGeneration(session,splitHeader,id)
+    setExported(previous=>Array.from(new Set([...previous,id])))
+    setBackupMessage('世代ファイルを書き出しました。ダウンロード先を確認してください。')
+   }else if(action==='verify'&&files){
+    const source=await openSplitBackup(files,session.member)
+    for(const {id} of source.header.index.generations)await source.loadGeneration(id)
+    setBackupMessage('分割バックアップ全'+source.header.index.generations.length+'世代と現行文書の復元検証が完了しました。保存先への書込みはしていません。')
+   }
+  }catch(error){setIssue(cloudError(error))}
+  finally{running.current=false;setBusy(false)}
+ }
  return <main id="main" tabIndex={-1}>
   <section className="panel">
    <h1>月別履歴（分割保存・試験版）</h1>
@@ -59,6 +83,18 @@ export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>voi
    <button type="button" disabled={busy} onClick={()=>void backup()}>全世代のJSONを書き出す</button>
    <label>バックアップの復元検証<input type="file" accept="application/json,.json" disabled={busy} onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value='';if(file)void backup(file)}}/></label>
    <p>読み込んだファイルの内容と全世代の照合値を確認します。実データの上書き・移行は行いません。</p>
+   <details>
+    <summary>大きなバックアップを世代別に保存</summary>
+    <p>新しい専用フォルダを用意し、索引と全世代を1ファイルずつ保存してください。ファイル名は変更しないでください。1ファイル32 MiB以内、全体の32 MiB制限はありません。暗号化されていません。</p>
+    <button type="button" disabled={busy} onClick={()=>void splitBackup('index')}>分割バックアップの索引を書き出す</button>
+    {splitHeader&&<>
+     <p>書き出しを要求した世代：{exported.length} / {splitHeader.index.generations.length}（実際のファイル保存は端末で確認してください）</p>
+     <ul className="clean-list">{splitHeader.index.generations.map(g=><li key={g.id}>
+      <button type="button" disabled={busy} onClick={()=>void splitBackup('generation',g.id)}>{g.cutoff} 世代を保存{exported.includes(g.id)?'（書き出し要求済み）':''}</button>
+     </li>)}</ul>
+    </>}
+    <label>分割バックアップの一括検証<input type="file" multiple accept="application/json,.json" disabled={busy} onChange={event=>{const files=Array.from(event.currentTarget.files??[]);event.currentTarget.value='';if(files.length)void splitBackup('verify',undefined,files)}}/></label>
+   </details>
    {backupMessage&&<p role="status">{backupMessage}</p>}
   </section>
   {result&&<>
