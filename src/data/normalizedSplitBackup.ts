@@ -42,12 +42,14 @@ export async function verifyNormalizedBackup(header:NormalizedHeader,load:(id:st
  const external=new Set((own.externalMeals??[]).map(r=>r.id)),activity=new Set((own.activityDays??[]).map(r=>r.date))
  const required=new Set(live.slots.flatMap(s=>s.preparation?.uses.map(u=>u.lotId)??[]))
  const months=new Set<string>()
+ const jst=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo'})
+ const digests=new Map(h.digests.map(d=>[d.id,d]))
  const add=(set:Set<string>,key:string)=>{if(set.has(key))throw Error('世代をまたぐ記録が重複しています。');set.add(key)}
  for(const g of h.generations){
   const {result,records}=await validateGeneration(await load(g.id),g,h.member)
-  const actual=await normalizedGenerationDigest(result),expected=h.digests.find(d=>d.id===g.id)!
+  const actual=await normalizedGenerationDigest(result),expected=digests.get(g.id)!
   if(actual.shared!==expected.shared||actual.personal!==expected.personal)throw Error('正規化世代の照合値が一致しません。')
-  for(const l of records.lots)lots.add(l.id)
+  for(const l of records.lots){lots.add(l.id);months.add(jst.format(new Date(l.at)).slice(0,7))}
   for(const s of records.slots){
    add(slots,s.date+'/'+s.meal);months.add(s.date.slice(0,7))
    if(s.preparation){add(preparations,s.preparation.id);for(const u of s.preparation.uses)required.add(u.lotId)}
@@ -61,7 +63,7 @@ export async function verifyNormalizedBackup(header:NormalizedHeader,load:(id:st
  return {verified:true as const,generations:h.generations.length,recordMonths:[...months].sort()}
 }
 export const normalizedIndexName='MealLife-normalized-index.json'
-export const normalizedGenerationName=(id:string)=>'MealLife-normalized-'+id+'.json'
+export const normalizedGenerationName=(id:string)=>'MealLife-normalized-generation-'+id+'.json'
 export const encodeNormalizedHeader=(header:NormalizedHeader)=>wrapArchiveFile(validateNormalizedHeader(header))
 async function checkedPart(header:NormalizedHeader,input:unknown,id:string){
  const value=z.strictObject({format:z.literal('meallife-normalized-generation'),version:z.literal(1),member:z.enum(['m1','m2']),generation:z.unknown()}).parse(input)
