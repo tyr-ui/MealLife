@@ -16,6 +16,7 @@ import { encodeArchiveBackup,readArchiveBackup,type ArchiveBackup } from '../src
 import { backupUsage } from '../src/data/archiveRecovery'
 import { archiveTestRules } from './support/archiveTrialRules'
 import { prepareMemberRecovery,activateMemberRecovery } from '../src/data/archiveMemberRecovery'
+import { splitHeaderFromBackup,encodeSplitHeader,encodeSplitGeneration,splitIndexName,splitGenerationName } from '../src/data/archiveSplitBackup'
 import { approveInitialMigration,activateInitialMigration,approveRolloverMigration,activateRolloverMigration,beginRolloverMigration,cancelRolloverMigration } from '../src/data/archiveMigration'
 
 const group='archive-test-household',today='2026-12-01'
@@ -494,7 +495,11 @@ it('各自のファイルだけで空の世帯に復元し、両者の承認と�
  await assertFails(setDoc(marker,{trial:id,sharedRevision:2,personalRevision:2}))
  const mismatched=await file({...b,current:{...b.current,shared:{...b.current.shared,revision:3}}})
  await expect(prepareMemberRecovery(partner,mismatched)).rejects.toThrow('共有の現行バックアップが一致')
- await expect(prepareMemberRecovery(partner,bf)).resolves.toEqual({approved:true,alreadyApproved:false})
+ const header=splitHeaderFromBackup(b)
+ const splitIndex=new File([await encodeSplitHeader(header)],splitIndexName)
+ const splitParts=await Promise.all(b.generations.map(async g=>new File([await encodeSplitGeneration(header,g)],splitGenerationName(g.id))))
+ await expect(prepareMemberRecovery(partner,[splitIndex,...splitParts])).resolves.toEqual({approved:true,alreadyApproved:false})
+ await expect(prepareMemberRecovery(partner,[splitIndex,...splitParts])).resolves.toEqual({approved:true,alreadyApproved:true})
  await assertFails(getDocFromServer(marker))
  await assertFails(getDocFromServer(doc(partner.db,dailyReferences(owner,id).personal.path)))
  await expect(activateMemberRecovery(partner)).rejects.toThrow('世帯管理者')
