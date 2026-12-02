@@ -35,7 +35,7 @@ export async function saveArchiveTrial(session:CloudSession,id:string,today:stri
   return {shared:result.shared.manifest,personal:result.personal.manifest}
  },{maxAttempts:3})
 }
-async function readSnapshot(ref:DocumentReference):Promise<ArchiveSnapshot>{
+export async function readSnapshot(ref:DocumentReference):Promise<ArchiveSnapshot>{
  const data=(await getDocFromServer(ref)).data()
  if(typeof data?.json!=='string')throw Error('試験索引がありません。')
  const manifest=parseArchiveManifest(data.json)
