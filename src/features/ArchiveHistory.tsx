@@ -1,4 +1,5 @@
-import { useRef,useState } from 'react'
+import { useEffect,useRef,useState } from 'react'
+import { createArchiveReadCache } from '../data/archiveReadCache'
 import { todayJst } from '../domain/dates'
 import { findRecipe,foods,mealLabels } from '../domain/catalog'
 import { externalLabels } from '../domain/externalMeals'
@@ -19,13 +20,15 @@ export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>voi
  const [backupMessage,setBackupMessage]=useState('')
  const [splitHeader,setSplitHeader]=useState<SplitArchiveHeader>()
  const [exported,setExported]=useState<string[]>([])
+ const [cache]=useState(createArchiveReadCache)
+ useEffect(()=>()=>cache.clear(),[cache,session])
  const running=useRef(false)
  const result=loaded?.month===month?loaded.history:undefined
  async function read(){
   if(running.current)return
   running.current=true
   setBusy(true);setIssue('');setLoaded(undefined)
-  try{setLoaded({month,history:await readBrowserHistory(session,month)})}
+  try{setLoaded({month,history:await readBrowserHistory(session,month,cache)})}
   catch(error){setIssue(cloudError(error))}
   finally{running.current=false;setBusy(false)}
  }
@@ -100,6 +103,7 @@ export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>voi
   {result&&<>
    <section className="panel">
     <h2>{month}の献立・調理履歴</h2>
+    <p className="muted">履歴文書の取得 {result.archiveReads.serverReads}件 ／ 画面内で再利用 {result.archiveReads.hits}件（現行文書・権限確認・再試行・課金上の読取は含まない）</p>
     {result.shared.slots.length===0?<p>記録なし</p>:<ul className="clean-list">{result.shared.slots.map(slot=><li key={slot.date+'/'+slot.meal}>
      <strong>{slot.date} {mealLabels[slot.meal]}</strong>
      <p>{slot.externalPlan?.draft.title??(slot.recipeId?findRecipe(slot.recipeId)?.name??'レシピ記録':'献立未選択')} ／ {slot.preparation?'調理済み':'調理記録なし'}{slot.preparation&&result.personal.eaten.includes(slot.preparation.id)?' ／ 本人食事確認済み':''}</p>
