@@ -7,6 +7,7 @@ import { activityLabels } from '../domain/activity'
 import { downloadBrowserArchive,readBrowserHistory,downloadSplitIndex,downloadSplitGeneration,downloadNormalizedIndex,downloadNormalizedGeneration } from '../data/browserHistory'
 import { openSplitBackup,type SplitArchiveHeader } from '../data/archiveSplitBackup'
 import {openNormalizedBackup,type NormalizedHeader} from '../data/normalizedSplitBackup'
+import {auditArchiveFiles} from '../data/archiveEquivalence'
 import { backupUsage } from '../data/archiveRecovery'
 import { readArchiveBackup } from '../data/archiveBackup'
 import { listNormalizedGenerations,saveNormalizedArchive,inspectNormalizedArchive } from '../data/normalizedArchiveStore'
@@ -28,6 +29,9 @@ export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>voi
  const [exported,setExported]=useState<string[]>([])
  const [normalizedHeader,setNormalizedHeader]=useState<NormalizedHeader>()
  const [normalizedExported,setNormalizedExported]=useState<string[]>([])
+ const [auditLegacy,setAuditLegacy]=useState<File[]>([])
+ const [auditNormalized,setAuditNormalized]=useState<File[]>([])
+ const [auditMessage,setAuditMessage]=useState('')
  const [generations,setGenerations]=useState<Generation[]>([])
  const [generation,setGeneration]=useState('')
  const [review,setReview]=useState<Review>()
@@ -104,6 +108,15 @@ export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>voi
     setBackupMessage('独立バックアップ全'+result.generations+'世代の本文・世代横断参照の検証が完了しました。保存先への書込みはしていません。')
    }
   }catch(error){setIssue(cloudError(error))}
+  finally{running.current=false;setBusy(false)}
+ }
+ async function audit(){
+  if(running.current||!auditLegacy.length||!auditNormalized.length)return
+  running.current=true;setBusy(true);setIssue('');setAuditMessage('全ファイルを検証しています。')
+  try{
+   const result=await auditArchiveFiles(auditLegacy,auditNormalized,session.member,(done,total)=>setAuditMessage('全記録月の比較 '+done+' / '+total))
+   setAuditMessage('全'+result.generations+'世代・'+result.recordMonths.length+'記録月の一致を確認しました。対象月：'+(result.recordMonths.join('、')||'記録なし')+'。元履歴の削除は許可していません。')
+  }catch(error){setAuditMessage('');setIssue(cloudError(error))}
   finally{running.current=false;setBusy(false)}
  }
  async function operate(action:'list'|'normalize'|'inspect'|'prepare'|'advance'|'direct'){
@@ -212,6 +225,14 @@ export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>voi
     </>}
     <label>独立バックアップの一括検証<input type="file" multiple accept="application/json,.json" disabled={busy} onChange={event=>{const files=Array.from(event.currentTarget.files??[]);event.currentTarget.value='';if(files.length)void normalizedBackup('verify',undefined,files)}}/></label>
     <p>索引と全世代を選択してください。ファイル名は変更しないでください。新形式の復元書込みは空の試験世帯でのみ検証中です。この画面では復元せず、ファイル検証のみ行います。</p>
+   </details>
+   <details>
+    <summary>全記録月の新旧バックアップ照合（試験版）</summary>
+    <p>同じ本人・世代・最新文書の従来分割形式と独立形式を比較します。端末内の処理で、履歴の追加・変更・削除はありません。2種類のバックアップは日常データが更新される前に作成してください。</p>
+    <label>従来の分割バックアップ<input type="file" multiple accept=".json,application/json" disabled={busy} onChange={event=>{setAuditLegacy(Array.from(event.currentTarget.files??[]));setAuditMessage('')}}/></label>
+    <label>正規化形式の独立バックアップ<input type="file" multiple accept=".json,application/json" disabled={busy} onChange={event=>{setAuditNormalized(Array.from(event.currentTarget.files??[]));setAuditMessage('')}}/></label>
+    <button type="button" disabled={busy||auditLegacy.length<2||auditNormalized.length<2} onClick={()=>void audit()}>全記録月を照合する</button>
+    {auditMessage&&<p role="status">{auditMessage}</p>}
    </details>
    {backupMessage&&<p role="status">{backupMessage}</p>}
   </section>
