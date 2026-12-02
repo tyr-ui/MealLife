@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { foodIds, foods, locations } from '../domain/catalog'
 import { addDays, formatDay } from '../domain/dates'
 import { recordPurchase, shoppingList, expiryForecast } from '../domain/inventory'
@@ -33,9 +33,9 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek }:
         }))}>購入済み</button>
       </li>)}</ul>
     </section>
+    <PriceComparison state={state} commit={commit} week={week} today={today} needs={items} future={shoppingList(state, addDays(week, 7), today)} />
     <PackUseUpPlanner state={state} today={today} week={week} commit={commit}/>
     <WeeklySnackPlans state={state} commit={commit} week={week} today={today} cloudMember={cloudMember}/>
-    <PriceComparison state={state} commit={commit} week={week} today={today} needs={items} future={shoppingList(state, addDays(week, 7), today)} />
     <PurchaseHistory state={state} commit={commit} week={week} />
     <UsageInsights state={state} today={today}/>
   </>
@@ -129,6 +129,8 @@ export function Stock({ state, commit, today }: ScreenProps) {
   const [location, setLocation] = useState<typeof locations[number]>('冷蔵')
   const [edit, setEdit] = useState<'new' | Lot | null>(null)
   const [showEmpty, setShowEmpty] = useState(false)
+  const editPanel=useRef<HTMLElement>(null)
+  useEffect(()=>{if(edit){editPanel.current?.scrollIntoView({block:'start'});editPanel.current?.focus({preventScroll:true})}},[edit])
   const lots = state.lots.filter((lot) => lot.location === location && (showEmpty || lot.grams !== 0))
   const forecast=expiryForecast(state,today)
   const atRisk=forecast.filter(r=>!r.passed&&(r.left===null||r.left>0))
@@ -187,7 +189,7 @@ export function Stock({ state, commit, today }: ScreenProps) {
         <button type="button" onClick={() => setEdit(lot)} aria-label={foods[lot.foodId].name + 'の在庫を編集'}>編集</button>
       </li>)}</ul>
     </section>
-    {edit && <section className="panel">
+    {edit && <section className="panel" ref={editPanel} tabIndex={-1}>
       <h2>{edit === 'new' ? '在庫を追加' : '在庫を編集'}</h2>
       <LotForm key={edit === 'new' ? edit : edit.id} initial={edit === 'new' ? undefined : edit}
         commit={commit} done={() => setEdit(null)} />
