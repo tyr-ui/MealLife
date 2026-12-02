@@ -403,11 +403,28 @@ export function archiveTestRules(original:string){
         allow create: if isOwner(household) && maySealCatalog(digest);
       }
 
+      function validReadPrevious(trial,uid,d) {
+        return !('previous' in d) || (d.previous is string && d.previous != trial &&
+          exists(/databases/$(database)/documents/households/$(household)/normalizedReadModes/$(d.previous)) &&
+          get(/databases/$(database)/documents/households/$(household)/migrationApprovals/$(trial)/members/$(uid)).data.sourceTrial == d.previous);
+      }
+      match /private/{uid}/verifiedMonthRoutes/{trial}/months/{month} {
+        allow get: if isMember(household) && request.auth.uid == uid;
+        allow create, update: if isMember(household) && request.auth.uid == uid && dailyWritable(trial) &&
+          month.matches('^[0-9]{4}-(0[1-9]|1[0-2])$') &&
+          request.resource.data.keys().hasAll(['sharedDigest','personalDigest','sharedRevision','personalRevision']) &&
+          request.resource.data.keys().hasOnly(['sharedDigest','personalDigest','sharedRevision','personalRevision']) &&
+          digestString(request.resource.data.sharedDigest) && digestString(request.resource.data.personalDigest) &&
+          request.resource.data.sharedRevision == get(/databases/$(database)/documents/households/$(household)/dailyTrials/$(trial)).data.revision &&
+          request.resource.data.personalRevision == get(/databases/$(database)/documents/households/$(household)/private/$(uid)/dailyTrials/$(trial)).data.revision &&
+          exists(/databases/$(database)/documents/households/$(household)/normalizedMonthIndexes/$(trial)/months/$(month)) &&
+          exists(/databases/$(database)/documents/households/$(household)/private/$(uid)/normalizedMonthIndexes/$(trial)/months/$(month));
+      }
       function readModeApproval(trial,uid) {
         let d = request.resource.data;
         return d.keys().hasAll(['trial','sharedRevision','personalRevision','sharedDigest']) &&
-          d.keys().hasOnly(['trial','sharedRevision','personalRevision','sharedDigest']) &&
-          d.trial == trial && digestString(d.sharedDigest) &&
+          d.keys().hasOnly(['trial','sharedRevision','personalRevision','sharedDigest','previous']) &&
+          d.trial == trial && digestString(d.sharedDigest) && validReadPrevious(trial,uid,d) &&
           d.sharedRevision == get(/databases/$(database)/documents/households/$(household)/dailyTrials/$(trial)).data.revision &&
           d.personalRevision == get(/databases/$(database)/documents/households/$(household)/private/$(uid)/dailyTrials/$(trial)).data.revision &&
           !exists(/databases/$(database)/documents/households/$(household)/normalizedReadModes/$(trial));
@@ -415,6 +432,7 @@ export function archiveTestRules(original:string){
       function matchingReadApproval(trial,uid,d) {
         let a = get(/databases/$(database)/documents/households/$(household)/private/$(uid)/normalizedReadApprovals/$(trial)).data;
         return a.trial == trial && a.sharedRevision == d.sharedRevision && a.sharedDigest == d.sharedDigest &&
+          a.get('previous','') == d.get('previous','') && validReadPrevious(trial,uid,d) &&
           a.personalRevision == get(/databases/$(database)/documents/households/$(household)/private/$(uid)/dailyTrials/$(trial)).data.revision;
       }
       match /private/{uid}/normalizedReadApprovals/{trial} {
@@ -425,7 +443,7 @@ export function archiveTestRules(original:string){
         allow get: if isMember(household);
         allow create: if isOwner(household) && dailyWritable(trial) &&
           request.resource.data.keys().hasAll(['trial','sharedRevision','sharedDigest']) &&
-          request.resource.data.keys().hasOnly(['trial','sharedRevision','sharedDigest']) &&
+          request.resource.data.keys().hasOnly(['trial','sharedRevision','sharedDigest','previous']) &&
           request.resource.data.trial == trial && digestString(request.resource.data.sharedDigest) &&
           request.resource.data.sharedRevision == get(/databases/$(database)/documents/households/$(household)/dailyTrials/$(trial)).data.revision &&
           matchingReadApproval(trial,membership(household).ownerUid,request.resource.data) &&
