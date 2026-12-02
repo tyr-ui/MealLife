@@ -2,10 +2,11 @@
 import {doc,getDocFromServer,runTransaction,type DocumentReference} from 'firebase/firestore'
 import {z} from 'zod'
 import type {CloudSession} from './cloud'
-import {activeGenerationIndex,mergeGenerationMonth,parseGenerationIndex,type GenerationIndex} from './generationHistory'
+import {mergeGenerationMonth,type Generation} from './generationHistory'
+import {readActiveCatalog} from './activePagedCatalog'
 import {parseArchiveManifest,verifyArchiveManifest} from './archiveSnapshot'
 import {parseNormalizedManifest,verifyNormalizedEntry} from './normalizedArchive'
-import {makeMonthRoute,readMonthRoute,selectMonthEntries,type MonthRoute,type RoutingSource,type MonthRouteEntry} from './normalizedMonthIndex'
+import {makeMonthRoute,readMonthRoute,selectMonthEntries,monthRouteChain,type MonthRouteChain,type MonthRoute,type RoutingSource,type MonthRouteEntry} from './normalizedMonthIndex'
 import {compareNormalizedMonth,comparableMonth} from './normalizedHistory'
 import {decodeShared,decodePersonal,dataJson} from './sharedState'
 import {readArchiveBatches} from './archiveReadCache'
@@ -27,7 +28,7 @@ async function json(ref:DocumentReference){
  if(typeof value!=='string')throw Error('月別索引または履歴文書がありません。')
  return value
 }
-async function loadRoutingSources(session:CloudSession,r:ReturnType<typeof refs>,generations:GenerationIndex['generations']){
+async function loadRoutingSources(session:CloudSession,r:ReturnType<typeof refs>,generations:Generation[]){
  const {uid}=session
  return readArchiveBatches(generations,async g=>{
   async function load(scope:'shared'|'personal'):Promise<RoutingSource>{
@@ -59,7 +60,7 @@ async function persistRoutes(session:CloudSession,r:ReturnType<typeof refs>,befo
 }
 export async function prepareNormalizedMonthIndex(session:CloudSession,month:string){
  const r=refs(session,month)
- const before=(await getDocFromServer(r.lock)).data(),index=activeGenerationIndex(before),latest=index.generations.at(-1)!
+ const before=(await getDocFromServer(r.lock)).data(),index=monthRouteChain((await readActiveCatalog(session,before)).generations),latest=index.generations.at(-1)!
  const compared=await compareNormalizedMonth(session,month)
  // The archived slots' dependencies are also present in the comparison
  // result. Include all referenced lots, regardless of their purchase month.
@@ -72,11 +73,11 @@ export async function prepareNormalizedMonthIndex(session:CloudSession,month:str
 
 export async function readNormalizedIndexedMonth(session:CloudSession,month:string){
  const r=refs(session,month)
- const before=(await getDocFromServer(r.lock)).data(),index=activeGenerationIndex(before),latest=index.generations.at(-1)!
+ const before=(await getDocFromServer(r.lock)).data(),index=monthRouteChain((await readActiveCatalog(session,before)).generations),latest=index.generations.at(-1)!
  const [shared,personal]=await Promise.all([json(r.shared(latest.id)).then(s=>readMonthRoute(s,index,'shared',month)),json(r.personal(latest.id)).then(s=>readMonthRoute(s,index,'personal',month))])
  return materializeMonth(session,month,r,before,index,shared,personal)
 }
-async function materializeMonth(session:CloudSession,month:string,r:ReturnType<typeof refs>,before:unknown,index:GenerationIndex,shared:MonthRoute,personal:MonthRoute){
+async function materializeMonth(session:CloudSession,month:string,r:ReturnType<typeof refs>,before:unknown,index:MonthRouteChain,shared:MonthRoute,personal:MonthRoute){
  const {db,uid,member}=session,latest=index.generations.at(-1)!
  const current=await runTransaction(db,async tx=>{
   const [lock,a,b]=await Promise.all([tx.get(r.lock),tx.get(doc(r.base,'dailyTrials',latest.id)),tx.get(doc(r.base,'private',uid,'dailyTrials',latest.id))])
@@ -119,9 +120,9 @@ export async function verifyNormalizedIndexedMonth(session:CloudSession,month:st
 // archive manifests are needed; old normalized slot/lot parts are checked.
 export async function advanceNormalizedMonthIndex(session:CloudSession,month:string){
  const r=refs(session,month),{uid}=session
- const before=(await getDocFromServer(r.lock)).data(),index=activeGenerationIndex(before),latest=index.generations.at(-1)!
+ const before=(await getDocFromServer(r.lock)).data(),index=monthRouteChain((await readActiveCatalog(session,before)).generations),latest=index.generations.at(-1)!
  if(index.generations.length<2)throw Error('前世代の月別索引が必要です。')
- const prior=parseGenerationIndex({version:1,revision:index.revision-1,generations:index.generations.slice(0,-1)})
+ const prior=monthRouteChain(index.generations.slice(0,-1))
  const previous=prior.generations.at(-1)!
  const [oldShared,oldOwn]=await Promise.all([json(r.shared(previous.id)).then(s=>readMonthRoute(s,prior,'shared',month)),json(r.personal(previous.id)).then(s=>readMonthRoute(s,prior,'personal',month))])
  const [added]=await loadRoutingSources(session,r,[latest])
