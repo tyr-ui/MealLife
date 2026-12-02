@@ -6,6 +6,7 @@ import type { ScreenProps } from './context'
 import { appendOfferFeed, parseOfferFeed } from '../domain/offerFeed'
 import { OfferFeedUrl } from './OfferFeedUrl'
 import { OfferTextImport } from './OfferTextImport'
+import { leafletDirectory, purchaseSearchUrl, registeredPriceUrl } from '../domain/purchaseLinks'
 
 const number = (fields: FormData, name: string) => Number(fields.get(name) || 0)
 const money = (value: number) => value.toLocaleString('ja-JP') + '円'
@@ -125,6 +126,13 @@ export function PriceComparison({ state, commit, week, today, needs, future }: S
   return <section className="panel">
     <h2>購入先の比較</h2>
     <p>入力した販売価格と購入履歴で、不足食材を買う場合の候補を1〜2店で比較します。購入履歴からの金額と、期限設定がなく確認から14日を超えた価格は推定です。商品代を送料・クーポンの判定基準にします。</p>
+    <details>
+      <summary>購入先・特売情報を開く</summary>
+      <p className="muted">購入先の検索は店舗名で公式サイト・チラシを探すためのリンクです。価格・在庫の自動取得ではありません。</p>
+      <ul>{stores.map(s=><li key={s.id}>{s.name}：<a href={purchaseSearchUrl(s.name,'',s.channel==='delivery')} target="_blank" rel="noopener noreferrer">{s.channel==='delivery'?'ネットスーパーを探す':'公式店舗・チラシを探す'}</a></li>)}</ul>
+      <p><a href={leafletDirectory} target="_blank" rel="noopener noreferrer">トクバイでスーパーの特売情報を確認</a></p>
+      {!stores.length&&<p className="muted">下の「店舗・配送条件を管理」で購入先を登録すると店舗別の検索リンクを表示します。</p>}
+    </details>
     <button type="button" onClick={() => setShow((value) => !value)} aria-expanded={show}>{show ? '比較を閉じる' : '価格と手間を比較する'}</button>
     {choices && <div>
       <fieldset>
@@ -158,6 +166,7 @@ export function PriceComparison({ state, commit, week, today, needs, future }: S
           <summary>金額の内訳と商品</summary>
           {plan.shops.map((shop) => <section key={shop.store.id}>
             <h3>{shop.store.name}</h3>
+            <p><a href={purchaseSearchUrl(shop.store.name,'',shop.store.channel==='delivery')} target="_blank" rel="noopener noreferrer">店舗・購入先を探す</a></p>
             <p>商品代 {money(shop.subtotal)} ／ 送料 {money(shop.delivery)} ／ 割引 {money(shop.coupon)}</p>
             <p>手数料 {money(shop.store.serviceFee)} ／ 会員費 {money(shop.store.extraMembership)} ／ 交通費 {money(shop.store.transport)}</p>
             <p>保有ポイントの使用 {money(shop.pointsUsed)}相当 ／ 新規ポイント {money(shop.earned)}相当</p>
@@ -165,7 +174,8 @@ export function PriceComparison({ state, commit, week, today, needs, future }: S
               {foods[offer.foodId].name} {offer.packGrams} g × {packs}、{money(offer.price)}／パック
               {' ／ '}{(offer.price * 100 / offer.packGrams).toLocaleString('ja-JP', { maximumFractionDigits: 1 })} 円／100 g
               {excess > 0 && ` ／ 余り ${excess} g`} ／ {offer.confirmed ? '確認' : '推定'} {offer.checkedOn}
-              {offer.source && <> <a href={offer.source} target="_blank" rel="noreferrer">出典</a></>}
+              {registeredPriceUrl(offer.source) && <> <a href={registeredPriceUrl(offer.source)} target="_blank" rel="noopener noreferrer">登録した価格の出典</a></>}
+              {' ／ '}<a href={purchaseSearchUrl(shop.store.name,foods[offer.foodId].name,shop.store.channel==='delivery')} target="_blank" rel="noopener noreferrer">食材の購入先を探す</a>
             </li>)}</ul>
           </section>)}
         </details>
@@ -228,12 +238,14 @@ export function PriceComparison({ state, commit, week, today, needs, future }: S
           <label>価格の確認日<input name="checkedOn" type="date" required max={today} defaultValue={today} /></label>
           <label>販売価格の期限（任意）<input name="until" type="date" /></label>
           <label>価格の出典URL（任意）<input name="source" type="url" maxLength={2048} /></label>
+          <p className="muted">商品・特売ページの実際のURLを登録してください。検索結果やトップページだけでは記録した価格の根拠にならない場合があります。</p>
           <button type="submit">販売価格を保存</button>
         </form>}
       {offers.length > 0 && <details>
         <summary>最近の価格履歴</summary>
         <ul>{[...offers].reverse().slice(0, 12).map((offer) => <li key={offer.id}>
           {offer.checkedOn} {stores.find(({ id }) => id === offer.storeId)?.name} {foods[offer.foodId].name} {offer.packGrams} g／{money(offer.price)}（{offer.confirmed ? '確認済み' : '推定'}{offer.until && `、期限 ${offer.until}`}）
+          {registeredPriceUrl(offer.source)&&<> ／ <a href={registeredPriceUrl(offer.source)} target="_blank" rel="noopener noreferrer">登録した価格の出典</a></>}
         </li>)}</ul>
       </details>}
     </details>
