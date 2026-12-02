@@ -662,6 +662,11 @@ it('前世代の月別索引に新世代だけを追加し、旧manifest再取�
   await prepareNormalizedMonthIndex(owner,month)
   await prepareNormalizedMonthIndex(partner,month)
  }
+ // Existing v1 month routes must survive a metadata-only v2 conversion.
+ const legacyRoute=await prepareNormalizedMonthIndex(owner,'2026-05')
+ await activatePagedIndex(owner)
+ expect(await prepareNormalizedMonthIndex(owner,'2026-05')).toEqual(legacyRoute)
+ for(const session of [owner,partner])await verifyNormalizedIndexedMonth(session,'2026-05')
  const old=await readDailyTrial(owner,first)
  await updateDailyTrial(owner,first,old.revisions,state=>{
   const slot={...getSlot(state,today,'dinner'),recipeId:'natto-rice'}
