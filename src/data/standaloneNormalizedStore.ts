@@ -29,7 +29,7 @@ export async function loadStoredNormalizedPair(session:CloudSession,generation:G
  const [shared,personal]=await Promise.all([load('shared',doc(base,'normalizedArchives',generation.id)),load('personal',doc(base,'private',uid,'normalizedArchives',generation.id))])
  return {shared,personal}
 }
-export async function readStandaloneStoredMonth(session:CloudSession,month:string){
+export async function readStandaloneStoredMonth(session:CloudSession,month:string,verifiedLoad?:(generation:Generation)=>Promise<{shared:NormalizedArchive;personal:NormalizedArchive}>){
  if(session.db.app.options.projectId!=='demo-meallife')throw Error('独立履歴の確認はエミュレーター専用です。')
  const {db,household,uid,member}=session,base=doc(db,'households',household)
  const lock=doc(base,'migrationControl','lock')
@@ -41,9 +41,11 @@ export async function readStandaloneStoredMonth(session:CloudSession,month:strin
  },{maxAttempts:3})
  let normalizedReads=0
  const history=await readStandaloneNormalizedMonth(catalog.generations,current,member,month,async generation=>{
-  return loadStoredNormalizedPair(session,generation,()=>{normalizedReads++})
+  return verifiedLoad?verifiedLoad(generation):loadStoredNormalizedPair(session,generation,()=>{normalizedReads++})
  })
  if(!same((await getDocFromServer(lock)).data(),before))throw Error('履歴世代が変更されました。')
+ // Counters describe the ordinary independent reader only. A verified
+ // loader may additionally consult original snapshots or recovery receipts.
  return {history,normalizedReads,sourceReads:0}
 }
 export async function verifyStandaloneStoredMonth(session:CloudSession,month:string){
