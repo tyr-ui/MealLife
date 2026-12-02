@@ -41,7 +41,7 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek }:
   </>
 }
 
-function LotForm({ initial, commit, done }: { initial?: Lot; commit: ScreenProps['commit']; done: () => void }) {
+function LotForm({ initial, commit, done, cancel, dirty, onDirtyChange }: { initial?: Lot; commit: ScreenProps['commit']; done: () => void; cancel: () => void; dirty: boolean; onDirtyChange: (dirty:boolean)=>void }) {
   const [issue, setIssue] = useState('')
   const [foodId, setFood] = useState(initial?.foodId ?? 'rice')
   const [location, setLocation] = useState<string>(initial?.location ?? foods[foodId].location)
@@ -92,7 +92,8 @@ function LotForm({ initial, commit, done }: { initial?: Lot; commit: ScreenProps
     if (saved) done()
   }
 
-  return <form className="stacked-form" onSubmit={(event) => void save(event)}>
+  return <form className="stacked-form" onChangeCapture={()=>onDirtyChange(true)} onSubmit={(event) => void save(event)}>
+    {dirty&&<p className="muted" role="status">未保存の在庫入力があります。</p>}
     <label>食材<select value={foodId} disabled={!!initial} onChange={(event) => {
       const next = foodIds().find((food) => food === event.currentTarget.value)
       if (next) { setFood(next); setLocation(foods[next].location) }
@@ -120,15 +121,22 @@ function LotForm({ initial, commit, done }: { initial?: Lot; commit: ScreenProps
     {issue && <p role="alert">{issue}</p>}
     <div className="button-row">
       <button type="submit" className="primary">在庫を保存</button>
-      <button type="button" onClick={done}>閉じる</button>
+      <button type="button" onClick={cancel}>閉じる</button>
     </div>
   </form>
 }
 
-export function Stock({ state, commit, today }: ScreenProps) {
+export function Stock({ state, commit, today, dirty, onDirtyChange }: ScreenProps & {dirty:boolean;onDirtyChange:(dirty:boolean)=>void}) {
   const [location, setLocation] = useState<typeof locations[number]>('冷蔵')
   const [edit, setEdit] = useState<'new' | Lot | null>(null)
   const [showEmpty, setShowEmpty] = useState(false)
+  function openEditor(next:'new'|Lot, place?:typeof locations[number]) {
+    if(edit===next || (typeof edit==='object'&&edit&&typeof next==='object'&&edit.id===next.id))return
+    if(dirty&&!window.confirm('未保存の在庫入力があります。破棄して編集対象を変更しますか？'))return
+    onDirtyChange(false);if(place)setLocation(place);setEdit(next)
+  }
+  function closeEditor(){onDirtyChange(false);setEdit(null)}
+  function cancelEditor(){if(!dirty||window.confirm('未保存の在庫入力があります。破棄して閉じますか？'))closeEditor()}
   const editPanel=useRef<HTMLElement>(null)
   useEffect(()=>{if(edit){editPanel.current?.scrollIntoView({block:'start'});editPanel.current?.focus({preventScroll:true})}},[edit])
   const lots = state.lots.filter((lot) => lot.location === location && (showEmpty || lot.grams !== 0))
@@ -145,7 +153,7 @@ export function Stock({ state, commit, today }: ScreenProps) {
       <ul className="clean-list">{forecast.map(({lot,left,assigned,passed})=><li className="summary-row" key={lot.id}>
         <div><strong>{foods[lot.foodId].name}</strong><p>{lot.location} ／ {lot.expiry!.kind} {formatDay(lot.expiry!.date)}</p>
         {passed?<p className="notice">表示日経過・献立割当対象外</p>:left===null?<p>数量不明・要確認</p>:<p>予定割当 {assigned} g ／ 期限までの残り見込み {left} g{left===0?'（予定上は使い切り）':''}</p>}
-        </div><button type="button" onClick={()=>{setLocation(lot.location);setEdit(lot)}}>数量・期限を確認</button>
+        </div><button type="button" onClick={()=>openEditor(lot,lot.location)}>数量・期限を確認</button>
       </li>)}</ul></details>
       <p className="muted">期限が近い食材は献立の「冷蔵庫・食材から料理を探す」で優先表示できます。消費期限を過ぎた食品の使用は勧めません。</p>
     </section>
@@ -153,7 +161,7 @@ export function Stock({ state, commit, today }: ScreenProps) {
       <div className="top-row">
         <div className="segmented" role="group" aria-label="保存場所">{locations.map((place) =>
           <button type="button" key={place} aria-pressed={place === location} onClick={() => setLocation(place)}>{place}</button>)}</div>
-        <button type="button" className="primary" onClick={() => setEdit('new')}>＋ 在庫追加</button>
+        <button type="button" className="primary" onClick={() => openEditor('new')}>＋ 在庫追加</button>
       </div>
       <p className="muted">期限は商品表示と保存状態を確認してください。日付を過ぎた在庫は献立に割り当てません。</p>
       <label className="check"><input type="checkbox" checked={showEmpty} onChange={(event) => setShowEmpty(event.currentTarget.checked)} /> 0 gのロットを表示</label>
@@ -186,13 +194,13 @@ export function Stock({ state, commit, today }: ScreenProps) {
           {lot.expiry && lot.expiry.date < today && <p className="notice">表示日を経過</p>}
           {lot.expiry?.date === today && <p className="notice">表示日は今日</p>}
         </div>
-        <button type="button" onClick={() => setEdit(lot)} aria-label={foods[lot.foodId].name + 'の在庫を編集'}>編集</button>
+        <button type="button" onClick={() => openEditor(lot)} aria-label={foods[lot.foodId].name + 'の在庫を編集'}>編集</button>
       </li>)}</ul>
     </section>
     {edit && <section className="panel" ref={editPanel} tabIndex={-1}>
       <h2>{edit === 'new' ? '在庫を追加' : '在庫を編集'}</h2>
       <LotForm key={edit === 'new' ? edit : edit.id} initial={edit === 'new' ? undefined : edit}
-        commit={commit} done={() => setEdit(null)} />
+        commit={commit} dirty={dirty} onDirtyChange={onDirtyChange} done={closeEditor} cancel={cancelEditor} />
     </section>}
   </>
 }
