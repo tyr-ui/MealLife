@@ -23,6 +23,7 @@ async function sampleGoogleLogin(page: Page, email: string) {
 }
 
 test('HostingとGoogle認証のエミュレーターで2ブラウザが共有し、ログアウトする', async ({ browser }) => {
+  test.setTimeout(120_000)
   const first = await browser.newContext()
   const second = await browser.newContext()
   const admin = await initializeTestEnvironment({ projectId: 'demo-meallife',firestore:{rules:archiveTestRules(readFileSync('firestore.rules','utf8'))} })
@@ -96,6 +97,19 @@ test('HostingとGoogle認証のエミュレーターで2ブラウザが共有し
         await page.getByLabel('履歴の年月').fill('2026-05')
         await page.getByRole('button',{name:'履歴を読み込む'}).click()
         await expect(page.getByText('納豆ごはんとトマト')).toBeVisible()
+        await expect(page.getByText(own,{exact:false})).toBeVisible()
+        await expect(page.getByText(other,{exact:false})).toHaveCount(0)
+        await page.getByText('正規化履歴の準備・容量比較（試験版）',{exact:true}).click()
+        await page.getByRole('button',{name:'確定世代を取得'}).click()
+        await expect(page.getByLabel('対象世代')).toHaveValue('browser-history')
+        await page.getByRole('button',{name:'選択世代の正規化候補を準備'}).click()
+        await expect(page.getByText('共有・本人の正規化候補を照合しました。元履歴は変更していません。')).toBeVisible({timeout:15_000})
+        await page.getByRole('button',{name:'選択世代の容量を照合'}).click()
+        await expect(page.getByText('論理JSONのみの比較で、実際の保存容量や課金量ではありません。削除不可。')).toBeVisible({timeout:15_000})
+        await page.getByRole('button',{name:'月別索引を作成して照合'}).click()
+        await expect(page.getByText('月別索引を保存し、従来方式との全内容一致を確認しました。')).toBeVisible({timeout:15_000})
+        await page.getByRole('button',{name:'月別索引から直接取得'}).click()
+        await expect(page.getByText('月別索引から履歴を取得しました。旧manifestの再取得はありません。')).toBeVisible({timeout:15_000})
         await expect(page.getByText(own,{exact:false})).toBeVisible()
         await expect(page.getByText(other,{exact:false})).toHaveCount(0)
         await page.getByRole('button',{name:'通常画面に戻る'}).click()
