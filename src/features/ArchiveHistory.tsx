@@ -8,11 +8,11 @@ import { downloadBrowserArchive,readBrowserHistory,downloadSplitIndex,downloadSp
 import { openSplitBackup,type SplitArchiveHeader } from '../data/archiveSplitBackup'
 import {openNormalizedBackup,type NormalizedHeader} from '../data/normalizedSplitBackup'
 import {auditArchiveFiles} from '../data/archiveEquivalence'
-import {approveNormalizedReadMode,activateNormalizedReadMode} from '../data/normalizedReadCutover'
+import {approveNormalizedReadMode,activateNormalizedReadMode,approveInheritedNormalizedReadMode} from '../data/normalizedReadCutover'
 import { backupUsage } from '../data/archiveRecovery'
 import { readArchiveBackup } from '../data/archiveBackup'
 import { listNormalizedGenerations,saveNormalizedArchive,inspectNormalizedArchive } from '../data/normalizedArchiveStore'
-import { prepareNormalizedMonthIndex,advanceNormalizedMonthIndex,verifyNormalizedIndexedMonth,readNormalizedIndexedMonth } from '../data/normalizedMonthStore'
+import { prepareNormalizedMonthIndex,advanceNormalizedMonthIndex,certifyNormalizedIndexedMonth,readNormalizedIndexedMonth } from '../data/normalizedMonthStore'
 import type { Generation } from '../data/generationHistory'
 import { readStandaloneStoredMonth } from '../data/standaloneNormalizedStore'
 import { cloudError } from '../data/useCloudHousehold'
@@ -126,6 +126,15 @@ export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>voi
   }catch(error){setAuditMessage('');setIssue(cloudError(error))}
   finally{running.current=false;setBusy(false)}
  }
+ async function inheritRead(){
+  if(running.current)return
+  running.current=true;setBusy(true);setIssue('');setAuditMessage('')
+  try{
+   await approveInheritedNormalizedReadMode(session)
+   setAuditMessage('前世代の承認と新世代の正規化本文を照合し、本人の継承承認を保存しました。全月の再照合や削除許可ではありません。')
+  }catch(error){setIssue(cloudError(error))}
+  finally{running.current=false;setBusy(false)}
+ }
  async function activateRead(){
   if(running.current)return
   running.current=true;setBusy(true);setIssue('');setAuditMessage('')
@@ -153,7 +162,7 @@ export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>voi
    }else if(action==='prepare'||action==='advance'){
     if(action==='prepare')await prepareNormalizedMonthIndex(session,month)
     else await advanceNormalizedMonthIndex(session,month)
-    const checked=await verifyNormalizedIndexedMonth(session,month)
+    const checked=await certifyNormalizedIndexedMonth(session,month)
     setLoaded({month,history:{...checked.history,archiveReads:{serverReads:0,hits:0}}})
     setDirectReads({partReads:checked.partReads,indexReads:checked.indexReads})
     setOperationMessage(checked.verification==='standalone'?'月別索引を保存し、独立履歴との全内容一致を確認しました。':'月別索引を保存し、従来方式との全内容一致を確認しました。')
@@ -249,8 +258,9 @@ export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>voi
     <label>従来の分割バックアップ<input type="file" multiple accept=".json,application/json" disabled={busy} onChange={event=>{setAuditLegacy(Array.from(event.currentTarget.files??[]));setAuditMessage('')}}/></label>
     <label>正規化形式の独立バックアップ<input type="file" multiple accept=".json,application/json" disabled={busy} onChange={event=>{setAuditNormalized(Array.from(event.currentTarget.files??[]));setAuditMessage('')}}/></label>
     <button type="button" disabled={busy||auditLegacy.length<2||auditNormalized.length<2} onClick={()=>void audit()}>全記録月を照合する</button>
-    <p>通常の履歴閲覧を新形式へ切り替える場合、双方が現在の同一共有文書を含むファイルで承認してください。最新文書の更新後は再承認が必要です。切替は現在世代に限定され、元履歴は保持されます。</p>
+    <p>通常の履歴閲覧を新形式へ切り替える場合、双方が現在の同一共有文書を含むファイルで承認してください。最新文書の更新後は再承認が必要です。切替は現在世代に限定され、次回は新世代の継承承認が可能です。元履歴は保持されます。検証済み月別索引を優先し、最新文書の更新後は再照合するまで通常の比較/取得を行います。</p>
     <button type="button" disabled={busy||auditLegacy.length<2||auditNormalized.length<2} onClick={()=>void audit(true)}>照合して本人の閲覧切替を承認</button>
+    <button type="button" disabled={busy} onClick={()=>void inheritRead()}>前世代の承認を継承し、新世代を照合して承認</button>
     {session.member==='m1'&&<button type="button" disabled={busy} onClick={()=>void activateRead()}>双方承認で閲覧を切り替える</button>}
     {auditMessage&&<p role="status">{auditMessage}</p>}
    </details>
