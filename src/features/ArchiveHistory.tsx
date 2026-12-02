@@ -202,7 +202,7 @@ export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>voi
    </details>
    <details>
     <summary>正規化形式の独立バックアップ（試験版）</summary>
-    <p>全世代の正規化候補を元履歴と照合してから、確定履歴と最新文書だけを別の形式で保存します。旧設定の完全復元はできません。従来のバックアップも保持してください。暗号化されていない本人用ファイルです。</p>
+    <p>元履歴がある世代は元履歴、正規化形式で復元した世代は復元時の照合記録と確認してから、確定履歴と最新文書を保存します。旧設定の完全復元はできません。従来のバックアップも保持してください。暗号化されていない本人用ファイルです。</p>
     <button type="button" disabled={busy} onClick={()=>void normalizedBackup('index')}>独立バックアップの索引を書き出す</button>
     {normalizedHeader&&<>
      <p>書き出しを要求した世代：{normalizedExported.length} / {normalizedHeader.generations.length}（端末で実際の保存を確認してください）</p>
