@@ -18,6 +18,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: bash -n scripts/setup-github-wif.sh
+      - run: node --test scripts/auto-hosting.test.mjs
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
@@ -32,3 +33,65 @@ jobs:
       - run: npm run test:e2e
       # npm run build has already prepared the pinned OCR assets in this job.
       - run: npm run test:beta:prepared
+
+  auto-hosting-gate:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository_id == '1474491403'
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      eligible: ${{ steps.guard.outputs.eligible }}
+      base: ${{ steps.guard.outputs.base }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+      - id: guard
+        run: node scripts/auto-hosting.mjs gate
+  auto-hosting-release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository_id == '1474491403' && needs.auto-hosting-gate.outputs.eligible == 'true'
+    needs: [checks, auto-hosting-gate]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: firebase-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: node scripts/auto-hosting.mjs build
+      - name: Authenticate for Hosting only
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          project_id: meallife
+          workload_identity_provider: projects/43116334429/locations/global/workloadIdentityPools/github-hosting-auto/providers/github-main-ci
+          service_account: github-hosting-auto@meallife.iam.gserviceaccount.com
+      - name: Recheck current main and approved baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVED_BASE: ${{ needs.auto-hosting-gate.outputs.base }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$APPROVED_BASE" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')" == "$GITHUB_SHA" ]]
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/hosting-approved-base" --jq '.object.sha')" == "$APPROVED_BASE" ]]
+      - name: Deploy static Hosting only
+        run: npx --no-install firebase deploy --project meallife --config .firebase-auto-hosting.json --only hosting --non-interactive
