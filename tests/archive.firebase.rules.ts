@@ -17,6 +17,7 @@ import { encodeArchiveBackup,readArchiveBackup,type ArchiveBackup } from '../src
 import { backupUsage } from '../src/data/archiveRecovery'
 import { archiveTestRules } from './support/archiveTrialRules'
 import { saveNormalizedArchive } from '../src/data/normalizedArchiveStore'
+import { compareNormalizedMonth,comparableMonth } from '../src/data/normalizedHistory'
 import { parseNormalizedManifest,verifyNormalizedPart } from '../src/data/normalizedArchive'
 import { prepareMemberRecovery,activateMemberRecovery } from '../src/data/archiveMemberRecovery'
 import { splitHeaderFromBackup,encodeSplitHeader,encodeSplitGeneration,splitIndexName,splitGenerationName } from '../src/data/archiveSplitBackup'
@@ -401,7 +402,15 @@ it('繰越も両者の元世代に紐付く本人承認で切替し、旧履歴�
  await approveInitialMigration(partner,first)
  await activateInitialMigration(owner,first)
  const initial=await readDailyTrial(owner,first)
- await updateDailyTrial(owner,first,initial.revisions,state=>({state:saveSlot(state,{...getSlot(state,today,'dinner'),recipeId:'natto-rice'})}))
+ await updateDailyTrial(owner,first,initial.revisions,state=>{
+  const slot={...getSlot(state,today,'dinner'),recipeId:'natto-rice'}
+  const amounts=recipeAmounts(findRecipe('natto-rice')!.grams,2)
+  const lots:Lot[]=Object.entries(amounts).map(([foodId,grams],i)=>({id:uuid(2000+i),foodId:foodId as Lot['foodId'],grams:grams!,measured:true,location:'常温',expiry:null,opened:null,source:'purchase',at:'2026-11-30T10:00:00Z',purchase:{grams:grams!,spent:null,storeId:null}}))
+  const planned=saveSlot({...state,lots:[...state.lots,...lots]},slot)
+  const cooked=finishCooking(planned,slot,'natto-rice',2,today,uuid(2100),today+'T10:00:00Z')
+  const recorded=getSlot(cooked,today,'dinner')
+  return {state:saveSlot(cooked,{...recorded,preparation:{...recorded.preparation!,locked:true,eatenBy:['m1']}})}
+ })
  const old=await readDailyTrial(partner,first)
  await updateDailyTrial(partner,first,old.revisions,state=>({state:{...state,members:state.members.map(m=>m.id==='m2'?{...m,activityDays:[{date:today,kind:'training' as const,extraKcal:100}]}:m)}}))
  const prior=(await getDocFromServer(lock)).data()!,nextCutoff='2027-01-01'
@@ -419,13 +428,40 @@ it('繰越も両者の元世代に紐付く本人承認で切替し、旧履歴�
  await assertSucceeds(activateRolloverMigration(owner,next))
  expect((await getDocFromServer(lock)).data()?.index.generations).toEqual([{id:first,cutoff:saved.shared.cutoff},{id:next,cutoff:nextCutoff}])
  expect((await readDailyTrial(partner,first)).state).toEqual(frozen.state)
+ await expect(compareNormalizedMonth(owner,'2026-05')).rejects.toThrow('履歴文書')
+ for(const id of [first,next]){
+  await saveNormalizedArchive(owner,id)
+  await saveNormalizedArchive(partner,id)
+ }
+ for(const session of [owner,partner]){
+  for(const month of ['2026-05','2026-11','2026-12','2027-04']){
+   const compared=await compareNormalizedMonth(session,month)
+   const original=await readIndexedGenerationMonth(session,month)
+   expect(compared.matched).toBe(true)
+   expect(comparableMonth(compared.history)).toEqual(comparableMonth(original))
+  }
+ }
+ expect((await compareNormalizedMonth(partner,'2026-12')).history.personal.activityDays).toEqual([{date:today,kind:'training',extraKcal:100}])
+ expect((await compareNormalizedMonth(owner,'2026-12')).history.personal.activityDays).toEqual([])
+ const cookedMonth=(await compareNormalizedMonth(owner,'2026-12')).history
+ expect(cookedMonth.personal.eaten).toEqual([uuid(2100)])
+ expect(cookedMonth.shared.lots.length).toBeGreaterThan(0)
+ expect(cookedMonth.shared.lots.every(l=>l.at.startsWith('2026-11-30'))).toBe(true)
+ expect((await compareNormalizedMonth(partner,'2026-12')).history.personal.eaten).toEqual([])
+
+ const target=doc(owner.db,'households',group,'normalizedArchives',first,'parts','slots-2026-05-1')
+ const raw=(await getDocFromServer(target)).data()!.json
+ await emulator.withSecurityRulesDisabled(async ctx=>{await setDoc(doc(ctx.firestore(),target.path),{json:raw+' '})})
+ await expect(compareNormalizedMonth(owner,'2026-05')).rejects.toThrow('欠損または変更')
+ await emulator.withSecurityRulesDisabled(async ctx=>{await setDoc(doc(ctx.firestore(),target.path),{json:raw})})
+
  expect((await readIndexedGenerationMonth(partner,'2026-12')).personal.activityDays).toEqual([{date:today,kind:'training',extraKcal:100}])
  expect((await readIndexedGenerationMonth(owner,'2026-12')).personal.activityDays).toEqual([])
  expect((await readIndexedGenerationMonth(owner,'2026-05')).shared.slots.map(s=>s.date)).toEqual(['2026-05-01'])
  const active=await readDailyTrial(owner,next)
  await updateDailyTrial(owner,next,active.revisions,state=>({state:saveSlot(state,{...getSlot(state,'2027-04-01','dinner'),recipeId:'natto-rice'})}))
  expect(getSlot((await readDailyTrial(partner,next)).state,'2027-04-01','dinner').recipeId).toBe('natto-rice')
-})
+},60_000)
 
 it('未切替の繰越を取り消すと現行世代へ戻り、取消済みIDを再利用しない',async()=>{
  const {owner,partner}=await fixture(),first='resume-first',abandoned='resume-abandoned',next='resume-next'
