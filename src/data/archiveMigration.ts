@@ -6,6 +6,7 @@ import { cloudReferences,type CloudSession } from './cloud'
 import { parseArchiveManifest,restoreArchiveSnapshots,verifyArchiveManifest,type ArchiveSnapshot } from './archiveSnapshot'
 import { decodeShared,decodePersonal,encodeShared,dataJson,personalLimit,sharedDocumentSchema } from './sharedState'
 import { stateSchema } from '../domain/state'
+import { assertArchiveHeadroom } from './archiveCapacity'
 import { appendGeneration,parseGenerationIndex,activeGenerationIndex } from './generationHistory'
 
 const consentSchema=z.strictObject({mode:z.literal('consent'),trial:z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),cutoff:z.iso.date()})
@@ -70,6 +71,7 @@ async function approveMigration(session:CloudSession,id:string,mode:'consent'|'r
   const common={revision:1,...encodeShared(active,session.member,original),m1:original.m1,m2:original.m2}
   decodeShared(common)
   const ownSeed={revision:1,json:dataJson(decodePersonal(JSON.stringify(personalHeader.header.active)),personalLimit)}
+  assertArchiveHeadroom(common,ownSeed.json)
   const marker={trial:id,cutoff,sharedRevision:original.revision,sourceRevision:privateRevision,...(previous?{sourceTrial:previous}:{})}
   const sameShared=sharedTarget.exists()&&same(sharedDocumentSchema.parse(sharedTarget.data()),sharedDocumentSchema.parse(common))
   if(approval.exists()){
