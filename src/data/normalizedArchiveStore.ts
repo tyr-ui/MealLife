@@ -5,6 +5,8 @@ import {readActiveCatalog} from './activePagedCatalog'
 import {parseArchiveManifest,type ArchiveSnapshot} from './archiveSnapshot'
 import {normalizeArchivePair,type NormalizedArchive} from './normalizedArchive'
 import {dataJson} from './sharedState'
+import {loadStoredNormalizedPair} from './standaloneNormalizedStore'
+import {validateNormalizedPair} from './standaloneNormalizedHistory'
 import {validateNormalizedHeader,normalizedGenerationDigest,verifyNormalizedBackup,type NormalizedHeader} from './normalizedSplitBackup'
 const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b)
 async function json(ref:DocumentReference){
@@ -93,14 +95,37 @@ export async function inspectNormalizedArchive(session:CloudSession,id:string){
   blockers:['従来の完全復元と月別索引の再作成が元履歴に依存しています。','正規化形式単独での復元と全月の同等性確認が未完了です。']}
 }
 
-// Export only a persisted candidate that was freshly re-derived from the
-// validated original. Source snapshots are not included in the export.
+// Ordinary generations still require a fresh comparison with the legacy
+// source. Only explicitly restored generations may use immutable receipts.
 export async function verifiedNormalizedGeneration(session:CloudSession,id:string){
- const {base,lock,before,normalized}=await loadNormalizedCandidate(session,id)
- await assertPersisted(doc(base,'normalizedArchives',id),normalized.shared)
- await assertPersisted(doc(base,'private',session.uid,'normalizedArchives',id),normalized.personal)
- if(!same((await getDocFromServer(lock)).data(),before))throw Error('履歴世代が変更されました。')
- return {id,...normalized}
+ if(session.db.app.options.projectId!=='demo-meallife'||!/^[a-zA-Z0-9_-]{1,64}$/.test(id))throw Error('正規化保存はエミュレーター専用です。')
+ const {db,household,uid,member}=session,base=doc(db,'households',household)
+ const lock=doc(base,'migrationControl','lock')
+ const before=(await getDocFromServer(lock)).data(),catalog=await readActiveCatalog(session,before)
+ const generation=catalog.generations.find(g=>g.id===id)
+ if(!generation)throw Error('確定済みの履歴世代がありません。')
+ const allowed=await getDocFromServer(doc(base,'normalizedRestoreGenerations',id))
+ if(allowed.exists()){
+  if(!/^restore-test-[a-z0-9-]{1,40}$/.test(household)||!same(allowed.data(),{cutoff:generation.cutoff}))throw Error('復元済み世代の基準日が一致しません。')
+  const [sharedProof,ownProof,normalized,oldShared,oldOwn]=await Promise.all([
+   getDocFromServer(doc(base,'normalizedRestoreProofs',id)),
+   getDocFromServer(doc(base,'private',uid,'normalizedRestoreProofs',id)),
+   loadStoredNormalizedPair(session,generation),
+   getDocFromServer(doc(base,'archiveTrials',id)),
+   getDocFromServer(doc(base,'private',uid,'archiveTrials',id))
+  ])
+  if(oldShared.exists()||oldOwn.exists())throw Error('復元済み世代に予期しない元履歴があります。')
+  await validateNormalizedPair(normalized,generation,member)
+  const value={id,...normalized},digest=await normalizedGenerationDigest(value)
+  if(!same(sharedProof.data(),{digest:digest.shared})||!same(ownProof.data(),{digest:digest.personal}))throw Error('復元時の照合記録が一致しません。')
+  if(!same((await getDocFromServer(lock)).data(),before))throw Error('履歴世代が変更されました。')
+  return value
+ }
+ const candidate=await loadNormalizedCandidate(session,id)
+ await assertPersisted(doc(base,'normalizedArchives',id),candidate.normalized.shared)
+ await assertPersisted(doc(base,'private',uid,'normalizedArchives',id),candidate.normalized.personal)
+ if(!same(candidate.before,before)||!same((await getDocFromServer(lock)).data(),before))throw Error('履歴世代が変更されました。')
+ return {id,...candidate.normalized}
 }
 export async function prepareNormalizedBackupHeader(session:CloudSession):Promise<NormalizedHeader>{
  const {db,household,uid,member}=session,base=doc(db,'households',household)

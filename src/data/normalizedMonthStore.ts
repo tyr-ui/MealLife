@@ -8,6 +8,9 @@ import {parseArchiveManifest,verifyArchiveManifest} from './archiveSnapshot'
 import {parseNormalizedManifest,verifyNormalizedEntry} from './normalizedArchive'
 import {makeMonthRoute,readMonthRoute,selectMonthEntries,monthRouteChain,type MonthRouteChain,type MonthRoute,type RoutingSource,type MonthRouteEntry} from './normalizedMonthIndex'
 import {compareNormalizedMonth,comparableMonth} from './normalizedHistory'
+import {verifiedNormalizedGeneration} from './normalizedArchiveStore'
+import {readStandaloneStoredMonth} from './standaloneNormalizedStore'
+import type {NormalizedArchive} from './normalizedArchive'
 import {decodeShared,decodePersonal,dataJson} from './sharedState'
 import {readArchiveBatches} from './archiveReadCache'
 import {slotSchema,lotSchema} from '../domain/state'
@@ -58,9 +61,48 @@ async function persistRoutes(session:CloudSession,r:ReturnType<typeof refs>,befo
  },{maxAttempts:3})
  return {shared,personal}
 }
+// A restored chain is an explicitly provisioned prefix, never a fallback
+// after a failed source read. Later normal rollovers may extend that prefix.
+async function hasRestoredPrefix(r:ReturnType<typeof refs>,index:MonthRouteChain){
+ const first=index.generations[0]!
+ const allowed=(await getDocFromServer(doc(r.base,'normalizedRestoreGenerations',first.id))).data()
+ if(!allowed)return false
+ if(!same(allowed,{cutoff:first.cutoff}))throw Error('復元済み世代の基準日が一致しません。')
+ return true
+}
+async function selectVerifiedEntries(id:string,archive:NormalizedArchive,month:string,required:ReadonlySet<string>){
+ const entries:MonthRouteEntry[]=[]
+ for(const entry of archive.manifest.parts){
+  const [kind,year,m]=entry.key.split('-')
+  let selected=year+'-'+m===month
+  if(!selected&&kind==='lots'){
+   const lots=z.array(lotSchema).parse(await verifyNormalizedEntry('shared',archive.manifest.cutoff,entry,archive.parts[entry.key]!))
+   selected=lots.some(lot=>required.has(lot.id))
+  }
+  if(selected)entries.push({...entry,generation:id,cutoff:archive.manifest.cutoff})
+ }
+ return entries
+}
+async function verifiedStandaloneMonth(session:CloudSession,month:string){
+ return readStandaloneStoredMonth(session,month,g=>verifiedNormalizedGeneration(session,g.id))
+}
 export async function prepareNormalizedMonthIndex(session:CloudSession,month:string){
  const r=refs(session,month)
  const before=(await getDocFromServer(r.lock)).data(),index=monthRouteChain((await readActiveCatalog(session,before)).generations),latest=index.generations.at(-1)!
+ if(await hasRestoredPrefix(r,index)){
+  const independent=await verifiedStandaloneMonth(session,month)
+  const required=new Set(independent.history.shared.slots.flatMap(s=>s.preparation?.uses.map(u=>u.lotId)??[]))
+  // Keep only routing metadata between generations, not full snapshots.
+  const groups=await readArchiveBatches(index.generations,async g=>{
+   const value=await verifiedNormalizedGeneration(session,g.id)
+   return {shared:await selectVerifiedEntries(g.id,value.shared,month,required),personal:await selectVerifiedEntries(g.id,value.personal,month,required)}
+  })
+  const shared=await makeMonthRoute(index,'shared',month,groups.flatMap(g=>g.shared))
+  const personal=await makeMonthRoute(index,'personal',month,groups.flatMap(g=>g.personal))
+  const direct=await materializeMonth(session,month,r,before,index,shared,personal)
+  if(!same(comparableMonth(direct.history),comparableMonth(independent.history)))throw Error('月別索引が独立履歴と一致しません。')
+  return persistRoutes(session,r,before,latest.id,shared,personal)
+ }
  const compared=await compareNormalizedMonth(session,month)
  // The archived slots' dependencies are also present in the comparison
  // result. Include all referenced lots, regardless of their purchase month.
@@ -110,9 +152,12 @@ async function materializeMonth(session:CloudSession,month:string,r:ReturnType<t
 }
 export async function verifyNormalizedIndexedMonth(session:CloudSession,month:string){
  const direct=await readNormalizedIndexedMonth(session,month)
- const compared=await compareNormalizedMonth(session,month)
- if(!same(comparableMonth(direct.history),comparableMonth(compared.history)))throw Error('月別索引の履歴が従来方式と一致しません。')
- return direct
+ const r=refs(session,month),before=(await getDocFromServer(r.lock)).data()
+ const index=monthRouteChain((await readActiveCatalog(session,before)).generations)
+ const restored=await hasRestoredPrefix(r,index)
+ const compared=restored?await verifiedStandaloneMonth(session,month):await compareNormalizedMonth(session,month)
+ if(!same((await getDocFromServer(r.lock)).data(),before)||!same(comparableMonth(direct.history),comparableMonth(compared.history)))throw Error('月別索引の履歴が検証元と一致しません。')
+ return {...direct,verification:restored?'standalone' as const:'legacy' as const}
 }
 
 // Extend only the immediately preceding immutable month route. An explicit

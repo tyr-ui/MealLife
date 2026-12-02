@@ -246,9 +246,29 @@ export function archiveTestRules(original:string){
         return lock.mode == 'restoreConsent' ? normalizedRestoreWritable(trial) :
           exists(/databases/$(database)/documents/households/$(household)/private/$(uid)/archiveTrials/$(trial));
       }
+      function normalizedProof() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['digest']) && d.keys().hasAll(['digest']) && digestString(d.digest);
+      }
+      match /normalizedRestoreProofs/{trial} {
+        allow get: if isMember(household);
+        allow create: if isOwner(household) && normalizedRestoreWritable(trial) && normalizedProof() &&
+          !exists(/databases/$(database)/documents/households/$(household)/normalizedArchives/$(trial)) &&
+          existsAfter(/databases/$(database)/documents/households/$(household)/normalizedArchives/$(trial));
+      }
+      match /private/{uid}/normalizedRestoreProofs/{trial} {
+        allow get: if isMember(household) && request.auth.uid == uid;
+        allow create: if isMember(household) && request.auth.uid == uid && normalizedRestoreWritable(trial) && normalizedProof() &&
+          !exists(/databases/$(database)/documents/households/$(household)/private/$(uid)/normalizedArchives/$(trial)) &&
+          existsAfter(/databases/$(database)/documents/households/$(household)/private/$(uid)/normalizedArchives/$(trial));
+      }
+      function restoringNormalized() {
+        return get(/databases/$(database)/documents/households/$(household)/migrationControl/lock).data.mode == 'restoreConsent';
+      }
       match /normalizedArchives/{trial} {
         allow get: if isMember(household);
-        allow create: if isOwner(household) && normalizedWritable(trial) && trialEnvelope(750000);
+        allow create: if isOwner(household) && normalizedWritable(trial) && trialEnvelope(750000) &&
+          (!restoringNormalized() || existsAfter(/databases/$(database)/documents/households/$(household)/normalizedRestoreProofs/$(trial)));
         match /parts/{part} {
           allow get: if isMember(household);
           allow create: if isOwner(household) && normalizedWritable(trial) &&
@@ -261,7 +281,8 @@ export function archiveTestRules(original:string){
         allow get: if isMember(household) && request.auth.uid == uid;
         allow create: if isMember(household) && request.auth.uid == uid && normalizedWritable(trial) &&
           normalizedOwnSource(trial,uid) &&
-          exists(/databases/$(database)/documents/households/$(household)/normalizedArchives/$(trial)) && trialEnvelope(750000);
+          exists(/databases/$(database)/documents/households/$(household)/normalizedArchives/$(trial)) && trialEnvelope(750000) &&
+          (!restoringNormalized() || existsAfter(/databases/$(database)/documents/households/$(household)/private/$(uid)/normalizedRestoreProofs/$(trial)));
         match /parts/{part} {
           allow get: if isMember(household) && request.auth.uid == uid;
           allow create: if isMember(household) && request.auth.uid == uid && normalizedWritable(trial) &&
