@@ -47,6 +47,8 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
   const [jump, setJump] = useState<'recipe-instructions' | 'meal-record' | null>(null)
   const [offline, setOffline] = useState(!navigator.onLine)
   const [workerFailed, setWorkerFailed] = useState(false)
+  const [stockDirty,setStockDirty]=useState(false)
+  const allowLeavingStock=()=>!stockDirty||window.confirm('未保存の在庫入力があります。破棄して移動しますか？')
   const scrollPositions=useRef<Partial<Record<Tab|'settings',number>>>({})
   const pendingScroll=useRef<number|null>(null)
   useLayoutEffect(()=>{if(pendingScroll.current!==null){window.scrollTo(0,pendingScroll.current);pendingScroll.current=null}},[screen])
@@ -54,15 +56,12 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
     function updateConnection() { setOffline(!navigator.onLine) }
     function updateDay() { setToday(todayJst()) }
     function workerError() { setWorkerFailed(true) }
-    function handleShortcut() { if (window.location.hash === '#health-import') setScreen('nutrition') }
-    window.addEventListener('hashchange', handleShortcut)
     const clock = window.setInterval(updateDay, 30_000)
     window.addEventListener('focus', updateDay)
     window.addEventListener('online', updateConnection)
     window.addEventListener('offline', updateConnection)
     window.addEventListener('meallife-offline-unavailable', workerError)
     return () => {
-      window.removeEventListener('hashchange', handleShortcut)
       window.clearInterval(clock)
       window.removeEventListener('focus', updateDay)
       window.removeEventListener('online', updateConnection)
@@ -70,6 +69,18 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
       window.removeEventListener('meallife-offline-unavailable', workerError)
     }
   }, [])
+
+  useEffect(()=>{
+    const handleShortcut=()=>{
+      if(window.location.hash!=='#health-import')return
+      if(stockDirty&&!window.confirm('未保存の在庫入力があります。破棄して移動しますか？'))return
+      setStockDirty(false);setScreen('nutrition')
+    }
+    const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue=''}
+    window.addEventListener('hashchange',handleShortcut)
+    if(stockDirty)window.addEventListener('beforeunload',warn)
+    return ()=>{window.removeEventListener('hashchange',handleShortcut);window.removeEventListener('beforeunload',warn)}
+  },[stockDirty])
 
   useEffect(() => {
     if(screen!=='plan'||!jump)return
@@ -83,6 +94,8 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
   },[screen,jump,date,meal])
 
   function navigate(next: Tab | 'settings', reset=false) {
+    if(next!==screen&&!allowLeavingStock())return
+    if(next!==screen)setStockDirty(false)
     setJump(null)
     if(next===screen){if(reset)window.scrollTo(0,0);return}
     scrollPositions.current[screen]=window.scrollY
@@ -110,9 +123,9 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
       </div>
     </header>
     <main id="main" tabIndex={-1}>
-      {cloudMember && <div className="top-row"><p>世帯共有モード</p><button type="button" disabled={busy} onClick={logout}>ログアウト</button></div>}
+      {cloudMember && <div className="top-row"><p>世帯共有モード</p><button type="button" disabled={busy} onClick={()=>{if(allowLeavingStock())logout?.()}}>ログアウト</button></div>}
       {dailyCutoff&&<p className="notice">分割保存（試験版）：{dailyCutoff}以降の日常記録を操作できます。過去の記録は月別履歴から確認してください。集計・バックアップは全期間を含みません。</p>}
-      {returnToBeta && <button type="button" onClick={returnToBeta}>世帯共有に戻る</button>}
+      {returnToBeta && <button type="button" onClick={()=>{if(allowLeavingStock())returnToBeta()}}>世帯共有に戻る</button>}
       {cloudMember && (offline || !cloudConnected) && <p className="notice" role="status">接続を待っています。共有データは閲覧でき、編集は接続後に行えます。</p>}
       {offline && !cloudMember && <p className="notice" role="status">オフラインです。端末内で引き続き使えます。</p>}
       {workerFailed && <p className="notice" role="status">オフライン起動の準備に失敗しました。オンラインで再読み込みしてください。</p>}
@@ -129,7 +142,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
         }} />}
         {screen === 'plan' && <Plan {...context} date={date} meal={meal} selectDate={setDate} selectMeal={setMeal} shiftWeek={shiftWeek} openShopping={()=>navigate('shopping')} />}
         {screen === 'shopping' && <Shopping {...context} shiftWeek={shiftWeek} />}
-        {screen === 'stock' && <Stock {...context} />}
+        {screen === 'stock' && <Stock {...context} dirty={stockDirty} onDirtyChange={setStockDirty} />}
         {screen === 'nutrition' && <Nutrition {...context} shiftWeek={shiftWeek} />}
         {screen==='settings'&&openArchiveHistory&&<button type="button" onClick={openArchiveHistory}>月別履歴（試験版）を開く</button>}
         {screen === 'settings' && capacity && <Settings {...context} revision={saved.revision} capacity={capacity} dailyCutoff={dailyCutoff} archiveTrial={Boolean(openArchiveHistory)} />}
