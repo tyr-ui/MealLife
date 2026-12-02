@@ -19,7 +19,8 @@ import { archiveTestRules } from './support/archiveTrialRules'
 import { publishPagedCatalog,verifyPublishedPagedCatalog } from '../src/data/pagedCatalogStore'
 import { activatePagedIndex,readActiveCatalog,appendActiveCatalog } from '../src/data/activePagedCatalog'
 import { buildPagedCatalog } from '../src/data/pagedGenerationCatalog'
-import { saveNormalizedArchive,inspectNormalizedArchive,listNormalizedGenerations } from '../src/data/normalizedArchiveStore'
+import { saveNormalizedArchive,inspectNormalizedArchive,listNormalizedGenerations,prepareNormalizedBackupHeader,verifiedNormalizedGeneration } from '../src/data/normalizedArchiveStore'
+import { encodeNormalizedHeader,encodeNormalizedGeneration,openNormalizedBackup,normalizedIndexName,normalizedGenerationName } from '../src/data/normalizedSplitBackup'
 import { readStandaloneStoredMonth,verifyStandaloneStoredMonth } from '../src/data/standaloneNormalizedStore'
 import { compareNormalizedMonth,comparableMonth } from '../src/data/normalizedHistory'
 import { prepareNormalizedMonthIndex,readNormalizedIndexedMonth,verifyNormalizedIndexedMonth,advanceNormalizedMonthIndex } from '../src/data/normalizedMonthStore'
@@ -654,6 +655,14 @@ it('確定済み世代から現行設定を含まない月別の履歴差分を�
  await expect(inspectNormalizedArchive(owner,id)).rejects.toThrow('本文が一致')
  await emulator.withSecurityRulesDisabled(async ctx=>{await setDoc(doc(ctx.firestore(),target.path),{json:raw})})
  expect((await inspectNormalizedArchive(owner,id)).verified).toBe(true)
+ const header=await prepareNormalizedBackupHeader(owner)
+ const generation=await verifiedNormalizedGeneration(owner,id)
+ const files=[new File([await encodeNormalizedHeader(header)],normalizedIndexName),new File([await encodeNormalizedGeneration(header,generation)],normalizedGenerationName(id))]
+ const independent=await openNormalizedBackup(files,'m1')
+ expect((await independent.verify()).generations).toBe(1)
+ expect(comparableMonth(await independent.readMonth('2026-05'))).toEqual(comparableMonth(await readIndexedGenerationMonth(owner,'2026-05')))
+ await expect(openNormalizedBackup(files,'m2')).rejects.toThrow('本人')
+
  await assertFails(getDocFromServer(doc(partner.db,own.path)))
  await assertFails(setDoc(shared,{json:'{}'}))
  await assertFails(deleteDoc(shared))
