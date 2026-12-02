@@ -126,7 +126,7 @@ export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>voi
     const checked=await verifyNormalizedIndexedMonth(session,month)
     setLoaded({month,history:{...checked.history,archiveReads:{serverReads:0,hits:0}}})
     setDirectReads({partReads:checked.partReads,indexReads:checked.indexReads})
-    setOperationMessage('月別索引を保存し、従来方式との全内容一致を確認しました。')
+    setOperationMessage(checked.verification==='standalone'?'月別索引を保存し、独立履歴との全内容一致を確認しました。':'月別索引を保存し、従来方式との全内容一致を確認しました。')
    }else if(action==='direct'){
     const direct=await readNormalizedIndexedMonth(session,month)
     setLoaded({month,history:{...direct.history,archiveReads:{serverReads:0,hits:0}}})
