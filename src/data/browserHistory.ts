@@ -7,6 +7,8 @@ import { validateSplitHeader,encodeSplitHeader,encodeSplitGeneration,splitIndexN
 import { readArchivePeriod } from './archivePeriod'
 import { activeGenerationIndex,mergeGenerationMonth } from './generationHistory'
 import { readActiveCatalog } from './activePagedCatalog'
+import {normalizedReadMode} from './normalizedReadCutover'
+import {readStandaloneStoredMonth} from './standaloneNormalizedStore'
 import { encodeArchiveBackup,archiveBackupLimit } from './archiveBackup'
 import { decodeShared,decodePersonal,sharedDocumentSchema } from './sharedState'
 import { createArchiveReadCache,readArchiveBatches,type ArchiveReadCache } from './archiveReadCache'
@@ -28,6 +30,12 @@ async function readBrowserHistoryInternal(session:CloudSession,month:string,cach
  if(!before)throw Error('試験用の分割履歴が準備されていません。')
  const chain=(await readActiveCatalog(session,before)).generations
  const latest=chain.at(-1)!
+ if(await normalizedReadMode(session,latest.id)){
+  cache.clear()
+  const normalized=await readStandaloneStoredMonth(session,month)
+  if(JSON.stringify((await getDocFromServer(lockRef)).data())!==JSON.stringify(before))throw Error('履歴世代が変更されました。')
+  return {...normalized.history,archiveReads:{serverReads:normalized.normalizedReads,hits:0}}
+ }
  // Every read still checks the current lock and member's own document on the server.
  const reader=cache.open(JSON.stringify([db.app.options.projectId,household,uid,member,chain]))
  async function json(ref:DocumentReference){
