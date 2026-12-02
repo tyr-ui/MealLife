@@ -7,7 +7,7 @@ import { decodePersonal,decodeShared,encodeShared,splitSharedState } from '../sr
 import { findRecipe } from '../src/domain/catalog'
 import { finishCooking, recordPurchase, shoppingList } from '../src/domain/inventory'
 import { defaultState,getSlot,saveSlot,recipeAmounts,type Lot } from '../src/domain/state'
-import { saveArchiveTrial,readArchiveTrial,readArchiveTrialMonth,saveOwnArchiveTrial,verifyOwnArchiveTrial } from './support/archiveEmulator'
+import { saveArchiveTrial,readArchiveTrial,readArchiveTrialMonth,saveOwnArchiveTrial,verifyOwnArchiveTrial,readSnapshot } from './support/archiveEmulator'
 import { dailyReferences,prepareDailySeed,readDailyTrial,updateDailyTrial,prepareRollover,readGenerationMonth,readIndexedGenerationMonth } from './support/dailyEmulator'
 import { appendGeneration,type GenerationIndex } from '../src/data/generationHistory'
 import { archiveCutoff } from '../src/data/historyPartition'
@@ -16,6 +16,7 @@ import { buildArchiveSnapshots } from '../src/data/archiveSnapshot'
 import { encodeArchiveBackup,readArchiveBackup,type ArchiveBackup } from '../src/data/archiveBackup'
 import { backupUsage } from '../src/data/archiveRecovery'
 import { archiveTestRules } from './support/archiveTrialRules'
+import {approveNormalizedReadMode,activateNormalizedReadMode,normalizedReadMode} from '../src/data/normalizedReadCutover'
 import { publishPagedCatalog,verifyPublishedPagedCatalog } from '../src/data/pagedCatalogStore'
 import { activatePagedIndex,readActiveCatalog,appendActiveCatalog } from '../src/data/activePagedCatalog'
 import { buildPagedCatalog } from '../src/data/pagedGenerationCatalog'
@@ -978,3 +979,54 @@ it('正規化ファイルだけを空の試験世帯に本人別に復元し、�
  await prepareNormalizedMonthIndex(owner,'2027-04')
  await prepareNormalizedMonthIndex(partner,'2027-04')
 },180_000)
+
+it('全月照合後の双方承認を現在の文書に結び付け、閲覧切替のみを許可する',async()=>{
+ const {owner,partner}=await fixture(),id='read-cutover'
+ const saved=await saveArchiveTrial(owner,id,today)
+ await saveOwnArchiveTrial(partner,id,today)
+ const lock=doc(owner.db,'households',group,'migrationControl','lock')
+ await emulator.withSecurityRulesDisabled(async ctx=>{await setDoc(doc(ctx.firestore(),lock.path),{mode:'consent',trial:id,cutoff:saved.shared.cutoff})})
+ await approveInitialMigration(owner,id)
+ await approveInitialMigration(partner,id)
+ await activateInitialMigration(owner,id)
+ await saveNormalizedArchive(owner,id)
+ await saveNormalizedArchive(partner,id)
+ async function files(session:typeof owner){
+  const header=await prepareNormalizedBackupHeader(session)
+  const base=doc(session.db,'households',group)
+  const source={id,shared:await readSnapshot(doc(base,'archiveTrials',id)),personal:await readSnapshot(doc(base,'private',session.uid,'archiveTrials',id))}
+  const legacy=validateSplitHeader({format:'meallife-archive-index',version:2,member:session.member,exportedAt:header.exportedAt,index:{version:1,revision:1,generations:header.generations},current:header.current,digests:[{id,shared:source.shared.manifest.digest,personal:source.personal.manifest.digest}]})
+  const legacyFiles=[new File([await encodeSplitHeader(legacy)],splitIndexName),new File([await encodeSplitGeneration(legacy,source)],splitGenerationName(id))]
+  const normalizedFiles=[new File([await encodeNormalizedHeader(header)],normalizedIndexName),new File([await encodeNormalizedGeneration(header,await verifiedNormalizedGeneration(session,id))],normalizedGenerationName(id))]
+  return {legacyFiles,normalizedFiles}
+ }
+ const a=await files(owner),b=await files(partner)
+ const marker=doc(owner.db,'households',group,'normalizedReadModes',id)
+ expect(await normalizedReadMode(owner,id)).toBe(false)
+ await expect(approveNormalizedReadMode(owner,b.legacyFiles,b.normalizedFiles)).rejects.toThrow('本人')
+ await approveNormalizedReadMode(owner,a.legacyFiles,a.normalizedFiles)
+ await assertFails(activateNormalizedReadMode(owner))
+ await approveNormalizedReadMode(partner,b.legacyFiles,b.normalizedFiles)
+ const old=await readDailyTrial(owner,id)
+ await updateDailyTrial(owner,id,old.revisions,s=>({state:saveSlot(s,{...getSlot(s,today,'dinner'),recipeId:'natto-rice'})}))
+ await expect(activateNormalizedReadMode(owner)).rejects.toThrow('最新文書')
+ await expect(approveNormalizedReadMode(owner,a.legacyFiles,a.normalizedFiles)).rejects.toThrow('最新文書')
+ const fresh=await files(owner)
+ const approved=await approveNormalizedReadMode(owner,fresh.legacyFiles,fresh.normalizedFiles)
+ await assertFails(activateNormalizedReadMode(owner))
+ const other=await files(partner)
+ await approveNormalizedReadMode(partner,other.legacyFiles,other.normalizedFiles)
+ await expect(activateNormalizedReadMode(partner)).rejects.toThrow('世帯管理者')
+ const result=await activateNormalizedReadMode(owner)
+ expect(result.sharedDigest).toBe(approved.approval.sharedDigest)
+ expect(await activateNormalizedReadMode(owner)).toEqual(result)
+ expect(await normalizedReadMode(partner,id)).toBe(true)
+ await assertFails(getDocFromServer(doc(client('outsider'),marker.path)))
+ await assertFails(getDocFromServer(doc(partner.db,'households',group,'private','sample-a','normalizedReadApprovals',id)))
+ await assertFails(setDoc(marker,result))
+ await assertFails(deleteDoc(marker))
+ await expect(approveNormalizedReadMode(owner,fresh.legacyFiles,fresh.normalizedFiles)).rejects.toThrow('切替済み')
+ for(const session of [owner,partner])expect(comparableMonth((await readStandaloneStoredMonth(session,'2026-05')).history)).toEqual(comparableMonth(await readIndexedGenerationMonth(session,'2026-05')))
+ await assertFails(deleteDoc(doc(owner.db,'households',group,'archiveTrials',id)))
+ expect((await getDocFromServer(doc(owner.db,'households',group,'archiveTrials',id))).exists()).toBe(true)
+},120_000)
