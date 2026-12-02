@@ -88,7 +88,7 @@ export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>voi
    <p>読み込んだファイルの内容と全世代の照合値を確認します。実データの上書き・移行は行いません。</p>
    <details>
     <summary>大きなバックアップを世代別に保存</summary>
-    <p>新しい専用フォルダを用意し、索引と全世代を1ファイルずつ保存してください。ファイル名は変更しないでください。1ファイル32 MiB以内、全体の32 MiB制限はありません。暗号化されていません。</p>
+    <p>新しい専用フォルダを用意し、索引と全世代を1ファイルずつ保存してください。ファイル名は変更しないでください。1ファイル32 MiB以内、全体の32 MiB制限はありません。ページ型索引は世代別保存を使用します（最大10,000世代／1回の出力）。暗号化されていません。</p>
     <button type="button" disabled={busy} onClick={()=>void splitBackup('index')}>分割バックアップの索引を書き出す</button>
     {splitHeader&&<>
      <p>書き出しを要求した世代：{exported.length} / {splitHeader.index.generations.length}（実際のファイル保存は端末で確認してください）</p>

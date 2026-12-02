@@ -58,6 +58,7 @@ export async function downloadBrowserArchive(session:CloudSession){
  const {db,household,uid,member}=session
  const lockRef=doc(db,'households',household,'migrationControl','lock')
  const before=(await getDocFromServer(lockRef)).data()
+ if(before?.index?.version===2)throw Error('ページ型索引のバックアップは世代別保存を使用してください。')
  const index=activeGenerationIndex(before)
  const latest=index.generations.at(-1)!
  let total=0
@@ -120,7 +121,8 @@ async function splitJson(ref:DocumentReference){
 }
 export async function downloadSplitIndex(session:CloudSession){
  const refs=splitRefs(session),before=(await getDocFromServer(refs.lock)).data()
- const index=activeGenerationIndex(before),latest=index.generations.at(-1)!
+ const active=await readActiveCatalog(session,before),latest=active.generations.at(-1)!
+ const index=active.index.version===1?active.index:{version:3 as const,revision:active.generations.length,generations:active.generations}
  const digests=[]
  for(const generation of index.generations){
   const [shared,personal]=await Promise.all([splitJson(refs.shared(generation.id)).then(parseArchiveManifest),splitJson(refs.personal(generation.id)).then(parseArchiveManifest)])
@@ -133,7 +135,7 @@ export async function downloadSplitIndex(session:CloudSession){
   if(JSON.stringify(lock.data())!==JSON.stringify(before)||!a.exists()||!b.exists())throw Error('保存世代が変更されたか、現行文書がありません。')
   return {shared:sharedDocumentSchema.parse(a.data()),personal:b.data()}
  },{maxAttempts:3})
- const header=validateSplitHeader({format:'meallife-archive-index',version:2,member:session.member,exportedAt:new Date().toISOString(),index,current,digests},session.member)
+ const header=validateSplitHeader({format:'meallife-archive-index',version:index.version===1?2:3,member:session.member,exportedAt:new Date().toISOString(),index,current,digests},session.member)
  const data=await encodeSplitHeader(header)
  if(JSON.stringify((await getDocFromServer(refs.lock)).data())!==JSON.stringify(before))throw Error('保存世代が変更されました。')
  saveSplitFile(splitIndexName,data)
@@ -145,7 +147,8 @@ export async function downloadSplitGeneration(session:CloudSession,header:SplitA
  const before=(await getDocFromServer(refs.lock)).data()
  // Immutable older files remain exportable after normal updates, not after a
  // generation change. A new index is required if the index has changed.
- if(JSON.stringify(activeGenerationIndex(before))!==JSON.stringify(checked.index))throw Error('保存世代が変更されました。索引を作り直してください。')
+ const active=await readActiveCatalog(session,before)
+ if((checked.version===3)!==(active.index.version===2)||JSON.stringify(active.generations)!==JSON.stringify(checked.index.generations))throw Error('保存世代が変更されました。索引を作り直してください。')
  if(!checked.index.generations.some(g=>g.id===id))throw Error('世代索引にないファイルです。')
  let total=0
  async function json(ref:DocumentReference){

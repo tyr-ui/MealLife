@@ -1,7 +1,7 @@
 // Isolated emulator candidate. Does not modify or delete source snapshots.
 import {doc,getDocFromServer,runTransaction,type DocumentReference} from 'firebase/firestore'
 import {type CloudSession} from './cloud'
-import {activeGenerationIndex} from './generationHistory'
+import {readActiveCatalog} from './activePagedCatalog'
 import {parseArchiveManifest,type ArchiveSnapshot} from './archiveSnapshot'
 import {normalizeArchivePair,type NormalizedArchive} from './normalizedArchive'
 import {dataJson} from './sharedState'
@@ -23,7 +23,7 @@ export async function saveNormalizedArchive(session:CloudSession,id:string){
  if(session.db.app.options.projectId!=='demo-meallife'||!/^[a-zA-Z0-9_-]{1,64}$/.test(id))throw Error('正規化保存はエミュレーター専用です。')
  const {db,household,uid,member}=session,base=doc(db,'households',household)
  const lock=doc(base,'migrationControl','lock')
- const before=(await getDocFromServer(lock)).data(),index=activeGenerationIndex(before)
+ const before=(await getDocFromServer(lock)).data(),index=await readActiveCatalog(session,before)
  const generation=index.generations.find(g=>g.id===id)
  if(!generation)throw Error('確定済みの履歴世代がありません。')
  const sharedRef=doc(base,'archiveTrials',id),personalRef=doc(base,'private',uid,'archiveTrials',id)

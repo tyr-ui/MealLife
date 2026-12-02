@@ -2,7 +2,8 @@
 import {doc,getDocFromServer,runTransaction,type DocumentReference} from 'firebase/firestore'
 import {z} from 'zod'
 import type {CloudSession} from './cloud'
-import {activeGenerationIndex,mergeGenerationMonth} from './generationHistory'
+import {mergeGenerationMonth} from './generationHistory'
+import {readActiveCatalog} from './activePagedCatalog'
 import {parseArchiveManifest,verifyArchiveManifest} from './archiveSnapshot'
 import {parseNormalizedManifest,verifyNormalizedPart} from './normalizedArchive'
 import {readArchivePeriod} from './archivePeriod'
@@ -30,7 +31,7 @@ export async function compareNormalizedMonth(session:CloudSession,month:string){
  const {db,household,uid,member}=session,base=doc(db,'households',household)
  const lock=doc(base,'migrationControl','lock')
  const before=(await getDocFromServer(lock)).data()
- const chain=activeGenerationIndex(before).generations,latest=chain.at(-1)!
+ const chain=(await readActiveCatalog(session,before)).generations,latest=chain.at(-1)!
  let normalizedReads=0,sourceReads=0
  async function json(ref:DocumentReference,normalized:boolean){
   if(normalized)normalizedReads++;else sourceReads++

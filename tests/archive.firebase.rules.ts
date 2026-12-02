@@ -18,12 +18,13 @@ import { backupUsage } from '../src/data/archiveRecovery'
 import { archiveTestRules } from './support/archiveTrialRules'
 import { publishPagedCatalog,verifyPublishedPagedCatalog } from '../src/data/pagedCatalogStore'
 import { activatePagedIndex,readActiveCatalog,appendActiveCatalog } from '../src/data/activePagedCatalog'
+import { buildPagedCatalog } from '../src/data/pagedGenerationCatalog'
 import { saveNormalizedArchive } from '../src/data/normalizedArchiveStore'
 import { compareNormalizedMonth,comparableMonth } from '../src/data/normalizedHistory'
 import { prepareNormalizedMonthIndex,readNormalizedIndexedMonth,verifyNormalizedIndexedMonth,advanceNormalizedMonthIndex } from '../src/data/normalizedMonthStore'
 import { parseNormalizedManifest,verifyNormalizedPart } from '../src/data/normalizedArchive'
 import { prepareMemberRecovery,activateMemberRecovery } from '../src/data/archiveMemberRecovery'
-import { splitHeaderFromBackup,encodeSplitHeader,encodeSplitGeneration,splitIndexName,splitGenerationName } from '../src/data/archiveSplitBackup'
+import { splitHeaderFromBackup,validateSplitHeader,encodeSplitHeader,encodeSplitGeneration,splitIndexName,splitGenerationName } from '../src/data/archiveSplitBackup'
 import { approveInitialMigration,activateInitialMigration,approveRolloverMigration,activateRolloverMigration,beginRolloverMigration,cancelRolloverMigration } from '../src/data/archiveMigration'
 
 const group='archive-test-household',today='2026-12-01'
@@ -524,7 +525,7 @@ it('未切替の繰越を取り消すと現行世代へ戻り、取消済みID�
  expect((await readIndexedGenerationMonth(partner,'2026-12')).shared.slots.some(s=>s.date===today&&s.recipeId==='natto-rice')).toBe(true)
 })
 
-it('各自のファイルだけで空の世帯に復元し、両者の承認と共有一致を要求する',async()=>{
+it.each(['legacy','paged'])('各自のファイルだけで空の世帯に復元し、両者の承認と共有一致を要求する (%s)',async kind=>{
  const state=saveSlot(defaultState(),{...getSlot(defaultState(),'2026-05-01','dinner'),recipeId:'natto-rice'})
  state.members=state.members.map(m=>({...m,sharingReady:true}))
  state.members[0]!.activityDays=[{date:'2026-05-01',kind:'training',extraKcal:200}]
@@ -541,12 +542,20 @@ it('各自のファイルだけで空の世帯に復元し、両者の承認と�
   return data
  }
  const a=await make('m1'),b=await make('m2')
- const file=async(data:ArchiveBackup)=>new Blob([await encodeArchiveBackup(data)])
+ const file=async(data:ArchiveBackup)=>{
+  if(kind==='legacy')return new Blob([await encodeArchiveBackup(data)])
+  const header=validateSplitHeader({...splitHeaderFromBackup(data),version:3,index:{...data.index,version:3}})
+  const index=new File([await encodeSplitHeader(header)],splitIndexName)
+  const parts=await Promise.all(data.generations.map(async g=>new File([await encodeSplitGeneration(header,g)],splitGenerationName(g.id))))
+  return [index,...parts]
+ }
  const af=await file(a),bf=await file(b),cutoff=a.index.generations[0]!.cutoff
+ const paged=await buildPagedCatalog(a.index.generations)
+ const activeIndex=kind==='legacy'?a.index:{...paged.root,tail:paged.pages.at(-1)!}
  await emulator.withSecurityRulesDisabled(async ctx=>{
   const db=ctx.firestore()
   await setDoc(doc(db,'households',target),{ownerUid:'sample-a',partnerUid:'sample-b'})
-  await setDoc(doc(db,'households',target,'migrationControl','lock'),{mode:'restoreConsent',trial:id,cutoff,index:a.index})
+  await setDoc(doc(db,'households',target,'migrationControl','lock'),{mode:'restoreConsent',trial:id,cutoff,index:activeIndex})
  })
  const owner=await readMembership(client('sample-a'),target,'sample-a'),partner=await readMembership(client('sample-b'),target,'sample-b')
  await expect(prepareMemberRecovery(owner,bf)).rejects.toThrow('本人')
@@ -559,7 +568,8 @@ it('各自のファイルだけで空の世帯に復元し、両者の承認と�
  await assertFails(setDoc(marker,{trial:id,sharedRevision:2,personalRevision:2}))
  const mismatched=await file({...b,current:{...b.current,shared:{...b.current.shared,revision:3}}})
  await expect(prepareMemberRecovery(partner,mismatched)).rejects.toThrow('共有の現行バックアップが一致')
- const header=splitHeaderFromBackup(b)
+ const legacyHeader=splitHeaderFromBackup(b)
+ const header=kind==='legacy'?legacyHeader:validateSplitHeader({...legacyHeader,version:3,index:{...legacyHeader.index,version:3}})
  const splitIndex=new File([await encodeSplitHeader(header)],splitIndexName)
  const splitParts=await Promise.all(b.generations.map(async g=>new File([await encodeSplitGeneration(header,g)],splitGenerationName(g.id))))
  await expect(prepareMemberRecovery(partner,[splitIndex,...splitParts])).resolves.toEqual({approved:true,alreadyApproved:false})
@@ -568,6 +578,7 @@ it('各自のファイルだけで空の世帯に復元し、両者の承認と�
  await assertFails(getDocFromServer(doc(partner.db,dailyReferences(owner,id).personal.path)))
  await expect(activateMemberRecovery(partner)).rejects.toThrow('世帯管理者')
  await assertSucceeds(activateMemberRecovery(owner))
+ expect((await readActiveCatalog(owner,(await getDocFromServer(doc(owner.db,'households',target,'migrationControl','lock'))).data())).index.version).toBe(kind==='legacy'?1:2)
  expect((await readIndexedGenerationMonth(owner,'2026-05')).personal.activityDays).toEqual(state.members[0]!.activityDays)
  expect((await readIndexedGenerationMonth(partner,'2026-05')).personal.activityDays).toEqual(state.members[1]!.activityDays)
  await expect(prepareMemberRecovery(owner,af)).rejects.toThrow()
@@ -651,6 +662,11 @@ it('前世代の月別索引に新世代だけを追加し、旧manifest再取�
   await prepareNormalizedMonthIndex(owner,month)
   await prepareNormalizedMonthIndex(partner,month)
  }
+ // Existing v1 month routes must survive a metadata-only v2 conversion.
+ const legacyRoute=await prepareNormalizedMonthIndex(owner,'2026-05')
+ await activatePagedIndex(owner)
+ expect(await prepareNormalizedMonthIndex(owner,'2026-05')).toEqual(legacyRoute)
+ for(const session of [owner,partner])await verifyNormalizedIndexedMonth(session,'2026-05')
  const old=await readDailyTrial(owner,first)
  await updateDailyTrial(owner,first,old.revisions,state=>{
   const slot={...getSlot(state,today,'dinner'),recipeId:'natto-rice'}

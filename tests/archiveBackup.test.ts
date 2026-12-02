@@ -43,7 +43,7 @@ describe('complete archive backup',()=>{
  })
 })
 
-import {splitHeaderFromBackup,encodeSplitHeader,encodeSplitGeneration,openSplitBackup,splitIndexName,splitGenerationName} from '../src/data/archiveSplitBackup'
+import {splitHeaderFromBackup,validateSplitHeader,encodeSplitHeader,encodeSplitGeneration,openSplitBackup,splitIndexName,splitGenerationName} from '../src/data/archiveSplitBackup'
 it('世代別ファイルを独立して読み込み、索引と本人・内容を照合する',async()=>{
  const input=await fixture(),header=splitHeaderFromBackup(input)
  const index=new File([await encodeSplitHeader(header)],splitIndexName)
@@ -61,3 +61,25 @@ it('世代別ファイルを独立して読み込み、索引と本人・内容�
  const mismatched=await openSplitBackup([new File([await encodeSplitHeader(changed)],splitIndexName),...parts])
  await expect(mismatched.loadGeneration('first')).rejects.toThrow('照合値')
 })
+
+it('ページ型の分割バックアップでは121世代の実スナップショットを順次検証できる',async()=>{
+ const base=await fixture()
+ const generations=Array.from({length:121},(_,i)=>({id:'paged-'+i,cutoff:new Date(Date.UTC(2026,0,i+1)).toISOString().slice(0,10)}))
+ const snapshots=[]
+ for(const g of generations){
+  const date=new Date(Date.parse(g.cutoff+'T00:00:00Z')+90*86400000).toISOString().slice(0,10)
+  const state=defaultState()
+  const saved=await buildArchiveSnapshots(state,date,'m1',{shared:1,personal:1})
+  snapshots.push({id:g.id,...saved})
+ }
+ const header=validateSplitHeader({format:'meallife-archive-index',version:3,member:'m1',exportedAt:base.exportedAt,index:{version:3,revision:121,generations},current:base.current,digests:snapshots.map(g=>({id:g.id,shared:g.shared.manifest.digest,personal:g.personal.manifest.digest}))})
+ const index=new File([await encodeSplitHeader(header)],splitIndexName)
+ const files=[]
+ for(const g of snapshots)files.push(new File([await encodeSplitGeneration(header,g)],splitGenerationName(g.id)))
+ const loaded=await openSplitBackup([index,...files],'m1')
+ expect(loaded.header.index.generations).toEqual(generations)
+ for(const g of generations)expect((await loaded.loadGeneration(g.id)).id).toBe(g.id)
+ await expect(openSplitBackup([index,...files.slice(1)],'m1')).rejects.toThrow('不足')
+ expect(()=>validateSplitHeader({...header,version:2})).toThrow()
+ expect(()=>validateSplitHeader({...header,index:{...header.index,revision:120}})).toThrow('世代数')
+},60_000)
