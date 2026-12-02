@@ -5,6 +5,7 @@ import {readActiveCatalog} from './activePagedCatalog'
 import {parseArchiveManifest,type ArchiveSnapshot} from './archiveSnapshot'
 import {normalizeArchivePair,type NormalizedArchive} from './normalizedArchive'
 import {dataJson} from './sharedState'
+import {validateNormalizedHeader,normalizedGenerationDigest,verifyNormalizedBackup,type NormalizedHeader} from './normalizedSplitBackup'
 const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b)
 async function json(ref:DocumentReference){
  const value=(await getDocFromServer(ref)).data()?.json
@@ -90,4 +91,31 @@ export async function inspectNormalizedArchive(session:CloudSession,id:string){
  return {id,shared:scope(shared,normalized.shared),personal:scope(personal,normalized.personal),
   verified:true as const,canDeleteSource:false as const,
   blockers:['従来の完全復元と月別索引の再作成が元履歴に依存しています。','正規化形式単独での復元と全月の同等性確認が未完了です。']}
+}
+
+// Export only a persisted candidate that was freshly re-derived from the
+// validated original. Source snapshots are not included in the export.
+export async function verifiedNormalizedGeneration(session:CloudSession,id:string){
+ const {base,lock,before,normalized}=await loadNormalizedCandidate(session,id)
+ await assertPersisted(doc(base,'normalizedArchives',id),normalized.shared)
+ await assertPersisted(doc(base,'private',session.uid,'normalizedArchives',id),normalized.personal)
+ if(!same((await getDocFromServer(lock)).data(),before))throw Error('履歴世代が変更されました。')
+ return {id,...normalized}
+}
+export async function prepareNormalizedBackupHeader(session:CloudSession):Promise<NormalizedHeader>{
+ const {db,household,uid,member}=session,base=doc(db,'households',household)
+ if(db.app.options.projectId!=='demo-meallife')throw Error('正規化保存はエミュレーター専用です。')
+ const lock=doc(base,'migrationControl','lock')
+ const before=(await getDocFromServer(lock)).data(),catalog=await readActiveCatalog(session,before),latest=catalog.generations.at(-1)!
+ const current=await runTransaction(db,async tx=>{
+  const [l,a,b]=await Promise.all([tx.get(lock),tx.get(doc(base,'dailyTrials',latest.id)),tx.get(doc(base,'private',uid,'dailyTrials',latest.id))])
+  if(!same(l.data(),before)||!a.exists()||!b.exists())throw Error('現行の保存世代が変更されたか、本人文書がありません。')
+  return {shared:a.data(),personal:b.data()}
+ },{maxAttempts:3})
+ const digests=[]
+ for(const g of catalog.generations)digests.push(await normalizedGenerationDigest(await verifiedNormalizedGeneration(session,g.id)))
+ const header=validateNormalizedHeader({format:'meallife-normalized-index',version:1,member,exportedAt:new Date().toISOString(),generations:catalog.generations,current,digests},member)
+ await verifyNormalizedBackup(header,id=>verifiedNormalizedGeneration(session,id))
+ if(!same((await getDocFromServer(lock)).data(),before))throw Error('履歴世代が変更されました。')
+ return header
 }
