@@ -6,6 +6,9 @@ import { partitionSharedHistory, restoreSharedHistory } from '../src/data/histor
 import { partitionPersonalHistory, restorePersonalHistory } from '../src/data/personalHistoryPartition'
 import { splitSharedState, decodePersonal } from '../src/data/sharedState'
 import { jsonBytes } from '../src/data/storageCapacity'
+import { chooseArchiveRetention,assertArchiveHeadroom } from '../src/data/archiveCapacity'
+import { archiveCutoff,retentionForCutoff } from '../src/data/historyPartition'
+import { encodeShared } from '../src/data/sharedState'
 
 const today='2026-12-01'
 const uuid=(i:number)=>'00000000-0000-4000-8000-'+String(i).padStart(12,'0')
@@ -95,4 +98,27 @@ describe('personal history partition rehearsal',()=>{
   const {partitioned}=partitionPersonalHistory(state,today,'m1')
   expect(()=>restorePersonalHistory({...partitioned,activity:{...partitioned.activity!,archived:[]}})).toThrow()
  })
+})
+
+it('容量に余裕がない場合は短い保持期間を選び、元データを失わない',()=>{
+ const state=defaultState()
+ state.members[0]!.externalMeals=Array.from({length:330},(_,i)=>({id:uuid(i+1000),date:i<250?'2026-10-01':'2026-11-25',title:'架空の食事',kind:'restaurant' as const,accuracy:'estimate' as const,amounts:{kcal:500}}))
+ const before=JSON.stringify(state)
+ const choice=chooseArchiveRetention(state,today,'m1')
+ expect(choice.days).toBe(60)
+ expect(choice.rejected.map(x=>x.days)).toEqual([90])
+ const partition=partitionPersonalHistory(state,today,'m1',60).partitioned
+ expect(partition.active.externalMeals).toHaveLength(80)
+ expect(restorePersonalHistory(partition).externalMeals).toEqual(state.members[0]!.externalMeals)
+ expect(JSON.stringify(state)).toBe(before)
+ expect(retentionForCutoff(today,archiveCutoff(today,30))).toBe(30)
+ expect(()=>retentionForCutoff(today,'2026-11-30')).toThrow()
+})
+it('短い期間でも減らせない本人記録は容量不足として停止する',()=>{
+ const state=defaultState()
+ state.members[0]!.externalMeals=Array.from({length:330},(_,i)=>({id:uuid(i+1000),date:today,title:'架空の食事',kind:'restaurant' as const,accuracy:'estimate' as const,amounts:{kcal:500}}))
+ expect(chooseArchiveRetention(state,today,'m1').days).toBeNull()
+ expect(chooseArchiveRetention(state,today,'m2').days).toBe(90)
+ const split=splitSharedState(state,'m1')
+ expect(()=>assertArchiveHeadroom({revision:1,...encodeShared(split.shared,'m1')},JSON.stringify(split.personal))).toThrow('外食記録件数')
 })
