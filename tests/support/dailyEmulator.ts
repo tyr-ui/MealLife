@@ -4,7 +4,8 @@ import { cloudReferences,updateCloudDocuments,type CloudSession } from '../../sr
 import { decodePersonal,decodeShared,joinShared,splitSharedState,encodeShared,sharedDocumentSchema,personalLimit,dataJson } from '../../src/data/sharedState'
 import { archiveCutoff,retentionForCutoff } from '../../src/data/historyPartition'
 import { stateSchema } from '../../src/domain/state'
-import { mergeGenerationMonth,validateGenerations,activeGenerationIndex,type Generation } from '../../src/data/generationHistory'
+import { mergeGenerationMonth,validateGenerations,type Generation } from '../../src/data/generationHistory'
+import { readActiveCatalog } from '../../src/data/activePagedCatalog'
 import { guardDailyUpdate } from '../../src/data/dailyUpdate'
 import type { Update } from '../../src/data/local'
 import { parseArchiveManifest,verifyArchiveManifest } from '../../src/data/archiveSnapshot'
@@ -80,8 +81,8 @@ export async function prepareRollover(session:CloudSession,previous:string,next:
 export async function readGenerationMonth(session:CloudSession,generations:Generation[]|undefined,month:string){
  const lockRef=doc(session.db,'households',session.household,'migrationControl','lock')
  const before=(await getDocFromServer(lockRef)).data()
- const index=before?.index!==undefined?activeGenerationIndex(before):undefined
- const chain=generations?validateGenerations(generations):activeGenerationIndex(before).generations
+ const index=before?.index!==undefined?await readActiveCatalog(session,before):undefined
+ const chain=generations?validateGenerations(generations):(index??await readActiveCatalog(session,before)).generations
  const latest=chain.at(-1)!
  if(before?.mode!=='daily'||before.trial!==latest.id||before.cutoff!==latest.cutoff)throw Error('現行の履歴世代が一致しません。')
  if(index&&JSON.stringify(chain)!==JSON.stringify(index.generations))throw Error('履歴索引と指定世代が一致しません。')

@@ -113,17 +113,11 @@ export function archiveTestRules(original:string){
         let prior = resource.data;
         let members = membership(household);
         let revision = get(/databases/$(database)/documents/households/$(household)/dailyTrials/$(prior.trial)).data.revision;
-        let generations = prior.index.generations;
         return prior.mode == 'rolloverConsent' && prior.next is string && prior.next != prior.trial &&
           prior.nextCutoff is string && prior.nextCutoff > prior.cutoff &&
-          prior.index.version == 1 && prior.index.revision == generations.size() &&
-          generations.size() > 0 && generations.size() < 120 &&
-          generations[generations.size()-1] == {'id': prior.trial, 'cutoff': prior.cutoff} &&
           d.keys().hasAll(['mode','trial','cutoff','index']) && d.keys().hasOnly(['mode','trial','cutoff','index']) &&
           d.mode == 'daily' && d.trial == prior.next && d.cutoff == prior.nextCutoff &&
-          d.index.keys().hasOnly(['version','revision','generations']) &&
-          d.index.version == 1 && d.index.revision == prior.index.revision + 1 &&
-          d.index.generations == generations.concat([{'id': prior.next, 'cutoff': prior.nextCutoff}]) &&
+          (prior.index.version == 2 ? appendPagedIndex(prior,d) : appendLegacyIndex(prior,d)) &&
           exists(/databases/$(database)/documents/households/$(household)/dailyTrials/$(prior.next)) &&
           approvedRolloverSeed(members.ownerUid, prior, revision) &&
           approvedRolloverSeed(members.partnerUid, prior, revision);
@@ -163,7 +157,7 @@ export function archiveTestRules(original:string){
           d.keys().hasAll(['mode','trial','cutoff','index','next','nextCutoff']) &&
           d.keys().hasOnly(['mode','trial','cutoff','index','next','nextCutoff']) &&
           d.mode == 'rolloverConsent' && d.trial == prior.trial && d.cutoff == prior.cutoff && d.index == prior.index &&
-          prior.index.generations.size() < 120 &&
+          (prior.index.version == 2 ? pagedShape(prior) && prior.index.revision < 2147483647 : prior.index.generations.size() < 120) &&
           d.next is string && d.next.matches('^[a-zA-Z0-9_-]{1,64}$') && d.next != prior.trial &&
           d.nextCutoff is string && d.nextCutoff.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$') && d.nextCutoff > prior.cutoff &&
           !exists(/databases/$(database)/documents/households/$(household)/cancelledMigrations/$(d.next)) &&
@@ -282,9 +276,95 @@ export function archiveTestRules(original:string){
             existsAfter(/databases/$(database)/documents/households/$(household)/pagedCatalogs/$(trial)) && trialEnvelope(750000);
         }
       }
+
+      function digestString(s) {
+        return s is string && s.matches('^[a-f0-9]{64}$');
+      }
+      function pageShape(p,number,id) {
+        return p.keys().hasAll(['version','number','previous','generations','digest']) &&
+          p.keys().hasOnly(['version','number','previous','generations','digest']) &&
+          p.version == 2 && p.number == number && p.digest == id && digestString(id) &&
+          (number == 1 ? p.previous == null : digestString(p.previous)) &&
+          p.generations is list && p.generations.size() > 0 && p.generations.size() <= 32;
+      }
+      function pagedShape(d) {
+        let i = d.index;
+        let t = i.tail;
+        return i.keys().hasAll(['version','revision','pageCount','head','latest','digest','tail']) &&
+          i.keys().hasOnly(['version','revision','pageCount','head','latest','digest','tail']) &&
+          i.version == 2 && i.revision is int && i.revision > 0 && i.revision <= 2147483647 &&
+          i.pageCount is int && i.pageCount > 0 &&
+          pageShape(t,i.pageCount,i.head) && digestString(i.digest) &&
+          i.revision == (i.pageCount-1)*32 + t.generations.size() &&
+          i.latest == {'id':d.trial,'cutoff':d.cutoff} &&
+          t.generations[t.generations.size()-1] == i.latest;
+      }
+      function firstCatalogRows(id) {
+        let p = getAfter(/databases/$(database)/documents/households/$(household)/sealedCatalogPages/$(id)).data;
+        return pageShape(p,1,id) && p.generations.size() == 32 ? p.generations : [];
+      }
+      function secondCatalogRows(id) {
+        let p = getAfter(/databases/$(database)/documents/households/$(household)/sealedCatalogPages/$(id)).data;
+        return pageShape(p,2,id) && p.generations.size() == 32 ? firstCatalogRows(p.previous).concat(p.generations) : [];
+      }
+      function thirdCatalogRows(id) {
+        let p = getAfter(/databases/$(database)/documents/households/$(household)/sealedCatalogPages/$(id)).data;
+        return pageShape(p,3,id) && p.generations.size() == 32 ? secondCatalogRows(p.previous).concat(p.generations) : [];
+      }
+      function convertedRows(i) {
+        return i.pageCount == 1 ? i.tail.generations :
+          (i.pageCount == 2 ? firstCatalogRows(i.tail.previous) :
+            (i.pageCount == 3 ? secondCatalogRows(i.tail.previous) : thirdCatalogRows(i.tail.previous))).concat(i.tail.generations);
+      }
+      function upgradeCatalog() {
+        let prior = resource.data;
+        let d = request.resource.data;
+        return prior.mode == 'daily' && prior.index.version == 1 &&
+          d.keys().hasAll(['mode','trial','cutoff','index']) && d.keys().hasOnly(['mode','trial','cutoff','index']) &&
+          d.mode == 'daily' && d.trial == prior.trial && d.cutoff == prior.cutoff &&
+          pagedShape(d) && d.index.pageCount <= 4 &&
+          d.index.revision == prior.index.revision &&
+          convertedRows(d.index) == prior.index.generations;
+      }
+      function appendPagedIndex(prior,d) {
+        let a = prior.index;
+        let b = d.index;
+        let next = {'id':prior.next,'cutoff':prior.nextCutoff};
+        return pagedShape(prior) && pagedShape(d) && b.revision == a.revision+1 &&
+          (a.tail.generations.size() < 32 ?
+            b.pageCount == a.pageCount && b.tail.previous == a.tail.previous &&
+            b.tail.generations == a.tail.generations.concat([next]) :
+            b.pageCount == a.pageCount+1 && b.tail.previous == a.head &&
+            b.tail.generations == [next] &&
+            getAfter(/databases/$(database)/documents/households/$(household)/sealedCatalogPages/$(a.head)).data == a.tail);
+      }
+      function appendLegacyIndex(prior,d) {
+        let generations = prior.index.generations;
+        return prior.index.version == 1 && prior.index.revision == generations.size() &&
+          generations.size() > 0 && generations.size() < 120 &&
+          generations[generations.size()-1] == {'id':prior.trial,'cutoff':prior.cutoff} &&
+          d.index.keys().hasOnly(['version','revision','generations']) &&
+          d.index.version == 1 && d.index.revision == prior.index.revision+1 &&
+          d.index.generations == generations.concat([{'id':prior.next,'cutoff':prior.nextCutoff}]);
+      }
+      function maySealCatalog(id) {
+        let old = get(/databases/$(database)/documents/households/$(household)/migrationControl/lock).data;
+        let after = getAfter(/databases/$(database)/documents/households/$(household)/migrationControl/lock).data;
+        let p = request.resource.data;
+        return pageShape(p,p.number,id) && p.generations.size() == 32 &&
+          after.mode == 'daily' && after.index.version == 2 &&
+          ((old.mode == 'daily' && old.index.version == 1 && after.trial == old.trial &&
+            after.index.revision == old.index.revision && p.number < after.index.pageCount) ||
+           (old.mode == 'rolloverConsent' && old.index.version == 2 && p == old.index.tail &&
+            after.trial == old.next && after.index.tail.previous == id));
+      }
+      match /sealedCatalogPages/{digest} {
+        allow get: if isMember(household);
+        allow create: if isOwner(household) && maySealCatalog(digest);
+      }
       match /migrationControl/lock {
         allow get: if isMember(household);
-        allow update: if isOwner(household) && ((resource.data.mode == 'consent' && initialCutover()) || (resource.data.mode == 'rolloverConsent' && (request.resource.data.trial == resource.data.trial ? cancelRollover() : rolloverCutover())) || (resource.data.mode == 'daily' && beginRollover()) || (resource.data.mode == 'restoreConsent' && finishRecovery()));
+        allow update: if isOwner(household) && ((resource.data.mode == 'consent' && initialCutover()) || (resource.data.mode == 'rolloverConsent' && (request.resource.data.trial == resource.data.trial ? cancelRollover() : rolloverCutover())) || (resource.data.mode == 'daily' && (request.resource.data.mode == 'daily' ? upgradeCatalog() : beginRollover())) || (resource.data.mode == 'restoreConsent' && finishRecovery()));
       }
  `
  const legacy=original.replace('allow create: if isOwner(household) && validPlan()', 'allow create: if legacyWritable() && isOwner(household) && validPlan()')
