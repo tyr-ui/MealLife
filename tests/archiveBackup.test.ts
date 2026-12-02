@@ -42,3 +42,22 @@ describe('complete archive backup',()=>{
   await expect(readArchiveBackup(new Blob([JSON.stringify(envelope)]))).rejects.toThrow('照合値')
  })
 })
+
+import {splitHeaderFromBackup,encodeSplitHeader,encodeSplitGeneration,openSplitBackup,splitIndexName,splitGenerationName} from '../src/data/archiveSplitBackup'
+it('世代別ファイルを独立して読み込み、索引と本人・内容を照合する',async()=>{
+ const input=await fixture(),header=splitHeaderFromBackup(input)
+ const index=new File([await encodeSplitHeader(header)],splitIndexName)
+ const parts=await Promise.all(input.generations.map(async g=>new File([await encodeSplitGeneration(header,g)],splitGenerationName(g.id))))
+ const source=await openSplitBackup([parts[1]!,index,parts[0]!],'m1')
+ expect(source.header.current).toEqual(input.current)
+ expect(await source.loadGeneration('first')).toEqual(input.generations[0])
+ await expect(openSplitBackup([index,...parts],'m2')).rejects.toThrow('本人')
+ await expect(openSplitBackup([index,parts[0]!],'m1')).rejects.toThrow('不足')
+ await expect(openSplitBackup([index,parts[0]!,parts[0]!])).rejects.toThrow('重複')
+ const swapped=new File([await parts[1]!.text()],splitGenerationName('first'))
+ const wrong=await openSplitBackup([index,swapped,parts[1]!])
+ await expect(wrong.loadGeneration('first')).rejects.toThrow()
+ const changed={...header,digests:header.digests.map(d=>({...d,personal:'0'.repeat(64)}))}
+ const mismatched=await openSplitBackup([new File([await encodeSplitHeader(changed)],splitIndexName),...parts])
+ await expect(mismatched.loadGeneration('first')).rejects.toThrow('照合値')
+})
