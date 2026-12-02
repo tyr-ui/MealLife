@@ -18,6 +18,7 @@ import { backupUsage } from '../src/data/archiveRecovery'
 import { archiveTestRules } from './support/archiveTrialRules'
 import { saveNormalizedArchive } from '../src/data/normalizedArchiveStore'
 import { compareNormalizedMonth,comparableMonth } from '../src/data/normalizedHistory'
+import { prepareNormalizedMonthIndex,readNormalizedIndexedMonth,verifyNormalizedIndexedMonth,advanceNormalizedMonthIndex } from '../src/data/normalizedMonthStore'
 import { parseNormalizedManifest,verifyNormalizedPart } from '../src/data/normalizedArchive'
 import { prepareMemberRecovery,activateMemberRecovery } from '../src/data/archiveMemberRecovery'
 import { splitHeaderFromBackup,encodeSplitHeader,encodeSplitGeneration,splitIndexName,splitGenerationName } from '../src/data/archiveSplitBackup'
@@ -448,6 +449,28 @@ it('繰越も両者の元世代に紐付く本人承認で切替し、旧履歴�
  expect(cookedMonth.shared.lots.length).toBeGreaterThan(0)
  expect(cookedMonth.shared.lots.every(l=>l.at.startsWith('2026-11-30'))).toBe(true)
  expect((await compareNormalizedMonth(partner,'2026-12')).history.personal.eaten).toEqual([])
+ await expect(readNormalizedIndexedMonth(owner,'2026-12')).rejects.toThrow('月別索引')
+ await expect(prepareNormalizedMonthIndex(partner,'2026-12')).rejects.toThrow('管理者')
+ for(const month of ['2026-05','2026-11','2026-12','2027-04']){
+  const route=await prepareNormalizedMonthIndex(owner,month)
+  expect(await prepareNormalizedMonthIndex(owner,month)).toEqual(route)
+  await prepareNormalizedMonthIndex(partner,month)
+  for(const session of [owner,partner]){
+   const direct=await verifyNormalizedIndexedMonth(session,month)
+   expect(direct.sourceManifestReads).toBe(0)
+   expect(direct.indexReads).toBe(2)
+  }
+ }
+ const ownIndex=doc(owner.db,'households',group,'private','sample-a','normalizedMonthIndexes',next,'months','2026-12')
+ const sharedIndex=doc(owner.db,'households',group,'normalizedMonthIndexes',next,'months','2026-12')
+ await assertFails(getDocFromServer(doc(partner.db,ownIndex.path)))
+ await assertFails(setDoc(sharedIndex,{json:'{}'}))
+ await assertFails(deleteDoc(sharedIndex))
+ const indexRaw=(await getDocFromServer(sharedIndex)).data()!.json
+ await emulator.withSecurityRulesDisabled(async ctx=>{await setDoc(doc(ctx.firestore(),sharedIndex.path),{json:indexRaw.replace('"digest":','"invalid":')})})
+ await expect(readNormalizedIndexedMonth(owner,'2026-12')).rejects.toThrow()
+ await emulator.withSecurityRulesDisabled(async ctx=>{await setDoc(doc(ctx.firestore(),sharedIndex.path),{json:indexRaw})})
+
 
  const target=doc(owner.db,'households',group,'normalizedArchives',first,'parts','slots-2026-05-1')
  const raw=(await getDocFromServer(target)).data()!.json
@@ -461,7 +484,7 @@ it('繰越も両者の元世代に紐付く本人承認で切替し、旧履歴�
  const active=await readDailyTrial(owner,next)
  await updateDailyTrial(owner,next,active.revisions,state=>({state:saveSlot(state,{...getSlot(state,'2027-04-01','dinner'),recipeId:'natto-rice'})}))
  expect(getSlot((await readDailyTrial(partner,next)).state,'2027-04-01','dinner').recipeId).toBe('natto-rice')
-},60_000)
+},120_000)
 
 it('未切替の繰越を取り消すと現行世代へ戻り、取消済みIDを再利用しない',async()=>{
  const {owner,partner}=await fixture(),first='resume-first',abandoned='resume-abandoned',next='resume-next'
@@ -609,3 +632,60 @@ it('確定済み世代から現行設定を含まない月別の履歴差分を�
  await assertFails(getDocFromServer(doc(client('outsider'),shared.path)))
  expect((await readArchiveTrial(owner,id)).personal.externalMeals?.[0]?.title).toBe('本人の架空記録')
 })
+
+it('前世代の月別索引に新世代だけを追加し、旧manifest再取得なしで従来と同じ履歴を読める',async()=>{
+ const {owner,partner}=await fixture(),first='route-first',next='route-next'
+ const saved=await saveArchiveTrial(owner,first,today)
+ await saveOwnArchiveTrial(partner,first,today)
+ const lock=doc(owner.db,'households',group,'migrationControl','lock')
+ await emulator.withSecurityRulesDisabled(async ctx=>{await setDoc(doc(ctx.firestore(),lock.path),{mode:'consent',trial:first,cutoff:saved.shared.cutoff})})
+ await approveInitialMigration(owner,first)
+ await approveInitialMigration(partner,first)
+ await activateInitialMigration(owner,first)
+ await saveNormalizedArchive(owner,first)
+ await saveNormalizedArchive(partner,first)
+ await expect(advanceNormalizedMonthIndex(owner,'2026-05')).rejects.toThrow('前世代')
+ for(const month of ['2026-05','2026-12']){
+  await prepareNormalizedMonthIndex(owner,month)
+  await prepareNormalizedMonthIndex(partner,month)
+ }
+ const old=await readDailyTrial(owner,first)
+ await updateDailyTrial(owner,first,old.revisions,state=>{
+  const slot={...getSlot(state,today,'dinner'),recipeId:'natto-rice'}
+  const amounts=recipeAmounts(findRecipe('natto-rice')!.grams,2)
+  const lots:Lot[]=Object.entries(amounts).map(([foodId,grams],i)=>({id:uuid(3000+i),foodId:foodId as Lot['foodId'],grams:grams!,measured:true,location:'常温',expiry:null,opened:null,source:'purchase',at:'2026-11-30T10:00:00Z',purchase:{grams:grams!,spent:null,storeId:null}}))
+  const planned=saveSlot({...state,lots:[...state.lots,...lots]},slot)
+  const cooked=finishCooking(planned,slot,'natto-rice',2,today,uuid(3100),today+'T10:00:00Z')
+  const recorded=getSlot(cooked,today,'dinner')
+  return {state:saveSlot(cooked,{...recorded,preparation:{...recorded.preparation!,locked:true,eatenBy:['m1']}})}
+ })
+ await beginRolloverMigration(owner,next,'2027-01-01')
+ await prepareRollover(owner,first,next,'2027-04-01')
+ await prepareRollover(partner,first,next,'2027-04-01')
+ await approveRolloverMigration(owner,next)
+ await approveRolloverMigration(partner,next)
+ await activateRolloverMigration(owner,next)
+ await saveNormalizedArchive(owner,next)
+ await saveNormalizedArchive(partner,next)
+ await expect(advanceNormalizedMonthIndex(owner,'2026-06')).rejects.toThrow('月別索引')
+ // Make the old manifest inaccessible during extension: new index creation
+ // and direct read must not depend on it. Restore it for the legacy oracle.
+ const oldSource=doc(owner.db,'households',group,'archiveTrials',first)
+ const raw=(await getDocFromServer(oldSource)).data()!
+ await emulator.withSecurityRulesDisabled(async ctx=>{await deleteDoc(doc(ctx.firestore(),oldSource.path))})
+ try{
+  for(const month of ['2026-05','2026-12']){
+   const a=await advanceNormalizedMonthIndex(owner,month)
+   expect(a.previousManifestReads).toBe(0)
+   expect(a.newManifestReads).toBe(4)
+   await advanceNormalizedMonthIndex(partner,month)
+   expect(await advanceNormalizedMonthIndex(owner,month)).toEqual(a)
+  }
+  const history=(await readNormalizedIndexedMonth(owner,'2026-12')).history
+  expect(history.personal.eaten).toEqual([uuid(3100)])
+  expect(history.shared.lots.every(l=>l.at.startsWith('2026-11-30'))).toBe(true)
+ }finally{
+  await emulator.withSecurityRulesDisabled(async ctx=>{await setDoc(doc(ctx.firestore(),oldSource.path),raw)})
+ }
+ for(const session of [owner,partner])for(const month of ['2026-05','2026-12'])await verifyNormalizedIndexedMonth(session,month)
+},90_000)

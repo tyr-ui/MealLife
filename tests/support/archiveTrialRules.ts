@@ -257,6 +257,19 @@ export function archiveTestRules(original:string){
             existsAfter(/databases/$(database)/documents/households/$(household)/private/$(uid)/normalizedArchives/$(trial)) && trialEnvelope(500000);
         }
       }
+
+      function validMonthIndex(trial,month) {
+        return dailyWritable(trial) && month.matches('^[0-9]{4}-(0[1-9]|1[0-2])$') && trialEnvelope(750000);
+      }
+      match /normalizedMonthIndexes/{trial}/months/{month} {
+        allow get: if isMember(household);
+        allow create: if isOwner(household) && validMonthIndex(trial,month);
+      }
+      match /private/{uid}/normalizedMonthIndexes/{trial}/months/{month} {
+        allow get: if isMember(household) && request.auth.uid == uid;
+        allow create: if isMember(household) && request.auth.uid == uid && validMonthIndex(trial,month) &&
+          existsAfter(/databases/$(database)/documents/households/$(household)/normalizedMonthIndexes/$(trial)/months/$(month));
+      }
       match /migrationControl/lock {
         allow get: if isMember(household);
         allow update: if isOwner(household) && ((resource.data.mode == 'consent' && initialCutover()) || (resource.data.mode == 'rolloverConsent' && (request.resource.data.trial == resource.data.trial ? cancelRollover() : rolloverCutover())) || (resource.data.mode == 'daily' && beginRollover()) || (resource.data.mode == 'restoreConsent' && finishRecovery()));

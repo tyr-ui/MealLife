@@ -74,9 +74,13 @@ export function parseNormalizedManifest(json:string,source:Manifest){
 }
 export async function verifyNormalizedPart(manifest:NormalizedManifest,key:string,json:string){
  const entry=manifest.parts.find(p=>p.key===key)
- if(!entry||bytes(json)>500000||await hash(json)!==entry.digest)throw Error('正規化履歴が欠損または変更されています。')
+ if(!entry)throw Error('正規化履歴が欠損または変更されています。')
+ return verifyNormalizedEntry(manifest.scope,manifest.cutoff,entry,json)
+}
+export async function verifyNormalizedEntry(scope:Manifest['scope'],cutoff:string,entry:NormalizedManifest['parts'][number],json:string){
+ if(bytes(json)>500000||await hash(json)!==entry.digest)throw Error('正規化履歴が欠損または変更されています。')
  const payload=z.strictObject({records:z.unknown()}).parse(JSON.parse(json))
- const rows=validateRows(key,manifest.scope,payload.records,manifest.cutoff)
+ const rows=validateRows(entry.key,scope,payload.records,cutoff)
  if(rows.length!==entry.count)throw Error('正規化履歴の件数が一致しません。')
  return rows
 }
