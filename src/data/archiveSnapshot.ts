@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { partitionSharedHistory } from './historyPartition'
+import { partitionSharedHistory, type ArchiveRetentionDays } from './historyPartition'
 import { partitionPersonalHistory } from './personalHistoryPartition'
 import { restoreSharedHistory } from './historyPartition'
 import { restorePersonalHistory } from './personalHistoryPartition'
@@ -95,9 +95,9 @@ async function decode(snapshot:ArchiveSnapshot,scope:Manifest['scope']){
  return scope==='shared'?{active,slots:section('slots',active.slots),lots:section('lots',active.lots)}:
   {active,external:section('external',active.externalMeals??[]),activity:section('activity',active.activityDays??[]),weights:section('weights',active.wellness?.weights??[]),eaten:section('eaten',active.eaten)}
 }
-export async function buildArchiveSnapshots(state:State,today:string,me:HouseholdMember,revisions:{shared:number;personal:number}){
- const shared=partitionSharedHistory(state,today,me)
- const personal=partitionPersonalHistory(state,today,me)
+export async function buildArchiveSnapshots(state:State,today:string,me:HouseholdMember,revisions:{shared:number;personal:number},days:ArchiveRetentionDays=90){
+ const shared=partitionSharedHistory(state,today,me,days)
+ const personal=partitionPersonalHistory(state,today,me,days)
  return {shared:await encode('shared',revisions.shared,revisions.shared,shared.report.cutoff,shared.partitioned),
   personal:await encode('personal',revisions.personal,revisions.shared,personal.report.cutoff,personal.partitioned)}
 }
