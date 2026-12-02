@@ -5,6 +5,7 @@ import { cloudReferences,type CloudSession } from '../../src/data/cloud'
 import { decodePersonal,decodeShared,joinShared,sharedDocumentSchema,splitSharedState } from '../../src/data/sharedState'
 import { readArchivePeriod } from '../../src/data/archivePeriod'
 import { dataJson } from '../../src/data/sharedState'
+import type { ArchiveRetentionDays } from '../../src/data/historyPartition'
 
 function ensureEmulator(db:Firestore){
  if(!process.env.FIRESTORE_EMULATOR_HOST||db.app.options.projectId!=='demo-meallife')throw Error('エミュレーター専用です。')
@@ -15,7 +16,7 @@ function references(session:CloudSession,id:string){
  return {shared:doc(session.db,'households',session.household,'archiveTrials',id),
   personal:doc(session.db,'households',session.household,'private',session.uid,'archiveTrials',id)}
 }
-export async function saveArchiveTrial(session:CloudSession,id:string,today:string,source=cloudReferences(session)){
+export async function saveArchiveTrial(session:CloudSession,id:string,today:string,source=cloudReferences(session),days:ArchiveRetentionDays=90){
  const refs=references(session,id)
  return runTransaction(session.db,async tx=>{
   const [shared,personal,existingShared,existingPersonal]=await Promise.all([tx.get(source.shared),tx.get(source.personal),tx.get(refs.shared),tx.get(refs.personal)])
@@ -25,7 +26,7 @@ export async function saveArchiveTrial(session:CloudSession,id:string,today:stri
   const joined=joinShared(decodeShared(data),own,session.member)
   const split=splitSharedState(joined,session.member)
   if(new Set(own.eaten).size!==own.eaten.length||own.eaten.length!==split.personal.eaten.length||own.eaten.some(value=>!split.personal.eaten.includes(value)))throw Error('孤立した食事確認があります。')
-  const result=await buildArchiveSnapshots(joined,today,session.member,{shared:data.revision,personal:personal.data()?.revision??0})
+  const result=await buildArchiveSnapshots(joined,today,session.member,{shared:data.revision,personal:personal.data()?.revision??0},days)
   for(const scope of ['shared','personal'] as const){
    const snapshot=result[scope],ref=refs[scope]
    tx.set(ref,{json:dataJson(snapshot.manifest,750000)})
@@ -71,7 +72,7 @@ export async function readArchiveTrialMonth(session:CloudSession,id:string,month
 
 // The second member prepares only their own immutable archive against the owner's
 // existing shared snapshot. No cross-user private reads, and no cutover.
-export async function saveOwnArchiveTrial(session:CloudSession,id:string,today:string,source=cloudReferences(session)){
+export async function saveOwnArchiveTrial(session:CloudSession,id:string,today:string,source=cloudReferences(session),days:ArchiveRetentionDays=90){
  const refs=references(session,id)
  await getDocFromServer(source.shared)
  return runTransaction(session.db,async tx=>{
@@ -85,7 +86,7 @@ export async function saveOwnArchiveTrial(session:CloudSession,id:string,today:s
   const joined=joinShared(decodeShared(current),own,session.member)
   const split=splitSharedState(joined,session.member)
   if(new Set(own.eaten).size!==own.eaten.length||own.eaten.length!==split.personal.eaten.length||own.eaten.some(value=>!split.personal.eaten.includes(value)))throw Error('孤立した食事確認があります。')
-  const result=await buildArchiveSnapshots(joined,today,session.member,{shared:current.revision,personal:personal.data()?.revision??0})
+  const result=await buildArchiveSnapshots(joined,today,session.member,{shared:current.revision,personal:personal.data()?.revision??0},days)
   if(JSON.stringify(result.shared.manifest)!==JSON.stringify(manifest))throw Error('共有の試験索引が現在の記録と一致しません。')
   tx.set(refs.personal,{json:dataJson(result.personal.manifest,750000)})
   for(const [key,json] of Object.entries(result.personal.parts))tx.set(doc(refs.personal,'parts',key),{json})
