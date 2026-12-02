@@ -5,6 +5,7 @@ import {decodeShared,decodePersonal,encodeShared} from '../src/data/sharedState'
 import {defaultState,getSlot,saveSlot} from '../src/domain/state'
 import {encodeArchiveBackup,readArchiveBackup,validateArchiveBackup,type ArchiveBackup} from '../src/data/archiveBackup'
 import {normalizeArchivePair} from '../src/data/normalizedArchive'
+import {auditArchiveEquivalence,auditArchiveFiles} from '../src/data/archiveEquivalence'
 import {readStandaloneNormalizedMonth} from '../src/data/standaloneNormalizedHistory'
 import {readArchivePeriod} from '../src/data/archivePeriod'
 import {comparableMonth} from '../src/data/normalizedHistory'
@@ -127,3 +128,26 @@ it('独立バックアップをファイルから検証し、旧履歴なしで�
  const changed={...header,digests:header.digests.map(d=>({...d,personal:'0'.repeat(64)}))}
  await expect((await openNormalizedBackup([new File([await encodeNormalizedHeader(changed)],normalizedIndexName),...parts])).verify()).rejects.toThrow('照合値')
 })
+
+it('全記録月の独立比較は最新月も自動抽出し、異なる最新文書と本人違いを拒否する',async()=>{
+ const old=await fixture()
+ const normalized=await Promise.all(old.generations.map(async g=>({id:g.id,...await normalizeArchivePair(g.shared,g.personal,old.member)})))
+ const header=validateNormalizedHeader({format:'meallife-normalized-index',version:1,member:old.member,exportedAt:old.exportedAt,generations:old.index.generations,current:old.current,digests:await Promise.all(normalized.map(normalizedGenerationDigest))})
+ const legacyHeader=splitHeaderFromBackup(old)
+ const legacyFiles=[new File([await encodeSplitHeader(legacyHeader)],splitIndexName),...await Promise.all(old.generations.map(async g=>new File([await encodeSplitGeneration(legacyHeader,g)],splitGenerationName(g.id))))]
+ const normalizedFiles=[new File([await encodeNormalizedHeader(header)],normalizedIndexName),...await Promise.all(normalized.map(async g=>new File([await encodeNormalizedGeneration(header,g)],normalizedGenerationName(g.id))))]
+ const progress:number[]=[]
+ expect(await auditArchiveFiles(legacyFiles,normalizedFiles,'m1',(done,total)=>{expect(total).toBe(3);progress.push(done)})).toEqual({matched:true,generations:2,recordMonths:['2026-05','2026-12','2027-04'],member:'m1',canDeleteSource:false})
+ expect(progress).toEqual([1,2,3])
+ await expect(auditArchiveFiles(legacyFiles,normalizedFiles,'m2')).rejects.toThrow('本人')
+ await expect(auditArchiveFiles(legacyFiles,normalizedFiles.slice(0,2),'m1')).rejects.toThrow('不足')
+ const source={header:legacyHeader,loadGeneration:async(id:string)=>old.generations.find(g=>g.id===id)!}
+ const candidate={header:{...header,current:{...header.current,shared:{...header.current.shared,revision:4}}},loadGeneration:async(id:string)=>normalized.find(g=>g.id===id)!}
+ await expect(auditArchiveEquivalence(source,candidate)).rejects.toThrow('同じ本人・全世代・最新文書')
+ // Even a structurally valid, self-checksummed replacement must not be
+ // accepted when it differs from the original snapshot.
+ const altered=structuredClone(normalized)
+ altered[0]!.shared.manifest.sourceDigest='0'.repeat(64)
+ const changed={...header,digests:await Promise.all(altered.map(normalizedGenerationDigest))}
+ await expect(auditArchiveEquivalence(source,{header:changed,loadGeneration:async id=>altered.find(g=>g.id===id)!})).rejects.toThrow('元履歴と一致')
+},60_000)
