@@ -66,9 +66,15 @@ export async function normalizeArchivePair(shared:ArchiveSnapshot,personal:Archi
  await restoreArchiveSnapshots(shared,personal,me)
  return {shared:await build(shared),personal:await build(personal)}
 }
-export function parseNormalizedManifest(json:string,source:Manifest){
+export function parseStandaloneNormalizedManifest(json:string,scope:Manifest['scope'],cutoff:string){
  if(bytes(json)>750000)throw Error('正規化履歴索引の容量を超えています。')
  const m=manifestSchema.parse(JSON.parse(json))
+ const allowed=scope==='shared'?['slots','lots']:['external','activity','weights','eaten']
+ if(m.scope!==scope||m.cutoff!==cutoff||scope==='shared'&&m.sourceRevision!==m.sharedRevision||new Set(m.parts.map(p=>p.key)).size!==m.parts.length||m.parts.some(p=>!allowed.includes(p.key.split('-')[0]!)))throw Error('正規化履歴の索引が一致しません。')
+ return m
+}
+export function parseNormalizedManifest(json:string,source:Manifest){
+ const m=parseStandaloneNormalizedManifest(json,source.scope,source.cutoff)
  if(m.scope!==source.scope||m.sourceDigest!==source.digest||m.sourceRevision!==source.sourceRevision||m.sharedRevision!==source.sharedRevision||m.cutoff!==source.cutoff||JSON.stringify(m.parts.map(p=>p.key))!==JSON.stringify(source.parts.map(p=>p.key)))throw Error('正規化履歴と元の索引が一致しません。')
  return m
 }
