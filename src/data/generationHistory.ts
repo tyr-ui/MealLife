@@ -2,7 +2,8 @@ import { z } from 'zod'
 import { decodePersonal,splitSharedState,type HouseholdMember } from './sharedState'
 import { stateSchema,type State,type Slot,type Lot } from '../domain/state'
 
-const generationSchema=z.array(z.strictObject({id:z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),cutoff:z.iso.date()})).min(1).max(120)
+export const generationEntrySchema=z.strictObject({id:z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),cutoff:z.iso.date()})
+const generationSchema=z.array(generationEntrySchema).min(1).max(120)
 export type Generation=z.infer<typeof generationSchema>[number]
 type Personal=ReturnType<typeof decodePersonal>
 type Period={shared:State;personal:Personal}
@@ -10,13 +11,14 @@ const monthSchema=z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/)
 const jst=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo'})
 const lotMonth=(lot:Lot)=>jst.format(new Date(lot.at)).slice(0,7)
 const slotKey=(slot:Slot)=>slot.date+'/'+slot.meal
-export function validateGenerations(input:Generation[]){
- const rows=generationSchema.parse(input)
+export function validateGenerationSequence(input:Generation[]){
+ const rows=z.array(generationEntrySchema).min(1).parse(input)
  if(new Set(rows.map(r=>r.id)).size!==rows.length||rows.some((r,i)=>i>0&&r.cutoff<=rows[i-1]!.cutoff))throw Error('履歴世代の順序またはIDが無効です。')
  return rows
 }
+export function validateGenerations(input:Generation[]){return validateGenerationSequence(generationSchema.parse(input))}
 export function mergeGenerationMonth(input:Generation[],periods:Period[],current:Period,me:HouseholdMember,month:string){
- const chain=validateGenerations(input)
+ const chain=validateGenerationSequence(input)
  monthSchema.parse(month)
  if(periods.length!==chain.length)throw Error('履歴世代が不足しています。')
  const slots=new Map<string,Slot>(),lots=new Map<string,Lot>()

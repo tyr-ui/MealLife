@@ -270,6 +270,18 @@ export function archiveTestRules(original:string){
         allow create: if isMember(household) && request.auth.uid == uid && validMonthIndex(trial,month) &&
           existsAfter(/databases/$(database)/documents/households/$(household)/normalizedMonthIndexes/$(trial)/months/$(month));
       }
+
+      match /pagedCatalogs/{trial} {
+        allow get: if isMember(household);
+        allow create: if isOwner(household) && dailyWritable(trial) && trialEnvelope(750000);
+        match /pages/{digest} {
+          allow get: if isMember(household);
+          allow create: if isOwner(household) && dailyWritable(trial) &&
+            digest.matches('^[a-f0-9]{64}$') &&
+            !exists(/databases/$(database)/documents/households/$(household)/pagedCatalogs/$(trial)) &&
+            existsAfter(/databases/$(database)/documents/households/$(household)/pagedCatalogs/$(trial)) && trialEnvelope(750000);
+        }
+      }
       match /migrationControl/lock {
         allow get: if isMember(household);
         allow update: if isOwner(household) && ((resource.data.mode == 'consent' && initialCutover()) || (resource.data.mode == 'rolloverConsent' && (request.resource.data.trial == resource.data.trial ? cancelRollover() : rolloverCutover())) || (resource.data.mode == 'daily' && beginRollover()) || (resource.data.mode == 'restoreConsent' && finishRecovery()));

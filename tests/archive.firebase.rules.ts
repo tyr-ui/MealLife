@@ -16,6 +16,7 @@ import { buildArchiveSnapshots } from '../src/data/archiveSnapshot'
 import { encodeArchiveBackup,readArchiveBackup,type ArchiveBackup } from '../src/data/archiveBackup'
 import { backupUsage } from '../src/data/archiveRecovery'
 import { archiveTestRules } from './support/archiveTrialRules'
+import { publishPagedCatalog,verifyPublishedPagedCatalog } from '../src/data/pagedCatalogStore'
 import { saveNormalizedArchive } from '../src/data/normalizedArchiveStore'
 import { compareNormalizedMonth,comparableMonth } from '../src/data/normalizedHistory'
 import { prepareNormalizedMonthIndex,readNormalizedIndexedMonth,verifyNormalizedIndexedMonth,advanceNormalizedMonthIndex } from '../src/data/normalizedMonthStore'
@@ -689,3 +690,29 @@ it('前世代の月別索引に新世代だけを追加し、旧manifest再取�
  }
  for(const session of [owner,partner])for(const month of ['2026-05','2026-12'])await verifyNormalizedIndexedMonth(session,month)
 },90_000)
+
+it('従来の索引を不可変のページに移し、両者が読み取れ、別世帯は参照できない',async()=>{
+ const {owner,partner}=await fixture(),id='paged-one'
+ const saved=await saveArchiveTrial(owner,id,today)
+ await saveOwnArchiveTrial(partner,id,today)
+ const lock=doc(owner.db,'households',group,'migrationControl','lock')
+ await emulator.withSecurityRulesDisabled(async ctx=>{await setDoc(doc(ctx.firestore(),lock.path),{mode:'consent',trial:id,cutoff:saved.shared.cutoff})})
+ await approveInitialMigration(owner,id)
+ await approveInitialMigration(partner,id)
+ await activateInitialMigration(owner,id)
+ await expect(publishPagedCatalog(partner)).rejects.toThrow('世帯管理者')
+ const root=await publishPagedCatalog(owner)
+ expect(await publishPagedCatalog(owner)).toEqual(root)
+ expect((await verifyPublishedPagedCatalog(partner)).generations).toEqual([{id,cutoff:saved.shared.cutoff}])
+ const rootRef=doc(owner.db,'households',group,'pagedCatalogs',id)
+ const pageRef=doc(rootRef,'pages',root.head)
+ await assertFails(getDocFromServer(doc(client('outsider'),pageRef.path)))
+ await assertFails(setDoc(rootRef,{json:'{}'}))
+ await assertFails(deleteDoc(pageRef))
+ await assertFails(setDoc(doc(rootRef,'pages','a'.repeat(64)),{json:'{}'}))
+ const raw=(await getDocFromServer(pageRef)).data()!
+ await emulator.withSecurityRulesDisabled(async ctx=>{await deleteDoc(doc(ctx.firestore(),pageRef.path))})
+ await expect(verifyPublishedPagedCatalog(partner)).rejects.toThrow('ページがありません')
+ await emulator.withSecurityRulesDisabled(async ctx=>{await setDoc(doc(ctx.firestore(),pageRef.path),raw)})
+ expect((await verifyPublishedPagedCatalog(owner)).root).toEqual(root)
+})
