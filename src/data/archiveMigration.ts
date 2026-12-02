@@ -106,3 +106,30 @@ export const approveInitialMigration=(session:CloudSession,id:string)=>approveMi
 export const activateInitialMigration=(session:CloudSession,id:string)=>activateMigration(session,id,'consent')
 export const approveRolloverMigration=(session:CloudSession,id:string)=>approveMigration(session,id,'rolloverConsent')
 export const activateRolloverMigration=(session:CloudSession,id:string)=>activateMigration(session,id,'rolloverConsent')
+
+export async function cancelRolloverMigration(session:CloudSession,id:string){
+ const r=refs(session,id)
+ if(session.member!=='m1')throw Error('世帯管理者が取消を実行してください。')
+ const cancelled=doc(session.db,'households',session.household,'cancelledMigrations',id)
+ return runTransaction(session.db,async tx=>{
+  const snapshot=await tx.get(r.lock)
+  const {lock}=migrationPlan(snapshot.data(),id)
+  if(lock.mode!=='rolloverConsent')throw Error('未切替の繰越だけ取消できます。')
+  const index=parseGenerationIndex(lock.index)
+  tx.set(cancelled,{trial:id,sourceTrial:lock.trial,cutoff:lock.nextCutoff})
+  tx.set(r.lock,{mode:'daily',trial:lock.trial,cutoff:lock.cutoff,index})
+ },{maxAttempts:3})
+}
+export async function beginRolloverMigration(session:CloudSession,id:string,cutoff:string){
+ const r=refs(session,id)
+ if(session.member!=='m1')throw Error('世帯管理者が繰越を開始してください。')
+ const cancelled=doc(session.db,'households',session.household,'cancelledMigrations',id)
+ return runTransaction(session.db,async tx=>{
+  const [snapshot,abandoned,archive,target]=await Promise.all([tx.get(r.lock),tx.get(cancelled),tx.get(r.sharedArchive),tx.get(r.sharedTarget)])
+  const index=activeGenerationIndex(snapshot.data())
+  const previous=index.generations.at(-1)!
+  appendGeneration(index,{id,cutoff})
+  if(abandoned.exists()||archive.exists()||target.exists())throw Error('未使用の世代IDが必要です。')
+  tx.set(r.lock,{mode:'rolloverConsent',trial:previous.id,cutoff:previous.cutoff,index,next:id,nextCutoff:cutoff})
+ },{maxAttempts:3})
+}

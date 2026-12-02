@@ -15,7 +15,7 @@ import { buildArchiveSnapshots } from '../src/data/archiveSnapshot'
 import { encodeArchiveBackup,readArchiveBackup,type ArchiveBackup } from '../src/data/archiveBackup'
 import { backupUsage } from '../src/data/archiveRecovery'
 import { archiveTestRules } from './support/archiveTrialRules'
-import { approveInitialMigration,activateInitialMigration,approveRolloverMigration,activateRolloverMigration } from '../src/data/archiveMigration'
+import { approveInitialMigration,activateInitialMigration,approveRolloverMigration,activateRolloverMigration,beginRolloverMigration,cancelRolloverMigration } from '../src/data/archiveMigration'
 
 const group='archive-test-household',today='2026-12-01'
 const uuid=(i:number)=>'00000000-0000-4000-8000-'+String(i).padStart(12,'0')
@@ -420,4 +420,40 @@ it('繰越も両者の元世代に紐付く本人承認で切替し、旧履歴�
  const active=await readDailyTrial(owner,next)
  await updateDailyTrial(owner,next,active.revisions,state=>({state:saveSlot(state,{...getSlot(state,'2027-04-01','dinner'),recipeId:'natto-rice'})}))
  expect(getSlot((await readDailyTrial(partner,next)).state,'2027-04-01','dinner').recipeId).toBe('natto-rice')
+})
+
+it('未切替の繰越を取り消すと現行世代へ戻り、取消済みIDを再利用しない',async()=>{
+ const {owner,partner}=await fixture(),first='resume-first',abandoned='resume-abandoned',next='resume-next'
+ const saved=await saveArchiveTrial(owner,first,today)
+ await saveOwnArchiveTrial(partner,first,today)
+ const lock=doc(owner.db,'households',group,'migrationControl','lock')
+ await emulator.withSecurityRulesDisabled(async ctx=>{await setDoc(doc(ctx.firestore(),lock.path),{mode:'consent',trial:first,cutoff:saved.shared.cutoff})})
+ await approveInitialMigration(owner,first)
+ await approveInitialMigration(partner,first)
+ await activateInitialMigration(owner,first)
+ const prior=(await getDocFromServer(lock)).data()!
+ const before=await readDailyTrial(partner,first)
+ await expect(beginRolloverMigration(partner,abandoned,'2027-01-01')).rejects.toThrow('世帯管理者')
+ await assertSucceeds(beginRolloverMigration(owner,abandoned,'2027-01-01'))
+ await prepareRollover(owner,first,abandoned,'2027-04-01')
+ await approveRolloverMigration(owner,abandoned)
+ await assertFails(setDoc(lock,prior))
+ await expect(cancelRolloverMigration(partner,abandoned)).rejects.toThrow('世帯管理者')
+ await assertSucceeds(cancelRolloverMigration(owner,abandoned))
+ expect((await getDocFromServer(lock)).data()).toEqual(prior)
+ expect((await readDailyTrial(partner,first)).state).toEqual(before.state)
+ const marker=doc(owner.db,'households',group,'cancelledMigrations',abandoned)
+ expect((await getDocFromServer(marker)).data()).toEqual({trial:abandoned,sourceTrial:first,cutoff:'2027-01-01'})
+ await assertFails(deleteDoc(marker))
+ await expect(beginRolloverMigration(owner,abandoned,'2027-01-01')).rejects.toThrow('未使用')
+ await expect(activateRolloverMigration(owner,abandoned)).rejects.toThrow()
+ await updateDailyTrial(partner,first,before.revisions,state=>({state:saveSlot(state,{...getSlot(state,today,'dinner'),recipeId:'natto-rice'})}))
+ await assertSucceeds(beginRolloverMigration(owner,next,'2027-01-01'))
+ await prepareRollover(owner,first,next,'2027-04-01')
+ await prepareRollover(partner,first,next,'2027-04-01')
+ await approveRolloverMigration(owner,next)
+ await approveRolloverMigration(partner,next)
+ await activateRolloverMigration(owner,next)
+ await expect(cancelRolloverMigration(owner,next)).rejects.toThrow()
+ expect((await readIndexedGenerationMonth(partner,'2026-12')).shared.slots.some(s=>s.date===today&&s.recipeId==='natto-rice')).toBe(true)
 })

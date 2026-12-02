@@ -151,9 +151,44 @@ export function archiveTestRules(original:string){
           validEnvelope(['revision', 'json'], 150000) &&
           request.resource.data.revision == resource.data.revision + 1;
       }
+      function beginRollover() {
+        let d = request.resource.data;
+        let prior = resource.data;
+        return prior.mode == 'daily' &&
+          d.keys().hasAll(['mode','trial','cutoff','index','next','nextCutoff']) &&
+          d.keys().hasOnly(['mode','trial','cutoff','index','next','nextCutoff']) &&
+          d.mode == 'rolloverConsent' && d.trial == prior.trial && d.cutoff == prior.cutoff && d.index == prior.index &&
+          prior.index.generations.size() < 120 &&
+          d.next is string && d.next.matches('^[a-zA-Z0-9_-]{1,64}$') && d.next != prior.trial &&
+          d.nextCutoff is string && d.nextCutoff.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$') && d.nextCutoff > prior.cutoff &&
+          !exists(/databases/$(database)/documents/households/$(household)/cancelledMigrations/$(d.next)) &&
+          !exists(/databases/$(database)/documents/households/$(household)/archiveTrials/$(d.next)) &&
+          !exists(/databases/$(database)/documents/households/$(household)/dailyTrials/$(d.next));
+      }
+      function resumesPrior(d,prior) {
+        return prior.mode == 'rolloverConsent' &&
+          d.keys().hasAll(['mode','trial','cutoff','index']) && d.keys().hasOnly(['mode','trial','cutoff','index']) &&
+          d.mode == 'daily' && d.trial == prior.trial && d.cutoff == prior.cutoff && d.index == prior.index;
+      }
+      function cancelRollover() {
+        let prior = resource.data;
+        let marker = getAfter(/databases/$(database)/documents/households/$(household)/cancelledMigrations/$(prior.next)).data;
+        return resumesPrior(request.resource.data,prior) &&
+          marker == {'trial':prior.next,'sourceTrial':prior.trial,'cutoff':prior.nextCutoff};
+      }
+      function validCancellation(trial) {
+        let prior = get(/databases/$(database)/documents/households/$(household)/migrationControl/lock).data;
+        let after = getAfter(/databases/$(database)/documents/households/$(household)/migrationControl/lock).data;
+        return prior.mode == 'rolloverConsent' && prior.next == trial && resumesPrior(after,prior) &&
+          request.resource.data == {'trial':trial,'sourceTrial':prior.trial,'cutoff':prior.nextCutoff};
+      }
+      match /cancelledMigrations/{trial} {
+        allow get: if isMember(household);
+        allow create: if isOwner(household) && validCancellation(trial);
+      }
       match /migrationControl/lock {
         allow get: if isMember(household);
-        allow update: if isOwner(household) && ((resource.data.mode == 'consent' && initialCutover()) || (resource.data.mode == 'rolloverConsent' && rolloverCutover()));
+        allow update: if isOwner(household) && ((resource.data.mode == 'consent' && initialCutover()) || (resource.data.mode == 'rolloverConsent' && (request.resource.data.trial == resource.data.trial ? cancelRollover() : rolloverCutover())) || (resource.data.mode == 'daily' && beginRollover()));
       }
  `
  const legacy=original.replace('allow create: if isOwner(household) && validPlan()', 'allow create: if legacyWritable() && isOwner(household) && validPlan()')
