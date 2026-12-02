@@ -15,7 +15,7 @@ import { buildArchiveSnapshots } from '../src/data/archiveSnapshot'
 import { encodeArchiveBackup,readArchiveBackup,type ArchiveBackup } from '../src/data/archiveBackup'
 import { backupUsage } from '../src/data/archiveRecovery'
 import { archiveTestRules } from './support/archiveTrialRules'
-import { approveInitialMigration,activateInitialMigration } from '../src/data/archiveMigration'
+import { approveInitialMigration,activateInitialMigration,approveRolloverMigration,activateRolloverMigration } from '../src/data/archiveMigration'
 
 const group='archive-test-household',today='2026-12-01'
 const uuid=(i:number)=>'00000000-0000-4000-8000-'+String(i).padStart(12,'0')
@@ -384,4 +384,40 @@ it('初回移行の両者承認は本人別に保存し、両者揃うまで切�
  await assertFails(updateCloudHousehold(owner,{shared:1,personal:1},state=>({state:saveSlot(state,{...getSlot(state,today,'dinner'),recipeId:'natto-rice'})})))
  await assertFails(deleteDoc(lock))
  expect((await readIndexedGenerationMonth(owner,'2026-05')).shared.slots.map(s=>s.date)).toEqual(['2026-05-01'])
+})
+
+it('繰越も両者の元世代に紐付く本人承認で切替し、旧履歴と本人記録を保持する',async()=>{
+ const {owner,partner}=await fixture(),first='consent-first',next='consent-next'
+ const saved=await saveArchiveTrial(owner,first,today)
+ await saveOwnArchiveTrial(partner,first,today)
+ const lock=doc(owner.db,'households',group,'migrationControl','lock')
+ await emulator.withSecurityRulesDisabled(async ctx=>{await setDoc(doc(ctx.firestore(),lock.path),{mode:'consent',trial:first,cutoff:saved.shared.cutoff})})
+ await approveInitialMigration(owner,first)
+ await approveInitialMigration(partner,first)
+ await activateInitialMigration(owner,first)
+ const initial=await readDailyTrial(owner,first)
+ await updateDailyTrial(owner,first,initial.revisions,state=>({state:saveSlot(state,{...getSlot(state,today,'dinner'),recipeId:'natto-rice'})}))
+ const old=await readDailyTrial(partner,first)
+ await updateDailyTrial(partner,first,old.revisions,state=>({state:{...state,members:state.members.map(m=>m.id==='m2'?{...m,activityDays:[{date:today,kind:'training' as const,extraKcal:100}]}:m)}}))
+ const prior=(await getDocFromServer(lock)).data()!,nextCutoff='2027-01-01'
+ const frozen=await readDailyTrial(partner,first)
+ await emulator.withSecurityRulesDisabled(async ctx=>{await setDoc(doc(ctx.firestore(),lock.path),{...prior,mode:'rolloverConsent',next,nextCutoff})})
+ await expect(updateDailyTrial(partner,first,frozen.revisions,state=>({state}))).rejects.toThrow('有効ではありません')
+ await prepareRollover(owner,first,next,'2027-04-01')
+ await prepareRollover(partner,first,next,'2027-04-01')
+ await approveRolloverMigration(owner,next)
+ await assertFails(activateRolloverMigration(owner,next))
+ await expect(approveInitialMigration(partner,next)).rejects.toThrow('段階')
+ await approveRolloverMigration(partner,next)
+ await expect(approveRolloverMigration(partner,next)).resolves.toEqual({approved:true,alreadyApproved:true})
+ await assertFails(setDoc(lock,{mode:'daily',trial:next,cutoff:nextCutoff,index:{version:1,revision:1,generations:[{id:next,cutoff:nextCutoff}]}}))
+ await assertSucceeds(activateRolloverMigration(owner,next))
+ expect((await getDocFromServer(lock)).data()?.index.generations).toEqual([{id:first,cutoff:saved.shared.cutoff},{id:next,cutoff:nextCutoff}])
+ expect((await readDailyTrial(partner,first)).state).toEqual(frozen.state)
+ expect((await readIndexedGenerationMonth(partner,'2026-12')).personal.activityDays).toEqual([{date:today,kind:'training',extraKcal:100}])
+ expect((await readIndexedGenerationMonth(owner,'2026-12')).personal.activityDays).toEqual([])
+ expect((await readIndexedGenerationMonth(owner,'2026-05')).shared.slots.map(s=>s.date)).toEqual(['2026-05-01'])
+ const active=await readDailyTrial(owner,next)
+ await updateDailyTrial(owner,next,active.revisions,state=>({state:saveSlot(state,{...getSlot(state,'2027-04-01','dinner'),recipeId:'natto-rice'})}))
+ expect(getSlot((await readDailyTrial(partner,next)).state,'2027-04-01','dinner').recipeId).toBe('natto-rice')
 })
