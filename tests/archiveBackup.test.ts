@@ -1,14 +1,12 @@
 import {describe,it,expect} from 'vitest'
 import {buildArchiveSnapshots} from '../src/data/archiveSnapshot'
-import {appendGeneration} from '../src/data/generationHistory'
-import {decodeShared,encodeShared} from '../src/data/sharedState'
+import {appendGeneration,mergeGenerationMonth} from '../src/data/generationHistory'
+import {decodeShared,decodePersonal,encodeShared} from '../src/data/sharedState'
 import {defaultState,getSlot,saveSlot} from '../src/domain/state'
 import {encodeArchiveBackup,readArchiveBackup,validateArchiveBackup,type ArchiveBackup} from '../src/data/archiveBackup'
 import {normalizeArchivePair} from '../src/data/normalizedArchive'
 import {readStandaloneNormalizedMonth} from '../src/data/standaloneNormalizedHistory'
 import {readArchivePeriod} from '../src/data/archivePeriod'
-import {mergeGenerationMonth} from '../src/data/generationHistory'
-import {decodePersonal} from '../src/data/sharedState'
 import {comparableMonth} from '../src/data/normalizedHistory'
 
 async function fixture():Promise<ArchiveBackup>{
@@ -92,7 +90,7 @@ it('ページ型の分割バックアップでは121世代の実スナップシ�
 
 it('正規化した世代本文と最新文書だけで全記録月を再構築し、旧方式と比較する',async()=>{
  const backup=await fixture()
- const normalized=new Map()
+ const normalized=new Map<string,Awaited<ReturnType<typeof normalizeArchivePair>>>()
  for(const generation of backup.generations)normalized.set(generation.id,await normalizeArchivePair(generation.shared,generation.personal,backup.member))
  const live={shared:decodeShared(backup.current.shared),personal:decodePersonal(backup.current.personal.json)}
  for(const month of ['2026-05','2026-12','2027-04','2027-05']){
