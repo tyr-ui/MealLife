@@ -134,6 +134,8 @@ export function archiveTestRules(original:string){
       }
       match /dailyTrials/{trial} {
         allow get: if isMember(household);
+        allow create: if isOwner(household) && recoveryTarget(trial) && validPlan() && request.resource.data.m2 != null &&
+          existsAfter(/databases/$(database)/documents/households/$(household)/recoveryApprovals/$(trial)/members/$(request.auth.uid));
         allow create: if isOwner(household) && preparing(trial) && validPlan() && request.resource.data.revision == 1 &&
           request.resource.data.m1 == originalPlan().m1 && request.resource.data.m2 == originalPlan().m2 &&
           existsAfter(/databases/$(database)/documents/households/$(household)/migrationApprovals/$(trial)/members/$(request.auth.uid));
@@ -144,6 +146,9 @@ export function archiveTestRules(original:string){
       }
       match /private/{uid}/dailyTrials/{trial} {
         allow get: if isMember(household) && request.auth.uid == uid;
+        allow create: if isMember(household) && request.auth.uid == uid && recoveryTarget(trial) &&
+          validEnvelope(['revision','json'],150000) &&
+          existsAfter(/databases/$(database)/documents/households/$(household)/recoveryApprovals/$(trial)/members/$(uid));
         allow create: if isMember(household) && request.auth.uid == uid && preparing(trial) &&
           validEnvelope(['revision', 'json'], 150000) && request.resource.data.revision == 1 &&
           existsAfter(/databases/$(database)/documents/households/$(household)/migrationApprovals/$(trial)/members/$(uid));
@@ -186,9 +191,45 @@ export function archiveTestRules(original:string){
         allow get: if isMember(household);
         allow create: if isOwner(household) && validCancellation(trial);
       }
+      function recoveryTarget(trial) {
+        let lock = get(/databases/$(database)/documents/households/$(household)/migrationControl/lock).data;
+        return household.matches('^restore-test-[a-z0-9-]{1,40}$') &&
+          lock.mode == 'restoreConsent' && lock.trial == trial &&
+          !exists(/databases/$(database)/documents/households/$(household)/plans/active);
+      }
+      function recoveryMarker(trial,uid) {
+        let d = request.resource.data;
+        let shared = getAfter(/databases/$(database)/documents/households/$(household)/dailyTrials/$(trial)).data;
+        let own = getAfter(/databases/$(database)/documents/households/$(household)/private/$(uid)/dailyTrials/$(trial)).data;
+        return d.keys().hasAll(['trial','sharedRevision','personalRevision']) &&
+          d.keys().hasOnly(['trial','sharedRevision','personalRevision']) &&
+          d.trial == trial && d.sharedRevision == shared.revision && d.personalRevision == own.revision &&
+          !exists(/databases/$(database)/documents/households/$(household)/private/$(uid)/dailyTrials/$(trial));
+      }
+      function recoveredMember(uid,trial,revision) {
+        let marker = get(/databases/$(database)/documents/households/$(household)/recoveryApprovals/$(trial)/members/$(uid)).data;
+        let own = get(/databases/$(database)/documents/households/$(household)/private/$(uid)/dailyTrials/$(trial)).data;
+        return marker.trial == trial && marker.sharedRevision == revision && marker.personalRevision == own.revision;
+      }
+      function finishRecovery() {
+        let prior = resource.data;
+        let d = request.resource.data;
+        let members = membership(household);
+        let shared = get(/databases/$(database)/documents/households/$(household)/dailyTrials/$(prior.trial)).data;
+        return household.matches('^restore-test-[a-z0-9-]{1,40}$') &&
+          prior.mode == 'restoreConsent' &&
+          !exists(/databases/$(database)/documents/households/$(household)/plans/active) &&
+          d == {'mode':'daily','trial':prior.trial,'cutoff':prior.cutoff,'index':prior.index} &&
+          recoveredMember(members.ownerUid,prior.trial,shared.revision) &&
+          recoveredMember(members.partnerUid,prior.trial,shared.revision);
+      }
+      match /recoveryApprovals/{trial}/members/{uid} {
+        allow get: if isMember(household) && request.auth.uid == uid;
+        allow create: if isMember(household) && request.auth.uid == uid && recoveryTarget(trial) && recoveryMarker(trial,uid);
+      }
       match /migrationControl/lock {
         allow get: if isMember(household);
-        allow update: if isOwner(household) && ((resource.data.mode == 'consent' && initialCutover()) || (resource.data.mode == 'rolloverConsent' && (request.resource.data.trial == resource.data.trial ? cancelRollover() : rolloverCutover())) || (resource.data.mode == 'daily' && beginRollover()));
+        allow update: if isOwner(household) && ((resource.data.mode == 'consent' && initialCutover()) || (resource.data.mode == 'rolloverConsent' && (request.resource.data.trial == resource.data.trial ? cancelRollover() : rolloverCutover())) || (resource.data.mode == 'daily' && beginRollover()) || (resource.data.mode == 'restoreConsent' && finishRecovery()));
       }
  `
  const legacy=original.replace('allow create: if isOwner(household) && validPlan()', 'allow create: if legacyWritable() && isOwner(household) && validPlan()')
