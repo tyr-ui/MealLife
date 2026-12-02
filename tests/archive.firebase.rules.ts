@@ -16,6 +16,8 @@ import { buildArchiveSnapshots } from '../src/data/archiveSnapshot'
 import { encodeArchiveBackup,readArchiveBackup,type ArchiveBackup } from '../src/data/archiveBackup'
 import { backupUsage } from '../src/data/archiveRecovery'
 import { archiveTestRules } from './support/archiveTrialRules'
+import { saveNormalizedArchive } from '../src/data/normalizedArchiveStore'
+import { parseNormalizedManifest,verifyNormalizedPart } from '../src/data/normalizedArchive'
 import { prepareMemberRecovery,activateMemberRecovery } from '../src/data/archiveMemberRecovery'
 import { splitHeaderFromBackup,encodeSplitHeader,encodeSplitGeneration,splitIndexName,splitGenerationName } from '../src/data/archiveSplitBackup'
 import { approveInitialMigration,activateInitialMigration,approveRolloverMigration,activateRolloverMigration,beginRolloverMigration,cancelRolloverMigration } from '../src/data/archiveMigration'
@@ -534,4 +536,40 @@ it('60日の保持期間で双方が同じ基準日の繰越を承認し、過�
  expect((await getDocFromServer(lock)).data()?.cutoff).toBe(cutoff)
  expect((await readIndexedGenerationMonth(partner,'2026-12')).shared.slots.some(s=>s.date===today)).toBe(true)
  expect((await readIndexedGenerationMonth(owner,'2026-05')).shared.slots.map(s=>s.date)).toEqual(['2026-05-01'])
+})
+
+it('確定済み世代から現行設定を含まない月別の履歴差分を本人認証で保存する',async()=>{
+ const {owner,partner}=await fixture(),id='normalized-one'
+ const saved=await saveArchiveTrial(owner,id,today)
+ await saveOwnArchiveTrial(partner,id,today)
+ const lock=doc(owner.db,'households',group,'migrationControl','lock')
+ await emulator.withSecurityRulesDisabled(async ctx=>{await setDoc(doc(ctx.firestore(),lock.path),{mode:'consent',trial:id,cutoff:saved.shared.cutoff})})
+ await approveInitialMigration(owner,id)
+ await approveInitialMigration(partner,id)
+ await activateInitialMigration(owner,id)
+ await expect(saveNormalizedArchive(owner,'unknown')).rejects.toThrow('確定済み')
+ await expect(saveNormalizedArchive(partner,id)).rejects.toThrow()
+ const a=await saveNormalizedArchive(owner,id)
+ const b=await saveNormalizedArchive(partner,id)
+ expect(a.shared).toEqual(b.shared)
+ expect(a.shared.manifest.sourceDigest).toBe(saved.shared.digest)
+ expect(a.shared.manifest.parts.map(p=>p.key)).toEqual(saved.shared.parts.map(p=>p.key))
+ expect(JSON.stringify(a.shared)).not.toContain('本人の架空記録')
+ expect(JSON.stringify(a.shared.manifest)).not.toContain('active')
+ expect(JSON.stringify(a.personal)).toContain('本人の架空記録')
+ expect(JSON.stringify(b.personal)).not.toContain('本人の架空記録')
+ expect(await saveNormalizedArchive(owner,id)).toEqual(a)
+ const shared=doc(owner.db,'households',group,'normalizedArchives',id)
+ const own=doc(owner.db,'households',group,'private','sample-a','normalizedArchives',id)
+ const manifest=parseNormalizedManifest((await getDocFromServer(shared)).data()!.json,saved.shared)
+ const key=manifest.parts.find(p=>p.key.startsWith('slots-'))!.key
+ const raw=(await getDocFromServer(doc(shared,'parts',key))).data()!.json
+ expect(await verifyNormalizedPart(manifest,key,raw)).toEqual([getSlot((await readArchiveTrial(owner,id)).shared,'2026-05-01','dinner')])
+ await expect(verifyNormalizedPart(manifest,key,raw+' ')).rejects.toThrow()
+ await assertFails(getDocFromServer(doc(partner.db,own.path)))
+ await assertFails(setDoc(shared,{json:'{}'}))
+ await assertFails(deleteDoc(shared))
+ await assertFails(setDoc(doc(shared,'parts','slots-2026-07-1'),{json:'{}'}))
+ await assertFails(getDocFromServer(doc(client('outsider'),shared.path)))
+ expect((await readArchiveTrial(owner,id)).personal.externalMeals?.[0]?.title).toBe('本人の架空記録')
 })

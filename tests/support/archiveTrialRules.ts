@@ -227,6 +227,36 @@ export function archiveTestRules(original:string){
         allow get: if isMember(household) && request.auth.uid == uid;
         allow create: if isMember(household) && request.auth.uid == uid && recoveryTarget(trial) && recoveryMarker(trial,uid);
       }
+
+      function normalizedWritable(trial) {
+        return trial.matches('^[a-zA-Z0-9_-]{1,64}$') &&
+          get(/databases/$(database)/documents/households/$(household)/migrationControl/lock).data.mode == 'daily' &&
+          exists(/databases/$(database)/documents/households/$(household)/archiveTrials/$(trial));
+      }
+      match /normalizedArchives/{trial} {
+        allow get: if isMember(household);
+        allow create: if isOwner(household) && normalizedWritable(trial) && trialEnvelope(750000);
+        match /parts/{part} {
+          allow get: if isMember(household);
+          allow create: if isOwner(household) && normalizedWritable(trial) &&
+            part.matches('^(slots|lots)-[0-9]{4}-[0-9]{2}-[1-9][0-9]*$') &&
+            !exists(/databases/$(database)/documents/households/$(household)/normalizedArchives/$(trial)) &&
+            existsAfter(/databases/$(database)/documents/households/$(household)/normalizedArchives/$(trial)) && trialEnvelope(500000);
+        }
+      }
+      match /private/{uid}/normalizedArchives/{trial} {
+        allow get: if isMember(household) && request.auth.uid == uid;
+        allow create: if isMember(household) && request.auth.uid == uid && normalizedWritable(trial) &&
+          exists(/databases/$(database)/documents/households/$(household)/private/$(uid)/archiveTrials/$(trial)) &&
+          exists(/databases/$(database)/documents/households/$(household)/normalizedArchives/$(trial)) && trialEnvelope(750000);
+        match /parts/{part} {
+          allow get: if isMember(household) && request.auth.uid == uid;
+          allow create: if isMember(household) && request.auth.uid == uid && normalizedWritable(trial) &&
+            part.matches('^(external|activity|weights|eaten)-[0-9]{4}-[0-9]{2}-[1-9][0-9]*$') &&
+            !exists(/databases/$(database)/documents/households/$(household)/private/$(uid)/normalizedArchives/$(trial)) &&
+            existsAfter(/databases/$(database)/documents/households/$(household)/private/$(uid)/normalizedArchives/$(trial)) && trialEnvelope(500000);
+        }
+      }
       match /migrationControl/lock {
         allow get: if isMember(household);
         allow update: if isOwner(household) && ((resource.data.mode == 'consent' && initialCutover()) || (resource.data.mode == 'rolloverConsent' && (request.resource.data.trial == resource.data.trial ? cancelRollover() : rolloverCutover())) || (resource.data.mode == 'daily' && beginRollover()) || (resource.data.mode == 'restoreConsent' && finishRecovery()));
