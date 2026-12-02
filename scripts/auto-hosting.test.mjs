@@ -29,7 +29,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, URL } from 'node:url'
 import process from 'node:process'
 test('actual git baseline gate stops inactive, risky, and non-ancestor revisions',()=>{
   const dir=mkdtempSync(join(tmpdir(),'auto-hosting-test-'))
@@ -48,6 +48,10 @@ test('actual git baseline gate stops inactive, risky, and non-ancestor revisions
     assert.match(gate(),/^eligible=false/)
     writeFileSync(join(dir,css),'body{margin:0}');git('add',css);git('commit','-qm','css')
     assert.match(gate(),/^eligible=true/)
+    const unrelated=git('commit-tree',git('rev-parse','HEAD^{tree}'),'-m','unrelated')
+    git('update-ref','refs/remotes/origin/hosting-approved-base',unrelated)
+    assert.match(gate(),/^eligible=false/)
+    git('update-ref','refs/remotes/origin/hosting-approved-base',base)
     writeFileSync(join(dir,'firestore.rules'),'fixture');git('add','firestore.rules');git('commit','-qm','rules')
     assert.match(gate(),/^eligible=false/)
     git('rm','package-lock.json');git('commit','-qm','remove lock')
