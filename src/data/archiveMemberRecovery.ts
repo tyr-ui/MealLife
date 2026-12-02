@@ -3,6 +3,7 @@ import { doc,getDocFromServer,runTransaction,type DocumentReference } from 'fire
 import { z } from 'zod'
 import { type CloudSession,cloudReferences } from './cloud'
 import { readArchiveBackup } from './archiveBackup'
+import { openSplitBackup } from './archiveSplitBackup'
 import { type ArchiveSnapshot } from './archiveSnapshot'
 import { activeGenerationIndex } from './generationHistory'
 import { dataJson,decodeShared,sharedDocumentSchema } from './sharedState'
@@ -43,14 +44,19 @@ async function seedArchive(session:CloudSession,ref:DocumentReference,snapshot:A
  }
  await compareSnapshot(ref,snapshot)
 }
-export async function prepareMemberRecovery(session:CloudSession,file:Blob){
+export async function prepareMemberRecovery(session:CloudSession,file:Blob|readonly File[]){
  const r=references(session)
- const backup=await readArchiveBackup(file,session.member)
+ const source=Array.isArray(file)?await openSplitBackup(file,session.member):undefined
+ const single=source?undefined:await readArchiveBackup(file as Blob,session.member)
+ const backup=source?.header??single!
  const lock=plan((await getDocFromServer(r.lock)).data())
  if(!same(backup.index,lock.index))throw Error('復元世代の索引が一致しません。')
  if((await getDocFromServer(r.legacy.shared)).exists()||(await getDocFromServer(r.legacy.personal)).exists())throw Error('復元先は空の試験用世帯に限ります。')
  if(!decodeShared(backup.current.shared).members.every(m=>m.sharingReady))throw Error('両者の参加確認が必要です。')
- for(const generation of backup.generations){
+ // Validate all split files before writing any candidates, then load one at a time.
+ if(source)for(const {id} of backup.index.generations)await source.loadGeneration(id)
+ for(const {id} of backup.index.generations){
+  const generation=source?await source.loadGeneration(id):single!.generations.find(g=>g.id===id)!
   await seedArchive(session,doc(r.base,'archiveTrials',generation.id),generation.shared,lock,session.member==='m1')
   await seedArchive(session,doc(r.base,'private',session.uid,'archiveTrials',generation.id),generation.personal,lock,true)
  }
