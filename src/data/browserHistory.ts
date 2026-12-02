@@ -2,7 +2,8 @@
 // never accesses these experimental collections.
 import { doc,getDocFromServer,runTransaction,type DocumentReference } from 'firebase/firestore'
 import type { CloudSession } from './cloud'
-import { parseArchiveManifest } from './archiveSnapshot'
+import { parseArchiveManifest,verifyArchiveManifest } from './archiveSnapshot'
+import { validateSplitHeader,encodeSplitHeader,encodeSplitGeneration,splitIndexName,splitGenerationName,type SplitArchiveHeader } from './archiveSplitBackup'
 import { readArchivePeriod } from './archivePeriod'
 import { activeGenerationIndex,mergeGenerationMonth } from './generationHistory'
 import { encodeArchiveBackup,archiveBackupLimit } from './archiveBackup'
@@ -88,4 +89,72 @@ export async function downloadBrowserArchive(session:CloudSession){
  link.click()
  window.setTimeout(()=>URL.revokeObjectURL(url),1000)
  return generations.length
+}
+
+function saveSplitFile(name:string,data:string){
+ const url=URL.createObjectURL(new Blob([data],{type:'application/json'}))
+ const link=document.createElement('a')
+ link.href=url;link.download=name;link.click()
+ window.setTimeout(()=>URL.revokeObjectURL(url),1000)
+}
+function splitRefs(session:CloudSession){
+ if(!archiveBrowserEnabled()||session.db.app.options.projectId!=='demo-meallife')throw Error('バックアップは試験環境専用です。')
+ const {db,household,uid}=session
+ const base=doc(db,'households',household)
+ return {lock:doc(base,'migrationControl','lock'),shared:(id:string)=>doc(base,'archiveTrials',id),personal:(id:string)=>doc(base,'private',uid,'archiveTrials',id),
+ currentShared:(id:string)=>doc(base,'dailyTrials',id),currentPersonal:(id:string)=>doc(base,'private',uid,'dailyTrials',id)}
+}
+async function splitJson(ref:DocumentReference){
+ const json=(await getDocFromServer(ref)).data()?.json
+ if(typeof json!=='string')throw Error('履歴文書が見つかりません。')
+ return json
+}
+export async function downloadSplitIndex(session:CloudSession){
+ const refs=splitRefs(session),before=(await getDocFromServer(refs.lock)).data()
+ const index=activeGenerationIndex(before),latest=index.generations.at(-1)!
+ const digests=[]
+ for(const generation of index.generations){
+  const [shared,personal]=await Promise.all([splitJson(refs.shared(generation.id)).then(parseArchiveManifest),splitJson(refs.personal(generation.id)).then(parseArchiveManifest)])
+  await Promise.all([verifyArchiveManifest(shared,'shared'),verifyArchiveManifest(personal,'personal')])
+  if(shared.cutoff!==generation.cutoff||personal.cutoff!==generation.cutoff||shared.sharedRevision!==personal.sharedRevision)throw Error('履歴の索引が一致しません。')
+  digests.push({id:generation.id,shared:shared.digest,personal:personal.digest})
+ }
+ const current=await runTransaction(session.db,async tx=>{
+  const [lock,a,b]=await Promise.all([tx.get(refs.lock),tx.get(refs.currentShared(latest.id)),tx.get(refs.currentPersonal(latest.id))])
+  if(JSON.stringify(lock.data())!==JSON.stringify(before)||!a.exists()||!b.exists())throw Error('保存世代が変更されたか、現行文書がありません。')
+  return {shared:sharedDocumentSchema.parse(a.data()),personal:b.data()}
+ },{maxAttempts:3})
+ const header=validateSplitHeader({format:'meallife-archive-index',version:2,member:session.member,exportedAt:new Date().toISOString(),index,current,digests},session.member)
+ const data=await encodeSplitHeader(header)
+ if(JSON.stringify((await getDocFromServer(refs.lock)).data())!==JSON.stringify(before))throw Error('保存世代が変更されました。')
+ saveSplitFile(splitIndexName,data)
+ return header
+}
+export async function downloadSplitGeneration(session:CloudSession,header:SplitArchiveHeader,id:string){
+ const refs=splitRefs(session)
+ const checked=validateSplitHeader(header,session.member)
+ const before=(await getDocFromServer(refs.lock)).data()
+ // Immutable older files remain exportable after normal updates, not after a
+ // generation change. A new index is required if the index has changed.
+ if(JSON.stringify(activeGenerationIndex(before))!==JSON.stringify(checked.index))throw Error('保存世代が変更されました。索引を作り直してください。')
+ if(!checked.index.generations.some(g=>g.id===id))throw Error('世代索引にないファイルです。')
+ let total=0
+ async function json(ref:DocumentReference){
+  const value=await splitJson(ref)
+  total+=new TextEncoder().encode(value).length
+  if(total>archiveBackupLimit)throw Error('世代ファイルの容量上限に達しました。')
+  return value
+ }
+ async function snapshot(ref:DocumentReference){
+  const manifest=parseArchiveManifest(await json(ref)),parts:Record<string,string>={}
+  for(const {key} of manifest.parts){
+   if(Object.hasOwn(parts,key))throw Error('分割索引が重複しています。')
+   parts[key]=await json(doc(ref,'parts',key))
+  }
+  return {manifest,parts}
+ }
+ const generation={id,shared:await snapshot(refs.shared(id)),personal:await snapshot(refs.personal(id))}
+ const data=await encodeSplitGeneration(checked,generation)
+ if(JSON.stringify((await getDocFromServer(refs.lock)).data())!==JSON.stringify(before))throw Error('保存世代が変更されました。')
+ saveSplitFile(splitGenerationName(id),data)
 }
