@@ -35,7 +35,7 @@ export function RolloverProposal({session,disabled=false}:{session:CloudSession;
   </>}
   <button type="button" disabled={busy||disabled} onClick={()=>void run('refresh')}>繰越提案を再確認</button>
   {session.member==='m1'&&<>
-   <button type="button" disabled={busy||disabled} onClick={()=>void run('upgrade')}>ページ型索引へ切替（初回のみ）</button>
+   {preview?.indexVersion===1&&<button type="button" disabled={busy||disabled} onClick={()=>void run('upgrade')}>ページ型索引へ切替（初回のみ）</button>}
    <button type="button" disabled={busy||disabled||!preview?.due||!preview.choice.cutoff} onClick={()=>{if(window.confirm('2人の編集を一時停止して繰越を開始します。元履歴は削除しません。続けますか？'))void run('start')}}>提案された繰越を開始</button>
   </>}
   {issue&&<p role="alert">{issue}</p>}
