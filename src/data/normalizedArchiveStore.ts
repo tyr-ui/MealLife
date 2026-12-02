@@ -19,7 +19,15 @@ async function snapshot(ref:DocumentReference):Promise<ArchiveSnapshot>{
  }
  return {manifest,parts}
 }
-export async function saveNormalizedArchive(session:CloudSession,id:string){
+export async function listNormalizedGenerations(session:CloudSession){
+ if(session.db.app.options.projectId!=='demo-meallife')throw Error('正規化保存はエミュレーター専用です。')
+ const lock=doc(session.db,'households',session.household,'migrationControl','lock')
+ const before=(await getDocFromServer(lock)).data()
+ const index=await readActiveCatalog(session,before)
+ if(!same((await getDocFromServer(lock)).data(),before))throw Error('履歴世代が変更されました。')
+ return index.generations
+}
+async function loadNormalizedCandidate(session:CloudSession,id:string){
  if(session.db.app.options.projectId!=='demo-meallife'||!/^[a-zA-Z0-9_-]{1,64}$/.test(id))throw Error('正規化保存はエミュレーター専用です。')
  const {db,household,uid,member}=session,base=doc(db,'households',household)
  const lock=doc(base,'migrationControl','lock')
@@ -30,6 +38,15 @@ export async function saveNormalizedArchive(session:CloudSession,id:string){
  const [shared,personal]=await Promise.all([snapshot(sharedRef),snapshot(personalRef)])
  if(shared.manifest.cutoff!==generation.cutoff)throw Error('元の履歴基準日が一致しません。')
  const normalized=await normalizeArchivePair(shared,personal,member)
+ return {base,lock,before,sharedRef,personalRef,shared,personal,normalized}
+}
+async function assertPersisted(ref:DocumentReference,value:NormalizedArchive){
+ if(await json(ref)!==dataJson(value.manifest,750000))throw Error('正規化履歴の索引が一致しません。')
+ for(const [key,body] of Object.entries(value.parts))if(await json(doc(ref,'parts',key))!==body)throw Error('正規化履歴の本文が一致しません。')
+}
+export async function saveNormalizedArchive(session:CloudSession,id:string){
+ const {db,uid,member}=session
+ const {base,lock,before,sharedRef,personalRef,shared,personal,normalized}=await loadNormalizedCandidate(session,id)
  async function save(ref:DocumentReference,value:NormalizedArchive,source:DocumentReference,original:ArchiveSnapshot,write:boolean){
   const manifest=dataJson(value.manifest,750000),parts=Object.entries(value.parts)
   if(new TextEncoder().encode(JSON.stringify({json:manifest})).length+parts.reduce((n,[key,value])=>n+key.length+new TextEncoder().encode(JSON.stringify({json:value})).length,0)>4_000_000)throw Error('正規化履歴の一括保存容量を超えています。')
@@ -44,11 +61,33 @@ export async function saveNormalizedArchive(session:CloudSession,id:string){
    for(const [key,value] of parts)tx.set(doc(ref,'parts',key),{json:value})
   },{maxAttempts:3})
   // Check persisted data, including on retries and the partner's shared read.
-  if(await json(ref)!==manifest)throw Error('共有の正規化履歴が一致しません。')
-  for(const [key,value] of parts)if(await json(doc(ref,'parts',key))!==value)throw Error('正規化履歴の本文が一致しません。')
+  await assertPersisted(ref,value)
  }
  await save(doc(base,'normalizedArchives',id),normalized.shared,sharedRef,shared,member==='m1')
  await save(doc(base,'private',uid,'normalizedArchives',id),normalized.personal,personalRef,personal,true)
  if(!same((await getDocFromServer(lock)).data(),before))throw Error('履歴世代が変更されました。')
  return normalized
+}
+
+// This measures logical document envelopes, not Firestore storage or billing.
+// A validated normalized copy does NOT imply that the original is deletable.
+function usage(snapshot:ArchiveSnapshot|NormalizedArchive){
+ const bytes=(s:string)=>new TextEncoder().encode(s).length
+ return {documents:1+Object.keys(snapshot.parts).length,
+  payloadBytes:bytes(JSON.stringify({json:JSON.stringify(snapshot.manifest)}))+Object.values(snapshot.parts).reduce((n,json)=>n+bytes(JSON.stringify({json})),0)}
+}
+export async function inspectNormalizedArchive(session:CloudSession,id:string){
+ const {base,lock,before,shared,personal,normalized}=await loadNormalizedCandidate(session,id)
+ // Compare every persisted normalized document to a fresh, fully validated
+ // transformation of the original pair. Do not accept missing parts.
+ await assertPersisted(doc(base,'normalizedArchives',id),normalized.shared)
+ await assertPersisted(doc(base,'private',session.uid,'normalizedArchives',id),normalized.personal)
+ if(!same((await getDocFromServer(lock)).data(),before))throw Error('履歴世代が変更されました。')
+ const scope=(source:ArchiveSnapshot,target:NormalizedArchive)=>{
+  const legacy=usage(source),candidate=usage(target)
+  return {legacy,candidate,combinedBytes:legacy.payloadBytes+candidate.payloadBytes,hypotheticalReductionBytes:legacy.payloadBytes-candidate.payloadBytes}
+ }
+ return {id,shared:scope(shared,normalized.shared),personal:scope(personal,normalized.personal),
+  verified:true as const,canDeleteSource:false as const,
+  blockers:['従来の完全復元と月別索引の再作成が元履歴に依存しています。','正規化形式単独での復元と全月の同等性確認が未完了です。']}
 }
