@@ -24,3 +24,33 @@ test('production configuration is pinned and deploy configuration omits rules an
   assert.throws(()=>hostingOnly({hosting:{public:'wrong'}}))
   assert.throws(()=>hostingOnly({hosting:{public:'dist',rewrites:[]}}))
 })
+
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import process from 'node:process'
+test('actual git baseline gate stops inactive, risky, and non-ancestor revisions',()=>{
+  const dir=mkdtempSync(join(tmpdir(),'auto-hosting-test-'))
+  try{
+    const git=(...args)=>execFileSync('git',args,{cwd:dir,encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim()
+    const script=fileURLToPath(new URL('./auto-hosting.mjs',import.meta.url))
+    git('init','-q');git('config','user.name','Fixture');git('config','user.email','fixture@example.invalid')
+    mkdirSync(dirname(join(dir,css)),{recursive:true})
+    writeFileSync(join(dir,css),'body{}')
+    writeFileSync(join(dir,'package-lock.json'),'{}')
+    git('add','.');git('commit','-qm','baseline')
+    const base=git('rev-parse','HEAD'),out=join(dir,'.output')
+    const gate=()=>{writeFileSync(out,'');execFileSync(process.execPath,[script,'gate'],{cwd:dir,env:{...process.env,GITHUB_SHA:git('rev-parse','HEAD'),GITHUB_OUTPUT:out},stdio:['ignore','pipe','pipe']});return readFileSync(out,'utf8')}
+    assert.match(gate(),/^eligible=false/)
+    git('update-ref','refs/remotes/origin/hosting-approved-base',base)
+    assert.match(gate(),/^eligible=false/)
+    writeFileSync(join(dir,css),'body{margin:0}');git('add',css);git('commit','-qm','css')
+    assert.match(gate(),/^eligible=true/)
+    writeFileSync(join(dir,'firestore.rules'),'fixture');git('add','firestore.rules');git('commit','-qm','rules')
+    assert.match(gate(),/^eligible=false/)
+    git('rm','package-lock.json');git('commit','-qm','remove lock')
+    assert.match(gate(),/^eligible=false/)
+  }finally{rmSync(dir,{recursive:true,force:true})}
+})
