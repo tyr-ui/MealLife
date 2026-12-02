@@ -402,6 +402,35 @@ export function archiveTestRules(original:string){
         allow get: if isMember(household);
         allow create: if isOwner(household) && maySealCatalog(digest);
       }
+
+      function readModeApproval(trial,uid) {
+        let d = request.resource.data;
+        return d.keys().hasAll(['trial','sharedRevision','personalRevision','sharedDigest']) &&
+          d.keys().hasOnly(['trial','sharedRevision','personalRevision','sharedDigest']) &&
+          d.trial == trial && digestString(d.sharedDigest) &&
+          d.sharedRevision == get(/databases/$(database)/documents/households/$(household)/dailyTrials/$(trial)).data.revision &&
+          d.personalRevision == get(/databases/$(database)/documents/households/$(household)/private/$(uid)/dailyTrials/$(trial)).data.revision &&
+          !exists(/databases/$(database)/documents/households/$(household)/normalizedReadModes/$(trial));
+      }
+      function matchingReadApproval(trial,uid,d) {
+        let a = get(/databases/$(database)/documents/households/$(household)/private/$(uid)/normalizedReadApprovals/$(trial)).data;
+        return a.trial == trial && a.sharedRevision == d.sharedRevision && a.sharedDigest == d.sharedDigest &&
+          a.personalRevision == get(/databases/$(database)/documents/households/$(household)/private/$(uid)/dailyTrials/$(trial)).data.revision;
+      }
+      match /private/{uid}/normalizedReadApprovals/{trial} {
+        allow get: if isMember(household) && request.auth.uid == uid;
+        allow create, update: if isMember(household) && request.auth.uid == uid && dailyWritable(trial) && readModeApproval(trial,uid);
+      }
+      match /normalizedReadModes/{trial} {
+        allow get: if isMember(household);
+        allow create: if isOwner(household) && dailyWritable(trial) &&
+          request.resource.data.keys().hasAll(['trial','sharedRevision','sharedDigest']) &&
+          request.resource.data.keys().hasOnly(['trial','sharedRevision','sharedDigest']) &&
+          request.resource.data.trial == trial && digestString(request.resource.data.sharedDigest) &&
+          request.resource.data.sharedRevision == get(/databases/$(database)/documents/households/$(household)/dailyTrials/$(trial)).data.revision &&
+          matchingReadApproval(trial,membership(household).ownerUid,request.resource.data) &&
+          matchingReadApproval(trial,membership(household).partnerUid,request.resource.data);
+      }
       match /migrationControl/lock {
         allow get: if isMember(household);
         allow update: if isOwner(household) && ((resource.data.mode == 'consent' && initialCutover()) || (resource.data.mode == 'rolloverConsent' && (request.resource.data.trial == resource.data.trial ? cancelRollover() : rolloverCutover())) || (resource.data.mode == 'daily' && (request.resource.data.mode == 'daily' ? upgradeCatalog() : beginRollover())) || (resource.data.mode == 'restoreConsent' && finishRecovery()));
