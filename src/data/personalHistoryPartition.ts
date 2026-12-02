@@ -1,7 +1,6 @@
-import { addDays } from '../domain/dates'
 import { stateSchema, type State } from '../domain/state'
 import { decodePersonal, joinShared, personalLimit, splitSharedState, type HouseholdMember } from './sharedState'
-import { partition, restore, partitionSharedHistory, restoreSharedHistory, type Partition } from './historyPartition'
+import { partition, restore, partitionSharedHistory, restoreSharedHistory, archiveCutoff, type ArchiveRetentionDays, type Partition } from './historyPartition'
 import { jsonBytes } from './storageCapacity'
 
 type Personal=ReturnType<typeof decodePersonal>
@@ -31,11 +30,11 @@ export function restorePersonalHistory(input:PrivatePartition):Personal{
 }
 
 // Rehearsal from the signed-in user's joined state. No private documents are written.
-export function partitionPersonalHistory(state:State,today:string,me:HouseholdMember){
+export function partitionPersonalHistory(state:State,today:string,me:HouseholdMember,days:ArchiveRetentionDays=90){
  const {shared,personal}=splitSharedState(state,me)
  const original=checked(personal)
- const sharedTrial=partitionSharedHistory(state,today,me)
- const cutoff=addDays(today,-90)
+ const sharedTrial=partitionSharedHistory(state,today,me,days)
+ const cutoff=archiveCutoff(today,days)
  const preparations=new Map(shared.slots.flatMap(slot=>slot.preparation?[[slot.preparation.id,slot] as const]:[]))
  const activeIds=new Set(sharedTrial.partitioned.active.slots.flatMap(slot=>slot.preparation?[slot.preparation.id]:[]))
  if(new Set(original.eaten).size!==original.eaten.length||original.eaten.some(id=>{

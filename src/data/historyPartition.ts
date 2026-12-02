@@ -1,4 +1,5 @@
 import { addDays } from '../domain/dates'
+import { z } from 'zod'
 import { stateSchema, type Lot, type Slot, type State } from '../domain/state'
 import { splitSharedState, sharedLimit, type HouseholdMember } from './sharedState'
 import { jsonBytes } from './storageCapacity'
@@ -66,11 +67,24 @@ function latestPriceLots(lots:Lot[],today:string){
  return keep
 }
 
+export const archiveRetentionDays=[90,60,30] as const
+export type ArchiveRetentionDays=typeof archiveRetentionDays[number]
+export function archiveCutoff(today:string,days:ArchiveRetentionDays=90){
+ z.iso.date().parse(today)
+ if(!archiveRetentionDays.includes(days))throw Error('保持期間は30・60・90日のいずれかです。')
+ return addDays(today,-days)
+}
+export function retentionForCutoff(today:string,cutoff:string){
+ const days=archiveRetentionDays.find(days=>archiveCutoff(today,days)===cutoff)
+ if(days===undefined)throw Error('繰越の承認基準日が一致しません。')
+ return days
+}
+
 // Rehearsal only: no live data writes and no removal of history.
-export function partitionSharedHistory(state:State,today:string,me:HouseholdMember){
+export function partitionSharedHistory(state:State,today:string,me:HouseholdMember,days:ArchiveRetentionDays=90){
  const {shared}=splitSharedState(state,me)
  const original=stateSchema.parse(shared)
- const cutoff=addDays(today,-90)
+ const cutoff=archiveCutoff(today,days)
  const slots=partition(original.slots,slot=>slot.date>=cutoff||Boolean(slot.preparation&&!slot.preparation.locked),slot=>slot.date.slice(0,7))
  const linked=new Set(slots.active.flatMap(slot=>slot.preparation?.uses.map(use=>use.lotId)??[]))
  const priceLots=latestPriceLots(original.lots,today)

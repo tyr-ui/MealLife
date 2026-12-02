@@ -10,6 +10,7 @@ import { defaultState,getSlot,saveSlot,recipeAmounts,type Lot } from '../src/dom
 import { saveArchiveTrial,readArchiveTrial,readArchiveTrialMonth,saveOwnArchiveTrial,verifyOwnArchiveTrial } from './support/archiveEmulator'
 import { dailyReferences,prepareDailySeed,readDailyTrial,updateDailyTrial,prepareRollover,readGenerationMonth,readIndexedGenerationMonth } from './support/dailyEmulator'
 import { appendGeneration,type GenerationIndex } from '../src/data/generationHistory'
+import { archiveCutoff } from '../src/data/historyPartition'
 import { recoverFreshTestHousehold } from './support/archiveRecoveryEmulator'
 import { buildArchiveSnapshots } from '../src/data/archiveSnapshot'
 import { encodeArchiveBackup,readArchiveBackup,type ArchiveBackup } from '../src/data/archiveBackup'
@@ -505,4 +506,27 @@ it('各自のファイルだけで空の世帯に復元し、両者の承認と�
  const current=await readDailyTrial(owner,id)
  await updateDailyTrial(owner,id,current.revisions,s=>({state:saveSlot(s,{...getSlot(s,today,'dinner'),recipeId:'natto-rice'})}))
  expect(getSlot((await readDailyTrial(partner,id)).state,today,'dinner').recipeId).toBe('natto-rice')
+})
+
+it('60日の保持期間で双方が同じ基準日の繰越を承認し、過去記録を保持する',async()=>{
+ const {owner,partner}=await fixture(),first='capacity-first',next='capacity-next'
+ const saved=await saveArchiveTrial(owner,first,today)
+ await saveOwnArchiveTrial(partner,first,today)
+ const lock=doc(owner.db,'households',group,'migrationControl','lock')
+ await emulator.withSecurityRulesDisabled(async ctx=>{await setDoc(doc(ctx.firestore(),lock.path),{mode:'consent',trial:first,cutoff:saved.shared.cutoff})})
+ await approveInitialMigration(owner,first)
+ await approveInitialMigration(partner,first)
+ await activateInitialMigration(owner,first)
+ const current=await readDailyTrial(owner,first)
+ await updateDailyTrial(owner,first,current.revisions,s=>({state:saveSlot(s,{...getSlot(s,today,'dinner'),recipeId:'natto-rice'})}))
+ const nextToday='2027-02-01',cutoff=archiveCutoff(nextToday,60)
+ await beginRolloverMigration(owner,next,cutoff)
+ await prepareRollover(owner,first,next,nextToday)
+ await prepareRollover(partner,first,next,nextToday)
+ await approveRolloverMigration(owner,next)
+ await approveRolloverMigration(partner,next)
+ await activateRolloverMigration(owner,next)
+ expect((await getDocFromServer(lock)).data()?.cutoff).toBe(cutoff)
+ expect((await readIndexedGenerationMonth(partner,'2026-12')).shared.slots.some(s=>s.date===today)).toBe(true)
+ expect((await readIndexedGenerationMonth(owner,'2026-05')).shared.slots.map(s=>s.date)).toEqual(['2026-05-01'])
 })
