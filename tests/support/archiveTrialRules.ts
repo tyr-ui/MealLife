@@ -159,32 +159,8 @@ export function archiveTestRules(original:string){
           d.keys().hasOnly(['mode','trial','cutoff','index','next','nextCutoff']) &&
           d.mode == 'rolloverConsent' && d.trial == prior.trial && d.cutoff == prior.cutoff && d.index == prior.index &&
           prior.index.generations.size() < 120 &&
-          d.next is string && d.next.matches('^[a-zA-Z0-9_-]{1,64}
-        allow get: if isMember(household);
-        allow update: if isOwner(household) && ((resource.data.mode == 'consent' && initialCutover()) || (resource.data.mode == 'rolloverConsent' && (request.resource.data.trial == resource.data.trial ? cancelRollover() : rolloverCutover())) || (resource.data.mode == 'daily' && beginRollover()));
-      }
- `
- const legacy=original.replace('allow create: if isOwner(household) && validPlan()', 'allow create: if legacyWritable() && isOwner(household) && validPlan()')
-  .replace('allow update: if isMember(household) && validPlan()', 'allow update: if legacyWritable() && isMember(household) && validPlan()')
-  .replace('allow create: if isMember(household) && request.auth.uid == uid &&','allow create: if legacyWritable() && isMember(household) && request.auth.uid == uid &&')
-  .replace('allow update: if isMember(household) && request.auth.uid == uid &&','allow update: if legacyWritable() && isMember(household) && request.auth.uid == uid &&')
- if((legacy.match(/if legacyWritable\(\)/g)??[]).length!==4)throw Error('Legacy write gates incomplete')
- return legacy.replace(marker,()=>gate+trialRules+'\n'+marker)
-}
-) && d.next != prior.trial &&
-          d.nextCutoff is string && d.nextCutoff.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}
-        allow get: if isMember(household);
-        allow update: if isOwner(household) && ((resource.data.mode == 'consent' && initialCutover()) || (resource.data.mode == 'rolloverConsent' && rolloverCutover()));
-      }
- `
- const legacy=original.replace('allow create: if isOwner(household) && validPlan()', 'allow create: if legacyWritable() && isOwner(household) && validPlan()')
-  .replace('allow update: if isMember(household) && validPlan()', 'allow update: if legacyWritable() && isMember(household) && validPlan()')
-  .replace('allow create: if isMember(household) && request.auth.uid == uid &&','allow create: if legacyWritable() && isMember(household) && request.auth.uid == uid &&')
-  .replace('allow update: if isMember(household) && request.auth.uid == uid &&','allow update: if legacyWritable() && isMember(household) && request.auth.uid == uid &&')
- if((legacy.match(/if legacyWritable\(\)/g)??[]).length!==4)throw Error('Legacy write gates incomplete')
- return legacy.replace(marker,()=>gate+trialRules+'\n'+marker)
-}
-) && d.nextCutoff > prior.cutoff &&
+          d.next is string && d.next.matches('^[a-zA-Z0-9_-]{1,64}$') && d.next != prior.trial &&
+          d.nextCutoff is string && d.nextCutoff.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$') && d.nextCutoff > prior.cutoff &&
           !exists(/databases/$(database)/documents/households/$(household)/cancelledMigrations/$(d.next)) &&
           !exists(/databases/$(database)/documents/households/$(household)/archiveTrials/$(d.next)) &&
           !exists(/databases/$(database)/documents/households/$(household)/dailyTrials/$(d.next));
@@ -212,7 +188,7 @@ export function archiveTestRules(original:string){
       }
       match /migrationControl/lock {
         allow get: if isMember(household);
-        allow update: if isOwner(household) && ((resource.data.mode == 'consent' && initialCutover()) || (resource.data.mode == 'rolloverConsent' && rolloverCutover()));
+        allow update: if isOwner(household) && ((resource.data.mode == 'consent' && initialCutover()) || (resource.data.mode == 'rolloverConsent' && (request.resource.data.trial == resource.data.trial ? cancelRollover() : rolloverCutover())) || (resource.data.mode == 'daily' && beginRollover()));
       }
  `
  const legacy=original.replace('allow create: if isOwner(household) && validPlan()', 'allow create: if legacyWritable() && isOwner(household) && validPlan()')
