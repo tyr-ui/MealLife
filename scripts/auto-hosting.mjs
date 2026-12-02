@@ -1,0 +1,84 @@
+import { spawnSync } from 'node:child_process'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import process from 'node:process'
+import console from 'node:console'
+
+const project = 'meallife'
+const number = '43116334429'
+const css = 'src/style.css'
+const docs = new Set(['BETA.md', 'README.md'])
+const baseRef = 'refs/remotes/origin/hosting-approved-base'
+const validSha = value => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value)
+
+// Deliberately narrow: do not infer that a JS/TS change is presentation-only.
+export function classifyChanges(raw) {
+  if (typeof raw !== 'string') throw Error('Invalid git diff')
+  const fields = raw === '' ? [] : raw.split('\0')
+  if (fields.length && fields.pop() !== '') throw Error('Incomplete git diff')
+  if (fields.length % 2) throw Error('Unexpected git diff record')
+  let changed = false
+  for (let i = 0; i < fields.length; i += 2) {
+    const [status, path] = fields.slice(i, i + 2)
+    if (status !== 'M' || (path !== css && !docs.has(path))) return false
+    if (path === css) changed = true
+  }
+  return changed
+}
+
+export function validatePublicConfig(config) {
+  if (!config || config.projectId !== project ||
+      typeof config.appId !== 'string' || !new RegExp('^1:' + number + ':web:[a-f0-9]+$', 'i').test(config.appId) ||
+      config.messagingSenderId !== number ||
+      config.authDomain !== project + '.firebaseapp.com' ||
+      typeof config.apiKey !== 'string' || !config.apiKey.trim()) throw Error('Published Firebase web configuration does not match the dedicated project')
+  return config
+}
+export function hostingOnly(config) {
+  const h = config?.hosting
+  if (!h || typeof h !== 'object' || Array.isArray(h) || h.public !== 'dist' ||
+      h.rewrites || h.redirects || h.frameworksBackend || h.source || h.site && h.site !== project) throw Error('Unexpected Hosting configuration; use manual release')
+  const {target: _target, predeploy: _pre, postdeploy: _post, ...staticHosting} = h
+  // Retain the established headers/cache settings; never deploy rules or indexes.
+  return {hosting:{...staticHosting,site:project}}
+}
+function git(args, optional=false) {
+  const r=spawnSync('git',args,{encoding:'utf8',maxBuffer:8*1024*1024})
+  if(r.error || r.status!==0){if(optional && !r.error && r.status===1)return null;throw Error('Git safety check failed')}
+  return r.stdout
+}
+function gate() {
+  const head=process.env.GITHUB_SHA
+  if(!validSha(head)||git(['rev-parse','HEAD']).trim()!==head)throw Error('Unexpected checkout')
+  const finish=(eligible,base,reason)=>{
+    if(!process.env.GITHUB_OUTPUT)throw Error('Missing GitHub output')
+    writeFileSync(process.env.GITHUB_OUTPUT,'eligible='+eligible+'\nbase='+base+'\n',{flag:'a'})
+    console.log(reason)
+  }
+  const ref=git(['show-ref','--verify','--hash',baseRef],true)
+  if(!ref)return finish(false,'','Auto Hosting inactive: approved baseline branch is absent.')
+  const base=ref.trim()
+  if(!validSha(base))throw Error('Invalid approved baseline')
+  const ancestor=spawnSync('git',['merge-base','--is-ancestor',base,head])
+  if(ancestor.status===1)return finish(false,base,'Approved baseline is not an ancestor. Manual review required.')
+  if(ancestor.error||ancestor.status!==0)throw Error('Cannot verify approved baseline')
+  if(!existsSync('package-lock.json'))return finish(false,base,'Committed npm lockfile required; manual release remains available.')
+  const raw=git(['diff','--name-status','--no-renames','-z',base,head,'--'])
+  return finish(classifyChanges(raw),base,'Cumulative diff checked against approved baseline. Only existing CSS modifications and documented files are allowed.')
+}
+async function build() {
+  if(process.env.GITHUB_ACTIONS!=='true'||process.env.GITHUB_REF!=='refs/heads/main')throw Error('This build is restricted to main CI')
+  const response=await globalThis.fetch('https://meallife.firebaseapp.com/__/firebase/init.json',{redirect:'error',signal:globalThis.AbortSignal.timeout(20000),cache:'no-store'})
+  if(!response.ok)throw Error('Published Firebase configuration unavailable; use manual release')
+  const config=validatePublicConfig(await response.json())
+  const env={...process.env,VITE_FIREBASE_API_KEY:config.apiKey,VITE_FIREBASE_APP_ID:config.appId,VITE_FIREBASE_PROJECT_ID:project,VITE_FIREBASE_AUTH_DOMAIN:'meallife.firebaseapp.com',VITE_FIREBASE_HOUSEHOLD_ID:'meal-life-beta',VITE_MEALLIFE_EMULATORS:'',VITE_USE_EMULATORS:''}
+  const result=spawnSync('npm',['run','build:hosting'],{env,stdio:'inherit'})
+  if(result.error||result.status!==0)throw Error('Hosting build failed')
+  writeFileSync('.firebase-auto-hosting.json',JSON.stringify(hostingOnly(JSON.parse(readFileSync('firebase.json','utf8')))),{flag:'wx'})
+}
+if(process.argv[1] && pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
+  if(process.argv[2]==='gate')gate()
+  else if(process.argv[2]==='build')await build()
+  else throw Error('Use gate or build')
+}
