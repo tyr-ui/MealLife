@@ -18,6 +18,7 @@ import { backupUsage } from '../src/data/archiveRecovery'
 import { archiveTestRules } from './support/archiveTrialRules'
 import { saveNormalizedArchive } from '../src/data/normalizedArchiveStore'
 import { compareNormalizedMonth,comparableMonth } from '../src/data/normalizedHistory'
+import { prepareNormalizedMonthIndex,readNormalizedIndexedMonth,verifyNormalizedIndexedMonth } from '../src/data/normalizedMonthStore'
 import { parseNormalizedManifest,verifyNormalizedPart } from '../src/data/normalizedArchive'
 import { prepareMemberRecovery,activateMemberRecovery } from '../src/data/archiveMemberRecovery'
 import { splitHeaderFromBackup,encodeSplitHeader,encodeSplitGeneration,splitIndexName,splitGenerationName } from '../src/data/archiveSplitBackup'
@@ -448,6 +449,28 @@ it('繰越も両者の元世代に紐付く本人承認で切替し、旧履歴�
  expect(cookedMonth.shared.lots.length).toBeGreaterThan(0)
  expect(cookedMonth.shared.lots.every(l=>l.at.startsWith('2026-11-30'))).toBe(true)
  expect((await compareNormalizedMonth(partner,'2026-12')).history.personal.eaten).toEqual([])
+ await expect(readNormalizedIndexedMonth(owner,'2026-12')).rejects.toThrow('月別索引')
+ await expect(prepareNormalizedMonthIndex(partner,'2026-12')).rejects.toThrow('管理者')
+ for(const month of ['2026-05','2026-11','2026-12','2027-04']){
+  const route=await prepareNormalizedMonthIndex(owner,month)
+  expect(await prepareNormalizedMonthIndex(owner,month)).toEqual(route)
+  await prepareNormalizedMonthIndex(partner,month)
+  for(const session of [owner,partner]){
+   const direct=await verifyNormalizedIndexedMonth(session,month)
+   expect(direct.sourceManifestReads).toBe(0)
+   expect(direct.indexReads).toBe(2)
+  }
+ }
+ const ownIndex=doc(owner.db,'households',group,'private','sample-a','normalizedMonthIndexes',next,'months','2026-12')
+ const sharedIndex=doc(owner.db,'households',group,'normalizedMonthIndexes',next,'months','2026-12')
+ await assertFails(getDocFromServer(doc(partner.db,ownIndex.path)))
+ await assertFails(setDoc(sharedIndex,{json:'{}'}))
+ await assertFails(deleteDoc(sharedIndex))
+ const indexRaw=(await getDocFromServer(sharedIndex)).data()!.json
+ await emulator.withSecurityRulesDisabled(async ctx=>{await setDoc(doc(ctx.firestore(),sharedIndex.path),{json:indexRaw.replace('"digest":','"invalid":')})})
+ await expect(readNormalizedIndexedMonth(owner,'2026-12')).rejects.toThrow()
+ await emulator.withSecurityRulesDisabled(async ctx=>{await setDoc(doc(ctx.firestore(),sharedIndex.path),{json:indexRaw})})
+
 
  const target=doc(owner.db,'households',group,'normalizedArchives',first,'parts','slots-2026-05-1')
  const raw=(await getDocFromServer(target)).data()!.json
@@ -461,7 +484,7 @@ it('繰越も両者の元世代に紐付く本人承認で切替し、旧履歴�
  const active=await readDailyTrial(owner,next)
  await updateDailyTrial(owner,next,active.revisions,state=>({state:saveSlot(state,{...getSlot(state,'2027-04-01','dinner'),recipeId:'natto-rice'})}))
  expect(getSlot((await readDailyTrial(partner,next)).state,'2027-04-01','dinner').recipeId).toBe('natto-rice')
-},60_000)
+},120_000)
 
 it('未切替の繰越を取り消すと現行世代へ戻り、取消済みIDを再利用しない',async()=>{
  const {owner,partner}=await fixture(),first='resume-first',abandoned='resume-abandoned',next='resume-next'
