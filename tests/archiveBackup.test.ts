@@ -8,6 +8,7 @@ import {normalizeArchivePair} from '../src/data/normalizedArchive'
 import {readStandaloneNormalizedMonth} from '../src/data/standaloneNormalizedHistory'
 import {readArchivePeriod} from '../src/data/archivePeriod'
 import {comparableMonth} from '../src/data/normalizedHistory'
+import {validateNormalizedHeader,normalizedGenerationDigest,encodeNormalizedHeader,encodeNormalizedGeneration,openNormalizedBackup,normalizedIndexName,normalizedGenerationName} from '../src/data/normalizedSplitBackup'
 
 async function fixture():Promise<ArchiveBackup>{
  const first=saveSlot(defaultState(),{...getSlot(defaultState(),'2026-05-01','dinner'),recipeId:'natto-rice'})
@@ -102,4 +103,27 @@ it('正規化した世代本文と最新文書だけで全記録月を再構築�
  const key=Object.keys(pair.shared.parts)[0]!
  delete pair.shared.parts[key]
  await expect(readStandaloneNormalizedMonth(backup.index.generations,backup.current,'m1','2026-05',async g=>g.id==='first'?pair:normalized.get(g.id)!)).rejects.toThrow('不足')
+})
+
+it('独立バックアップをファイルから検証し、旧履歴なしで月別履歴を復元する',async()=>{
+ const original=await fixture()
+ const normalized=await Promise.all(original.generations.map(async g=>({id:g.id,...await normalizeArchivePair(g.shared,g.personal,'m1')})))
+ const header=validateNormalizedHeader({format:'meallife-normalized-index',version:1,member:'m1',exportedAt:original.exportedAt,generations:original.index.generations,current:original.current,digests:await Promise.all(normalized.map(normalizedGenerationDigest))})
+ const index=new File([await encodeNormalizedHeader(header)],normalizedIndexName)
+ const parts=await Promise.all(normalized.map(async g=>new File([await encodeNormalizedGeneration(header,g)],normalizedGenerationName(g.id))))
+ const source=await openNormalizedBackup([parts[1]!,index,parts[0]!],'m1')
+ expect(await source.verify()).toEqual({verified:true,generations:2,recordMonths:['2026-05','2026-12']})
+ const live={shared:decodeShared(original.current.shared),personal:decodePersonal(original.current.personal.json)}
+ for(const month of ['2026-05','2026-12','2027-04','2027-05']){
+  const periods=await Promise.all(original.generations.map(g=>readArchivePeriod(g.shared.manifest,g.personal.manifest,'m1',month,async k=>g.shared.parts[k]!,async k=>g.personal.parts[k]!)))
+  expect(comparableMonth(await source.readMonth(month))).toEqual(comparableMonth(mergeGenerationMonth(original.index.generations,periods,live,'m1',month)))
+ }
+ expect(await parts[0]!.text()).not.toContain('相手だけの記録')
+ await expect(openNormalizedBackup([index,...parts],'m2')).rejects.toThrow('本人')
+ await expect(openNormalizedBackup([index,parts[0]!])).rejects.toThrow('不足')
+ await expect(openNormalizedBackup([index,parts[0]!,parts[0]!])).rejects.toThrow('重複')
+ const swapped=new File([await parts[1]!.text()],normalizedGenerationName('first'))
+ await expect((await openNormalizedBackup([index,swapped,parts[1]!])).verify()).rejects.toThrow('世代')
+ const changed={...header,digests:header.digests.map(d=>({...d,personal:'0'.repeat(64)}))}
+ await expect((await openNormalizedBackup([new File([await encodeNormalizedHeader(changed)],normalizedIndexName),...parts])).verify()).rejects.toThrow('照合値')
 })
