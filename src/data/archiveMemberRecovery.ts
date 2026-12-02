@@ -26,24 +26,29 @@ async function compareSnapshot(ref:DocumentReference,snapshot:ArchiveSnapshot|No
   if((await getDocFromServer(doc(ref,'parts',key))).data()?.json!==snapshot.parts[key])throw Error('復元先の分割履歴が一致しません。')
  }
 }
-async function seedArchive(session:CloudSession,ref:DocumentReference,snapshot:ArchiveSnapshot|NormalizedArchive,lock:ReturnType<typeof plan>,write:boolean){
+async function seedArchive(session:CloudSession,ref:DocumentReference,snapshot:ArchiveSnapshot|NormalizedArchive,lock:ReturnType<typeof plan>,write:boolean,proof?:{ref:DocumentReference;digest:string}){
  const r=references(session),json=dataJson(snapshot.manifest,750000)
  const entries=Object.entries(snapshot.parts)
  const bytes=new TextEncoder()
  if(entries.length>100||bytes.encode(JSON.stringify({json})).length+entries.reduce((n,[key,value])=>n+bytes.encode(key).length+bytes.encode(JSON.stringify({json:value})).length,0)>4_000_000)throw Error('復元候補の文書数または容量上限を超えています。')
  if(write){
   await runTransaction(session.db,async tx=>{
-   const [state,old,legacy]=await Promise.all([tx.get(r.lock),tx.get(ref),tx.get(r.legacy.shared)])
+   const [state,old,legacy,receipt]=await Promise.all([tx.get(r.lock),tx.get(ref),tx.get(r.legacy.shared),proof?tx.get(proof.ref):Promise.resolve(undefined)])
    if(!same(plan(state.data()),lock)||legacy.exists())throw Error('復元先が変更されたか空ではありません。')
    if(old.exists()){
-    if(old.data().json!==json)throw Error('復元先の履歴索引が一致しません。')
+    if(old.data().json!==json||proof&&!same(receipt?.data(),{digest:proof.digest}))throw Error('復元先の履歴索引が一致しません。')
     return
+   }
+   if(proof){
+    if(receipt?.exists())throw Error('復元先の照合記録が既に存在します。')
+    tx.set(proof.ref,{digest:proof.digest})
    }
    tx.set(ref,{json})
    for(const [key,value] of entries)tx.set(doc(ref,'parts',key),{json:value})
   },{maxAttempts:3})
  }
  await compareSnapshot(ref,snapshot)
+ if(proof&&!same((await getDocFromServer(proof.ref)).data(),{digest:proof.digest}))throw Error('復元先の照合記録が一致しません。')
 }
 export async function prepareMemberRecovery(session:CloudSession,file:Blob|readonly File[]){
  const r=references(session)
@@ -105,10 +110,13 @@ export async function prepareNormalizedMemberRecovery(session:CloudSession,files
   const allowed=(await getDocFromServer(doc(r.base,'normalizedRestoreGenerations',g.id))).data()
   if(!same(allowed,{cutoff:g.cutoff}))throw Error('復元先の許可世代が一致しません。')
  }
+ const digests=new Map(header.digests.map(d=>[d.id,d]))
  for(const g of header.generations){
-  const generation=await source.loadGeneration(g.id)
-  await seedArchive(session,doc(r.base,'normalizedArchives',g.id),generation.shared,lock,session.member==='m1')
-  await seedArchive(session,doc(r.base,'private',session.uid,'normalizedArchives',g.id),generation.personal,lock,true)
+  const generation=await source.loadGeneration(g.id),digest=digests.get(g.id)!
+  await seedArchive(session,doc(r.base,'normalizedArchives',g.id),generation.shared,lock,session.member==='m1',
+   {ref:doc(r.base,'normalizedRestoreProofs',g.id),digest:digest.shared})
+  await seedArchive(session,doc(r.base,'private',session.uid,'normalizedArchives',g.id),generation.personal,lock,true,
+   {ref:doc(r.base,'private',session.uid,'normalizedRestoreProofs',g.id),digest:digest.personal})
  }
  return seedRecoveryCurrent(session,lock,header.current)
 }
