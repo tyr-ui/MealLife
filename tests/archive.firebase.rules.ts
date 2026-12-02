@@ -20,6 +20,7 @@ import { publishPagedCatalog,verifyPublishedPagedCatalog } from '../src/data/pag
 import { activatePagedIndex,readActiveCatalog,appendActiveCatalog } from '../src/data/activePagedCatalog'
 import { buildPagedCatalog } from '../src/data/pagedGenerationCatalog'
 import { saveNormalizedArchive,inspectNormalizedArchive,listNormalizedGenerations } from '../src/data/normalizedArchiveStore'
+import { readStandaloneStoredMonth,verifyStandaloneStoredMonth } from '../src/data/standaloneNormalizedStore'
 import { compareNormalizedMonth,comparableMonth } from '../src/data/normalizedHistory'
 import { prepareNormalizedMonthIndex,readNormalizedIndexedMonth,verifyNormalizedIndexedMonth,advanceNormalizedMonthIndex } from '../src/data/normalizedMonthStore'
 import { parseNormalizedManifest,verifyNormalizedPart } from '../src/data/normalizedArchive'
@@ -714,13 +715,23 @@ it('前世代の月別索引に新世代だけを追加し、旧manifest再取�
    await advanceNormalizedMonthIndex(partner,month)
    expect(await advanceNormalizedMonthIndex(owner,month)).toEqual(a)
   }
+  // The source manifest is absent, and no month route exists for June.
+  // Independent normalized reconstruction must work without either.
+  const independent=await readStandaloneStoredMonth(owner,'2026-12')
+  expect(independent.sourceReads).toBe(0)
+  expect(independent.history.personal.eaten).toEqual([uuid(3100)])
+  expect(independent.history.shared.lots.every(l=>l.at.startsWith('2026-11-30'))).toBe(true)
+  expect((await readStandaloneStoredMonth(owner,'2026-06')).history.shared.slots).toEqual([])
   const history=(await readNormalizedIndexedMonth(owner,'2026-12')).history
   expect(history.personal.eaten).toEqual([uuid(3100)])
   expect(history.shared.lots.every(l=>l.at.startsWith('2026-11-30'))).toBe(true)
  }finally{
   await emulator.withSecurityRulesDisabled(async ctx=>{await setDoc(doc(ctx.firestore(),oldSource.path),raw)})
  }
- for(const session of [owner,partner])for(const month of ['2026-05','2026-12'])await verifyNormalizedIndexedMonth(session,month)
+ for(const session of [owner,partner])for(const month of ['2026-05','2026-11','2026-12','2027-04']){
+  await verifyStandaloneStoredMonth(session,month)
+  if(month==='2026-05'||month==='2026-12')await verifyNormalizedIndexedMonth(session,month)
+ }
 },90_000)
 
 it('従来の索引を不可変のページに移し、両者が読み取れ、別世帯は参照できない',async()=>{

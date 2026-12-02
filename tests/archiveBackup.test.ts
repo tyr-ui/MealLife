@@ -1,9 +1,13 @@
 import {describe,it,expect} from 'vitest'
 import {buildArchiveSnapshots} from '../src/data/archiveSnapshot'
-import {appendGeneration} from '../src/data/generationHistory'
-import {decodeShared,encodeShared} from '../src/data/sharedState'
+import {appendGeneration,mergeGenerationMonth} from '../src/data/generationHistory'
+import {decodeShared,decodePersonal,encodeShared} from '../src/data/sharedState'
 import {defaultState,getSlot,saveSlot} from '../src/domain/state'
 import {encodeArchiveBackup,readArchiveBackup,validateArchiveBackup,type ArchiveBackup} from '../src/data/archiveBackup'
+import {normalizeArchivePair} from '../src/data/normalizedArchive'
+import {readStandaloneNormalizedMonth} from '../src/data/standaloneNormalizedHistory'
+import {readArchivePeriod} from '../src/data/archivePeriod'
+import {comparableMonth} from '../src/data/normalizedHistory'
 
 async function fixture():Promise<ArchiveBackup>{
  const first=saveSlot(defaultState(),{...getSlot(defaultState(),'2026-05-01','dinner'),recipeId:'natto-rice'})
@@ -83,3 +87,19 @@ it('ページ型の分割バックアップでは121世代の実スナップシ�
  expect(()=>validateSplitHeader({...header,version:2})).toThrow()
  expect(()=>validateSplitHeader({...header,index:{...header.index,revision:120}})).toThrow('世代数')
 },60_000)
+
+it('正規化した世代本文と最新文書だけで全記録月を再構築し、旧方式と比較する',async()=>{
+ const backup=await fixture()
+ const normalized=new Map<string,Awaited<ReturnType<typeof normalizeArchivePair>>>()
+ for(const generation of backup.generations)normalized.set(generation.id,await normalizeArchivePair(generation.shared,generation.personal,backup.member))
+ const live={shared:decodeShared(backup.current.shared),personal:decodePersonal(backup.current.personal.json)}
+ for(const month of ['2026-05','2026-12','2027-04','2027-05']){
+  const independent=await readStandaloneNormalizedMonth(backup.index.generations,backup.current,'m1',month,async g=>normalized.get(g.id)!)
+  const periods=await Promise.all(backup.generations.map(g=>readArchivePeriod(g.shared.manifest,g.personal.manifest,'m1',month,async key=>g.shared.parts[key]!,async key=>g.personal.parts[key]!)))
+  expect(comparableMonth(independent)).toEqual(comparableMonth(mergeGenerationMonth(backup.index.generations,periods,live,'m1',month)))
+ }
+ const pair=structuredClone(normalized.get('first')!)
+ const key=Object.keys(pair.shared.parts)[0]!
+ delete pair.shared.parts[key]
+ await expect(readStandaloneNormalizedMonth(backup.index.generations,backup.current,'m1','2026-05',async g=>g.id==='first'?pair:normalized.get(g.id)!)).rejects.toThrow('不足')
+})
