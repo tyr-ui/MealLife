@@ -19,7 +19,7 @@ import { archiveTestRules } from './support/archiveTrialRules'
 import { publishPagedCatalog,verifyPublishedPagedCatalog } from '../src/data/pagedCatalogStore'
 import { activatePagedIndex,readActiveCatalog,appendActiveCatalog } from '../src/data/activePagedCatalog'
 import { buildPagedCatalog } from '../src/data/pagedGenerationCatalog'
-import { saveNormalizedArchive } from '../src/data/normalizedArchiveStore'
+import { saveNormalizedArchive,inspectNormalizedArchive,listNormalizedGenerations } from '../src/data/normalizedArchiveStore'
 import { compareNormalizedMonth,comparableMonth } from '../src/data/normalizedHistory'
 import { prepareNormalizedMonthIndex,readNormalizedIndexedMonth,verifyNormalizedIndexedMonth,advanceNormalizedMonthIndex } from '../src/data/normalizedMonthStore'
 import { parseNormalizedManifest,verifyNormalizedPart } from '../src/data/normalizedArchive'
@@ -631,6 +631,16 @@ it('確定済み世代から現行設定を含まない月別の履歴差分を�
  expect(JSON.stringify(a.personal)).toContain('本人の架空記録')
  expect(JSON.stringify(b.personal)).not.toContain('本人の架空記録')
  expect(await saveNormalizedArchive(owner,id)).toEqual(a)
+ expect(await listNormalizedGenerations(owner)).toEqual([{id,cutoff:saved.shared.cutoff}])
+ const review=await inspectNormalizedArchive(owner,id)
+ expect(review.verified).toBe(true)
+ expect(review.canDeleteSource).toBe(false)
+ expect(review.shared.combinedBytes).toBe(review.shared.legacy.payloadBytes+review.shared.candidate.payloadBytes)
+ expect(review.shared.hypotheticalReductionBytes).toBe(review.shared.legacy.payloadBytes-review.shared.candidate.payloadBytes)
+ const partnerReview=await inspectNormalizedArchive(partner,id)
+ expect(partnerReview.shared).toEqual(review.shared)
+ expect(partnerReview.personal.legacy.payloadBytes).not.toBe(review.personal.legacy.payloadBytes)
+
  const shared=doc(owner.db,'households',group,'normalizedArchives',id)
  const own=doc(owner.db,'households',group,'private','sample-a','normalizedArchives',id)
  const manifest=parseNormalizedManifest((await getDocFromServer(shared)).data()!.json,saved.shared)
