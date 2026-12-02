@@ -5,14 +5,13 @@ import { type CloudSession,cloudReferences } from './cloud'
 import { readArchiveBackup } from './archiveBackup'
 import { openSplitBackup } from './archiveSplitBackup'
 import { type ArchiveSnapshot } from './archiveSnapshot'
-import { activeGenerationIndex } from './generationHistory'
+import { readActiveCatalog } from './activePagedCatalog'
 import { dataJson,decodeShared,sharedDocumentSchema } from './sharedState'
 const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b)
 const schema=z.strictObject({mode:z.literal('restoreConsent'),trial:z.string(),cutoff:z.iso.date(),index:z.unknown()})
-function plan(value:unknown){
- const lock=schema.parse(value)
- const index=activeGenerationIndex({mode:'daily',trial:lock.trial,cutoff:lock.cutoff,index:lock.index})
- return {...lock,index}
+const plan=(value:unknown)=>schema.parse(value)
+async function recoveryCatalog(session:CloudSession,lock:ReturnType<typeof plan>){
+ return readActiveCatalog(session,{mode:'daily',trial:lock.trial,cutoff:lock.cutoff,index:lock.index})
 }
 function references(session:CloudSession){
  if(session.db.app.options.projectId!=='demo-meallife'||!/^restore-test-[a-z0-9-]{1,40}$/.test(session.household))throw Error('空の試験用世帯専用です。')
@@ -50,7 +49,8 @@ export async function prepareMemberRecovery(session:CloudSession,file:Blob|reado
  const single=source?undefined:await readArchiveBackup(file as Blob,session.member)
  const backup=source?.header??single!
  const lock=plan((await getDocFromServer(r.lock)).data())
- if(!same(backup.index,lock.index))throw Error('復元世代の索引が一致しません。')
+ const catalog=await recoveryCatalog(session,lock)
+ if((backup.index.version===3)!==(catalog.index.version===2)||!same(backup.index.generations,catalog.generations))throw Error('復元世代の索引が一致しません。')
  if((await getDocFromServer(r.legacy.shared)).exists()||(await getDocFromServer(r.legacy.personal)).exists())throw Error('復元先は空の試験用世帯に限ります。')
  if(!decodeShared(backup.current.shared).members.every(m=>m.sharingReady))throw Error('両者の参加確認が必要です。')
  // Validate all split files before writing any candidates, then load one at a time.
@@ -86,8 +86,11 @@ export async function prepareMemberRecovery(session:CloudSession,file:Blob|reado
 export async function activateMemberRecovery(session:CloudSession){
  const r=references(session)
  if(session.member!=='m1')throw Error('世帯管理者が復元を確定してください。')
+ const before=plan((await getDocFromServer(r.lock)).data())
+ await recoveryCatalog(session,before)
  return runTransaction(session.db,async tx=>{
   const lock=plan((await tx.get(r.lock)).data())
+  if(!same(lock,before))throw Error('復元先の索引が変更されました。')
   tx.set(r.lock,{mode:'daily',trial:lock.trial,cutoff:lock.cutoff,index:lock.index})
  },{maxAttempts:3})
 }
