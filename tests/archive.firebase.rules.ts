@@ -648,6 +648,11 @@ it('確定済み世代から現行設定を含まない月別の履歴差分を�
  const raw=(await getDocFromServer(doc(shared,'parts',key))).data()!.json
  expect(await verifyNormalizedPart(manifest,key,raw)).toEqual([getSlot((await readArchiveTrial(owner,id)).shared,'2026-05-01','dinner')])
  await expect(verifyNormalizedPart(manifest,key,raw+' ')).rejects.toThrow()
+ const target=doc(shared,'parts',key)
+ await emulator.withSecurityRulesDisabled(async ctx=>{await setDoc(doc(ctx.firestore(),target.path),{json:raw+' '})})
+ await expect(inspectNormalizedArchive(owner,id)).rejects.toThrow('本文が一致')
+ await emulator.withSecurityRulesDisabled(async ctx=>{await setDoc(doc(ctx.firestore(),target.path),{json:raw})})
+ expect((await inspectNormalizedArchive(owner,id)).verified).toBe(true)
  await assertFails(getDocFromServer(doc(partner.db,own.path)))
  await assertFails(setDoc(shared,{json:'{}'}))
  await assertFails(deleteDoc(shared))
