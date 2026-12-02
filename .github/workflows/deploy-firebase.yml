@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       project_number:
-        description: 'Firebase project number (or set FIREBASE_PROJECT_NUMBER repository variable)'
+        description: 'Optional override; normally leave blank (configured Firebase project)'
         required: false
         type: string
       deploy:
@@ -25,7 +25,7 @@ jobs:
       contents: read
       id-token: write
     env:
-      FIREBASE_PROJECT_NUMBER: ${{ inputs.project_number || vars.FIREBASE_PROJECT_NUMBER }}
+      FIREBASE_PROJECT_NUMBER: ${{ inputs.project_number || vars.FIREBASE_PROJECT_NUMBER || '43116334429' }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -47,6 +47,18 @@ jobs:
           service_account: github-firebase-deploy@meallife.iam.gserviceaccount.com
       - name: Check Firebase configuration
         run: npm run deploy:beta -- --check --project meallife
+      - name: Refuse publishing an outdated main commit
+        if: inputs.deploy == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          if [[ -z "$latest" || "$latest" != "$GITHUB_SHA" ]]; then
+            echo 'main advanced or could not be confirmed; run the current main release again.' >&2
+            exit 1
+          fi
       - name: Deploy approved main
         if: inputs.deploy == true
         run: npm run deploy:beta -- --deploy --project meallife
