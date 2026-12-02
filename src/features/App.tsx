@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useHousehold } from '../data/useHousehold'
 import { storageCapacity } from '../data/storageCapacity'
 import type { HouseholdMember } from '../data/sharedState'
@@ -47,6 +47,9 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
   const [jump, setJump] = useState<'recipe-instructions' | 'meal-record' | null>(null)
   const [offline, setOffline] = useState(!navigator.onLine)
   const [workerFailed, setWorkerFailed] = useState(false)
+  const scrollPositions=useRef<Partial<Record<Tab|'settings',number>>>({})
+  const pendingScroll=useRef<number|null>(null)
+  useLayoutEffect(()=>{if(pendingScroll.current!==null){window.scrollTo(0,pendingScroll.current);pendingScroll.current=null}},[screen])
   useEffect(() => {
     function updateConnection() { setOffline(!navigator.onLine) }
     function updateDay() { setToday(todayJst()) }
@@ -79,17 +82,19 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
     setJump(null)
   },[screen,jump,date,meal])
 
-  function navigate(next: Tab | 'settings') {
+  function navigate(next: Tab | 'settings', reset=false) {
     setJump(null)
+    if(next===screen){if(reset)window.scrollTo(0,0);return}
+    scrollPositions.current[screen]=window.scrollY
+    pendingScroll.current=reset?0:(scrollPositions.current[next]??0)
     setScreen(next)
-    window.scrollTo(0, 0)
     document.querySelector<HTMLElement>('#main')?.focus({ preventScroll: true })
   }
 
   function openPlan(meal: Meal = 'dinner', target?: 'recipe-instructions' | 'meal-record') {
     setDate(today)
     setMeal(meal)
-    navigate('plan')
+    navigate('plan',true)
     if(target)setJump(target)
   }
 
@@ -120,7 +125,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
       {context && <fieldset className="screen-content" disabled={busy || Boolean(cloudMember && (offline || !cloudConnected))}>
         {screen === 'home' && <Home {...context} openPlan={openPlan} openStock={() => navigate('stock')} openShopping={() => {
           setDate(today)
-          navigate('shopping')
+          navigate('shopping',true)
         }} />}
         {screen === 'plan' && <Plan {...context} date={date} meal={meal} selectDate={setDate} selectMeal={setMeal} shiftWeek={shiftWeek} openShopping={()=>navigate('shopping')} />}
         {screen === 'shopping' && <Shopping {...context} shiftWeek={shiftWeek} />}
