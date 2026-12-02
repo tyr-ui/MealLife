@@ -24,7 +24,7 @@ function refs(session:CloudSession){
 }
 export async function previewBrowserRollover(session:CloudSession,today=todayJst()){
  const r=refs(session),before=(await getDocFromServer(r.lock)).data()
- const {generations}=await readActiveCatalog(session,before),latest=generations.at(-1)!
+ const {generations,index}=await readActiveCatalog(session,before),latest=generations.at(-1)!
  const state=await runTransaction(session.db,async tx=>{
   const [l,a,b]=await Promise.all([tx.get(r.lock),tx.get(r.shared(latest.id)),tx.get(r.personal(latest.id))])
   if(!same(l.data(),before)||!a.exists()||!b.exists())throw Error('現行の保存世代が変更されました。')
@@ -35,7 +35,7 @@ export async function previewBrowserRollover(session:CloudSession,today=todayJst
  const alerts=capacity.alerts.filter(row=>historyKeys.has(row.key))
  const choice=chooseArchiveRetention(state,today,session.member,latest.cutoff)
  const due=archiveCutoff(today,90)>=addDays(latest.cutoff,30)||alerts.length>0
- return {trial:latest.id,currentCutoff:latest.cutoff,today,choice,due,alerts:alerts.map(r=>r.label),otherAlerts:capacity.alerts.filter(r=>!historyKeys.has(r.key)).map(r=>r.label)}
+ return {trial:latest.id,indexVersion:index.version,currentCutoff:latest.cutoff,today,choice,due,alerts:alerts.map(r=>r.label),otherAlerts:capacity.alerts.filter(r=>!historyKeys.has(r.key)).map(r=>r.label)}
 }
 export async function startBrowserRollover(session:CloudSession,today=todayJst()){
  if(session.member!=='m1')throw Error('世帯管理者が繰越を開始してください。')
