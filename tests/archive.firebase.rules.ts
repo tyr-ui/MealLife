@@ -939,4 +939,42 @@ it('正規化ファイルだけを空の試験世帯に本人別に復元し、�
  await expect(verifiedNormalizedGeneration(owner,first)).rejects.toThrow('照合記録')
  await emulator.withSecurityRulesDisabled(async ctx=>{await setDoc(doc(ctx.firestore(),ownProof.path),saved)})
  expect((await verifiedNormalizedGeneration(owner,first)).id).toBe(first)
-},120_000)
+ // Initial index construction uses restored receipts, not missing old headers.
+ await expect(prepareNormalizedMonthIndex(partner,'2026-05')).rejects.toThrow('管理者')
+ for(const month of ['2026-05','2026-12','2027-04']){
+  const routes=await prepareNormalizedMonthIndex(owner,month)
+  expect(await prepareNormalizedMonthIndex(owner,month)).toEqual(routes)
+  await prepareNormalizedMonthIndex(partner,month)
+  for(const session of [owner,partner]){
+   const direct=await verifyNormalizedIndexedMonth(session,month)
+   expect(direct.verification).toBe('standalone')
+   expect(direct.sourceManifestReads).toBe(0)
+  }
+ }
+ await emulator.withSecurityRulesDisabled(async ctx=>{await deleteDoc(doc(ctx.firestore(),ownProof.path))})
+ await expect(prepareNormalizedMonthIndex(owner,'2026-06')).rejects.toThrow('照合記録')
+ await emulator.withSecurityRulesDisabled(async ctx=>{await setDoc(doc(ctx.firestore(),ownProof.path),saved)})
+ // Real subsequent rollover: restored prefix + ordinary new generation.
+ const next='normalized-restore-next'
+ await beginRolloverMigration(owner,next,'2027-05-01')
+ await prepareRollover(owner,last,next,'2027-07-30')
+ await prepareRollover(partner,last,next,'2027-07-30')
+ await approveRolloverMigration(owner,next)
+ await approveRolloverMigration(partner,next)
+ await activateRolloverMigration(owner,next)
+ await saveNormalizedArchive(owner,next)
+ await saveNormalizedArchive(partner,next)
+ for(const month of ['2026-05','2027-04']){
+  await advanceNormalizedMonthIndex(owner,month)
+  await advanceNormalizedMonthIndex(partner,month)
+  for(const session of [owner,partner]){
+   const direct=await verifyNormalizedIndexedMonth(session,month)
+   expect(direct.verification).toBe('standalone')
+   expect(comparableMonth(direct.history)).toEqual(comparableMonth((await readStandaloneStoredMonth(session,month)).history))
+  }
+ }
+ expect((await readNormalizedIndexedMonth(owner,'2027-04')).history.shared.slots.some(s=>s.date==='2027-04-01')).toBe(true)
+ // Rebuilding the same route must be idempotent even in mixed storage.
+ await prepareNormalizedMonthIndex(owner,'2027-04')
+ await prepareNormalizedMonthIndex(partner,'2027-04')
+},180_000)
