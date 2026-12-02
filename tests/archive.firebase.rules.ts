@@ -16,7 +16,7 @@ import { buildArchiveSnapshots } from '../src/data/archiveSnapshot'
 import { encodeArchiveBackup,readArchiveBackup,type ArchiveBackup } from '../src/data/archiveBackup'
 import { backupUsage } from '../src/data/archiveRecovery'
 import { archiveTestRules } from './support/archiveTrialRules'
-import {approveNormalizedReadMode,activateNormalizedReadMode,normalizedReadMode} from '../src/data/normalizedReadCutover'
+import {approveNormalizedReadMode,activateNormalizedReadMode,normalizedReadMode,approveInheritedNormalizedReadMode} from '../src/data/normalizedReadCutover'
 import { publishPagedCatalog,verifyPublishedPagedCatalog } from '../src/data/pagedCatalogStore'
 import { activatePagedIndex,readActiveCatalog,appendActiveCatalog } from '../src/data/activePagedCatalog'
 import { buildPagedCatalog } from '../src/data/pagedGenerationCatalog'
@@ -24,7 +24,7 @@ import { saveNormalizedArchive,inspectNormalizedArchive,listNormalizedGeneration
 import { encodeNormalizedHeader,encodeNormalizedGeneration,openNormalizedBackup,normalizedIndexName,normalizedGenerationName } from '../src/data/normalizedSplitBackup'
 import { readStandaloneStoredMonth,verifyStandaloneStoredMonth } from '../src/data/standaloneNormalizedStore'
 import { compareNormalizedMonth,comparableMonth } from '../src/data/normalizedHistory'
-import { prepareNormalizedMonthIndex,readNormalizedIndexedMonth,verifyNormalizedIndexedMonth,advanceNormalizedMonthIndex } from '../src/data/normalizedMonthStore'
+import { prepareNormalizedMonthIndex,readNormalizedIndexedMonth,verifyNormalizedIndexedMonth,advanceNormalizedMonthIndex,certifyNormalizedIndexedMonth,readCertifiedNormalizedMonth } from '../src/data/normalizedMonthStore'
 import { parseNormalizedManifest,verifyNormalizedPart } from '../src/data/normalizedArchive'
 import { prepareMemberRecovery,activateMemberRecovery,prepareNormalizedMemberRecovery } from '../src/data/archiveMemberRecovery'
 import { normalizeArchivePair } from '../src/data/normalizedArchive'
@@ -1029,4 +1029,49 @@ it('全月照合後の双方承認を現在の文書に結び付け、閲覧切�
  for(const session of [owner,partner])expect(comparableMonth((await readStandaloneStoredMonth(session,'2026-05')).history)).toEqual(comparableMonth(await readIndexedGenerationMonth(session,'2026-05')))
  await assertFails(deleteDoc(doc(owner.db,'households',group,'archiveTrials',id)))
  expect((await getDocFromServer(doc(owner.db,'households',group,'archiveTrials',id))).exists()).toBe(true)
-},120_000)
+ const month='2026-05'
+ await expect(approveInheritedNormalizedReadMode(owner)).rejects.toThrow('前世代')
+ expect(await readCertifiedNormalizedMonth(owner,id,month)).toBeUndefined()
+ await prepareNormalizedMonthIndex(owner,month)
+ await prepareNormalizedMonthIndex(partner,month)
+ for(const session of [owner,partner]){
+  expect(await readCertifiedNormalizedMonth(session,id,month)).toBeUndefined()
+  const certified=await certifyNormalizedIndexedMonth(session,month)
+  expect((await readCertifiedNormalizedMonth(session,id,month))?.history).toEqual(certified.history)
+ }
+ const receipt=doc(owner.db,'households',group,'private','sample-a','verifiedMonthRoutes',id,'months',month)
+ await assertFails(getDocFromServer(doc(partner.db,receipt.path)))
+ const route=doc(owner.db,'households',group,'normalizedMonthIndexes',id,'months',month)
+ const raw=(await getDocFromServer(route)).data()!
+ await emulator.withSecurityRulesDisabled(async ctx=>{await setDoc(doc(ctx.firestore(),route.path),{json:'{}'})})
+ await expect(readCertifiedNormalizedMonth(owner,id,month)).rejects.toThrow()
+ await emulator.withSecurityRulesDisabled(async ctx=>{await setDoc(doc(ctx.firestore(),route.path),raw)})
+ const live=await readDailyTrial(owner,id)
+ await updateDailyTrial(owner,id,live.revisions,s=>({state:saveSlot(s,{...getSlot(s,'2026-12-02','dinner'),recipeId:'natto-rice'})}))
+ expect(await readCertifiedNormalizedMonth(owner,id,month)).toBeUndefined()
+ await certifyNormalizedIndexedMonth(owner,month)
+ expect(await readCertifiedNormalizedMonth(owner,id,month)).toBeDefined()
+ const next='read-cutover-next'
+ await beginRolloverMigration(owner,next,'2027-01-01')
+ await prepareRollover(owner,id,next,'2027-04-01')
+ await prepareRollover(partner,id,next,'2027-04-01')
+ await approveRolloverMigration(owner,next)
+ await approveRolloverMigration(partner,next)
+ await activateRolloverMigration(owner,next)
+ expect(await normalizedReadMode(owner,next)).toBe(false)
+ await expect(approveInheritedNormalizedReadMode(owner)).rejects.toThrow()
+ await saveNormalizedArchive(owner,next)
+ await saveNormalizedArchive(partner,next)
+ const inherited=await approveInheritedNormalizedReadMode(owner)
+ expect(inherited.previous).toBe(id)
+ await assertFails(activateNormalizedReadMode(owner))
+ await approveInheritedNormalizedReadMode(partner)
+ await assertFails(setDoc(doc(owner.db,'households',group,'normalizedReadModes',next),{trial:next,sharedRevision:inherited.sharedRevision,sharedDigest:inherited.sharedDigest,previous:'unplanned'}))
+ expect((await activateNormalizedReadMode(owner)).previous).toBe(id)
+ expect(await normalizedReadMode(partner,next)).toBe(true)
+ for(const session of [owner,partner]){
+  await advanceNormalizedMonthIndex(session,month)
+  await certifyNormalizedIndexedMonth(session,month)
+  expect(comparableMonth((await readCertifiedNormalizedMonth(session,next,month))!.history)).toEqual(comparableMonth(await readIndexedGenerationMonth(session,month)))
+ }
+},180_000)
