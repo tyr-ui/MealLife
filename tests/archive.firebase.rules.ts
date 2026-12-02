@@ -17,6 +17,7 @@ import { encodeArchiveBackup,readArchiveBackup,type ArchiveBackup } from '../src
 import { backupUsage } from '../src/data/archiveRecovery'
 import { archiveTestRules } from './support/archiveTrialRules'
 import { publishPagedCatalog,verifyPublishedPagedCatalog } from '../src/data/pagedCatalogStore'
+import { activatePagedIndex,readActiveCatalog,appendActiveCatalog } from '../src/data/activePagedCatalog'
 import { saveNormalizedArchive } from '../src/data/normalizedArchiveStore'
 import { compareNormalizedMonth,comparableMonth } from '../src/data/normalizedHistory'
 import { prepareNormalizedMonthIndex,readNormalizedIndexedMonth,verifyNormalizedIndexedMonth,advanceNormalizedMonthIndex } from '../src/data/normalizedMonthStore'
@@ -716,3 +717,81 @@ it('従来の索引を不可変のページに移し、両者が読み取れ、�
  await emulator.withSecurityRulesDisabled(async ctx=>{await setDoc(doc(ctx.firestore(),pageRef.path),raw)})
  expect((await verifyPublishedPagedCatalog(owner)).root).toEqual(root)
 })
+
+it('v2索引へ実際に切替え、従来の双方承認・取消・繰越と月別閲覧を維持する',async()=>{
+ const {owner,partner}=await fixture(),first='v2-first',abandoned='v2-cancelled',next='v2-next'
+ const saved=await saveArchiveTrial(owner,first,today)
+ await saveOwnArchiveTrial(partner,first,today)
+ const lock=doc(owner.db,'households',group,'migrationControl','lock')
+ await emulator.withSecurityRulesDisabled(async ctx=>{await setDoc(doc(ctx.firestore(),lock.path),{mode:'consent',trial:first,cutoff:saved.shared.cutoff})})
+ await approveInitialMigration(owner,first)
+ await approveInitialMigration(partner,first)
+ await activateInitialMigration(owner,first)
+ const before=(await getDocFromServer(lock)).data()!
+ const original=await readIndexedGenerationMonth(owner,'2026-05')
+ await expect(activatePagedIndex(partner)).rejects.toThrow('世帯管理者')
+ const index=await activatePagedIndex(owner)
+ expect(index.revision).toBe(1)
+ await assertFails(setDoc(lock,before))
+ expect((await readActiveCatalog(partner,(await getDocFromServer(lock)).data())).generations).toEqual(before.index.generations)
+ expect(comparableMonth(await readIndexedGenerationMonth(owner,'2026-05'))).toEqual(comparableMonth(original))
+ await beginRolloverMigration(owner,abandoned,'2027-01-01')
+ await cancelRolloverMigration(owner,abandoned)
+ expect((await getDocFromServer(lock)).data()?.index).toEqual(index)
+ const live=await readDailyTrial(owner,first)
+ await updateDailyTrial(owner,first,live.revisions,state=>({state:saveSlot(state,{...getSlot(state,today,'dinner'),recipeId:'natto-rice'})}))
+ await beginRolloverMigration(owner,next,'2027-01-01')
+ await prepareRollover(owner,first,next,'2027-04-01')
+ await prepareRollover(partner,first,next,'2027-04-01')
+ await approveRolloverMigration(owner,next)
+ await assertFails(activateRolloverMigration(owner,next))
+ await approveRolloverMigration(partner,next)
+ const frozen=(await getDocFromServer(lock)).data()!
+ const appended=await appendActiveCatalog(owner,{mode:'daily',trial:first,cutoff:frozen.cutoff,index:frozen.index},{id:next,cutoff:frozen.nextCutoff})
+ await assertFails(setDoc(lock,{mode:'daily',trial:next,cutoff:frozen.nextCutoff,index:{...appended.index,revision:1}}))
+ await activateRolloverMigration(owner,next)
+ expect((await readActiveCatalog(partner,(await getDocFromServer(lock)).data())).generations).toEqual([...before.index.generations,{id:next,cutoff:'2027-01-01'}])
+ expect((await readIndexedGenerationMonth(partner,'2026-12')).shared.slots.some(s=>s.date===today)).toBe(true)
+ const active=await readDailyTrial(partner,next)
+ await updateDailyTrial(partner,next,active.revisions,state=>({state:saveSlot(state,{...getSlot(state,'2027-04-01','dinner'),recipeId:'natto-rice'})}))
+ expect(getSlot((await readDailyTrial(owner,next)).state,'2027-04-01','dinner').recipeId).toBe('natto-rice')
+},60_000)
+
+it.each([32,120])('旧索引%d世代のメタデータをページ化して実際の承認付き繰越を1回実行する',async count=>{
+ const {owner,partner}=await fixture(),first='boundary-first',next='boundary-next'
+ const saved=await saveArchiveTrial(owner,first,today)
+ await saveOwnArchiveTrial(partner,first,today)
+ const lock=doc(owner.db,'households',group,'migrationControl','lock')
+ await emulator.withSecurityRulesDisabled(async ctx=>{await setDoc(doc(ctx.firestore(),lock.path),{mode:'consent',trial:first,cutoff:saved.shared.cutoff})})
+ await approveInitialMigration(owner,first)
+ await approveInitialMigration(partner,first)
+ await activateInitialMigration(owner,first)
+ // Synthetic metadata only, not 120 fabricated snapshots. The real last
+ // generation contains the fixture's shared and personal records.
+ const cutoff=saved.shared.cutoff
+ const start=Date.parse(cutoff+'T00:00:00Z')
+ const generations=[...Array.from({length:count-1},(_,i)=>({id:'synthetic-'+i,cutoff:new Date(start-(count-1-i)*86400000).toISOString().slice(0,10)})),{id:first,cutoff}]
+ await emulator.withSecurityRulesDisabled(async ctx=>{await setDoc(doc(ctx.firestore(),lock.path),{mode:'daily',trial:first,cutoff,index:{version:1,revision:count,generations}})})
+ const index=await activatePagedIndex(owner)
+ expect(index.revision).toBe(count)
+ expect((await readActiveCatalog(partner,(await getDocFromServer(lock)).data())).generations).toEqual(generations)
+ await beginRolloverMigration(owner,next,'2027-01-01')
+ await prepareRollover(owner,first,next,'2027-04-01')
+ await prepareRollover(partner,first,next,'2027-04-01')
+ await approveRolloverMigration(owner,next)
+ await assertFails(activateRolloverMigration(owner,next))
+ await approveRolloverMigration(partner,next)
+ await activateRolloverMigration(owner,next)
+ const current=(await getDocFromServer(lock)).data()!
+ expect(current.index.revision).toBe(count+1)
+ expect((await readActiveCatalog(owner,current)).generations).toEqual([...generations,{id:next,cutoff:'2027-01-01'}])
+ if(count===32){
+  const sealed=doc(owner.db,'households',group,'sealedCatalogPages',index.head)
+  expect((await getDocFromServer(sealed)).data()).toEqual(index.tail)
+  await assertFails(deleteDoc(sealed))
+  await assertFails(setDoc(sealed,index.tail))
+ }
+ const live=await readDailyTrial(owner,next)
+ await updateDailyTrial(owner,next,live.revisions,state=>({state:saveSlot(state,{...getSlot(state,'2027-04-01','dinner'),recipeId:'natto-rice'})}))
+ expect(getSlot((await readDailyTrial(partner,next)).state,'2027-04-01','dinner').recipeId).toBe('natto-rice')
+},60_000)
