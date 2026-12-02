@@ -1,0 +1,87 @@
+// Fresh-household recovery candidate. Never use production credentials.
+import { doc,getDocFromServer,runTransaction,type DocumentReference } from 'firebase/firestore'
+import { z } from 'zod'
+import { type CloudSession,cloudReferences } from './cloud'
+import { readArchiveBackup } from './archiveBackup'
+import { type ArchiveSnapshot } from './archiveSnapshot'
+import { activeGenerationIndex } from './generationHistory'
+import { dataJson,decodeShared,sharedDocumentSchema } from './sharedState'
+const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b)
+const schema=z.strictObject({mode:z.literal('restoreConsent'),trial:z.string(),cutoff:z.iso.date(),index:z.unknown()})
+function plan(value:unknown){
+ const lock=schema.parse(value)
+ const index=activeGenerationIndex({mode:'daily',trial:lock.trial,cutoff:lock.cutoff,index:lock.index})
+ return {...lock,index}
+}
+function references(session:CloudSession){
+ if(session.db.app.options.projectId!=='demo-meallife'||!/^restore-test-[a-z0-9-]{1,40}$/.test(session.household))throw Error('空の試験用世帯専用です。')
+ const base=doc(session.db,'households',session.household)
+ return {base,lock:doc(base,'migrationControl','lock'),legacy:cloudReferences(session)}
+}
+async function compareSnapshot(ref:DocumentReference,snapshot:ArchiveSnapshot){
+ if((await getDocFromServer(ref)).data()?.json!==dataJson(snapshot.manifest,750000))throw Error('復元先の履歴索引が一致しません。')
+ for(const {key} of snapshot.manifest.parts){
+  if((await getDocFromServer(doc(ref,'parts',key))).data()?.json!==snapshot.parts[key])throw Error('復元先の分割履歴が一致しません。')
+ }
+}
+async function seedArchive(session:CloudSession,ref:DocumentReference,snapshot:ArchiveSnapshot,lock:ReturnType<typeof plan>,write:boolean){
+ const r=references(session),json=dataJson(snapshot.manifest,750000)
+ const entries=Object.entries(snapshot.parts)
+ const bytes=new TextEncoder()
+ if(entries.length>100||bytes.encode(JSON.stringify({json})).length+entries.reduce((n,[key,value])=>n+bytes.encode(key).length+bytes.encode(JSON.stringify({json:value})).length,0)>4_000_000)throw Error('復元候補の文書数または容量上限を超えています。')
+ if(write){
+  await runTransaction(session.db,async tx=>{
+   const [state,old,legacy]=await Promise.all([tx.get(r.lock),tx.get(ref),tx.get(r.legacy.shared)])
+   if(!same(plan(state.data()),lock)||legacy.exists())throw Error('復元先が変更されたか空ではありません。')
+   if(old.exists()){
+    if(old.data().json!==json)throw Error('復元先の履歴索引が一致しません。')
+    return
+   }
+   tx.set(ref,{json})
+   for(const [key,value] of entries)tx.set(doc(ref,'parts',key),{json:value})
+  },{maxAttempts:3})
+ }
+ await compareSnapshot(ref,snapshot)
+}
+export async function prepareMemberRecovery(session:CloudSession,file:Blob){
+ const r=references(session)
+ const backup=await readArchiveBackup(file,session.member)
+ const lock=plan((await getDocFromServer(r.lock)).data())
+ if(!same(backup.index,lock.index))throw Error('復元世代の索引が一致しません。')
+ if((await getDocFromServer(r.legacy.shared)).exists()||(await getDocFromServer(r.legacy.personal)).exists())throw Error('復元先は空の試験用世帯に限ります。')
+ if(!decodeShared(backup.current.shared).members.every(m=>m.sharingReady))throw Error('両者の参加確認が必要です。')
+ for(const generation of backup.generations){
+  await seedArchive(session,doc(r.base,'archiveTrials',generation.id),generation.shared,lock,session.member==='m1')
+  await seedArchive(session,doc(r.base,'private',session.uid,'archiveTrials',generation.id),generation.personal,lock,true)
+ }
+ const shared=doc(r.base,'dailyTrials',lock.trial),personal=doc(r.base,'private',session.uid,'dailyTrials',lock.trial)
+ const approval=doc(r.base,'recoveryApprovals',lock.trial,'members',session.uid)
+ const marker={trial:lock.trial,sharedRevision:backup.current.shared.revision,personalRevision:backup.current.personal.revision}
+ return runTransaction(session.db,async tx=>{
+  const [state,a,b,approved,legacy,legacyOwn]=await Promise.all([tx.get(r.lock),tx.get(shared),tx.get(personal),tx.get(approval),tx.get(r.legacy.shared),tx.get(r.legacy.personal)])
+  if(!same(plan(state.data()),lock)||legacy.exists()||legacyOwn.exists())throw Error('復元先が変更されたか空ではありません。')
+  const sameShared=a.exists()&&same(sharedDocumentSchema.parse(a.data()),backup.current.shared)
+  const own=b.data()
+  if(approved.exists()){
+   const saved=approved.data()
+   if(saved.trial!==marker.trial||saved.sharedRevision!==marker.sharedRevision||saved.personalRevision!==marker.personalRevision||!sameShared||own?.revision!==backup.current.personal.revision||own?.json!==backup.current.personal.json)throw Error('保存済みの復元承認と一致しません。')
+   return {approved:true as const,alreadyApproved:true}
+  }
+  if(b.exists())throw Error('本人の復元先に既存データがあります。')
+  if(session.member==='m1'){
+   if(a.exists())throw Error('共有の復元先に既存データがあります。')
+   tx.set(shared,backup.current.shared)
+  }else if(!sameShared)throw Error('共有の現行バックアップが一致しません。')
+  tx.set(personal,backup.current.personal)
+  tx.set(approval,marker)
+  return {approved:true as const,alreadyApproved:false}
+ },{maxAttempts:3})
+}
+export async function activateMemberRecovery(session:CloudSession){
+ const r=references(session)
+ if(session.member!=='m1')throw Error('世帯管理者が復元を確定してください。')
+ return runTransaction(session.db,async tx=>{
+  const lock=plan((await tx.get(r.lock)).data())
+  tx.set(r.lock,{mode:'daily',trial:lock.trial,cutoff:lock.cutoff,index:lock.index})
+ },{maxAttempts:3})
+}
