@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { compareAdvancePurchase, compareBaskets, pricesWithHistory, quoteStore, type Offer, type Store } from '../src/domain/pricing'
 import type { Lot } from '../src/domain/state'
+import { purchaseSearchUrl, registeredPriceUrl, leafletDirectory } from '../src/domain/purchaseLinks'
 
 const today = '2026-11-23'
 const uuid = (value: number) => 'ac004930-5e8e-4c7d-85a2-' + String(value).padStart(12, '0')
@@ -110,3 +111,18 @@ it('実質負担・現金支払・時間で探索結果を切り替え、価格�
  expect(compareBaskets(needs,[shop,online],quotes,today,'time').options[0]?.shops[0]?.store.id).toBe(online.id)
  expect(compareBaskets(needs,[shop,online],[quotes[0]!,{...quotes[1]!,confirmed:false}],today,'cash').options[0]?.shops[0]?.store.id).toBe(shop.id)
 });
+
+it('購入先検索は固定ホストと安全なクエリを使い登録価格の出典を変更しない',()=>{
+  const url = new URL(purchaseSearchUrl('架空店 &x=1#','鶏むね肉',true)!)
+  expect(url.origin).toBe('https://www.google.com')
+  expect(url.pathname).toBe('/search')
+  expect(url.searchParams.get('q')).toBe('架空店 &x=1# 鶏むね肉 ネットスーパー 公式')
+  expect([...url.searchParams.keys()]).toEqual(['q'])
+  expect(url.hash).toBe('')
+  expect(purchaseSearchUrl('  ')).toBeUndefined()
+  expect(registeredPriceUrl('https://example.com/product?item=1')).toBe('https://example.com/product?item=1')
+  expect(registeredPriceUrl('javascript:alert(1)')).toBeUndefined()
+  expect(registeredPriceUrl('https://name:password@example.com/')).toBeUndefined()
+  expect(registeredPriceUrl(null)).toBeUndefined()
+  expect(new URL(leafletDirectory).hostname).toBe('tokubai.co.jp')
+})
