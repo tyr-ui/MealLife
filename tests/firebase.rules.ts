@@ -209,3 +209,58 @@ it('PFC目標と体重・生活目標は本人専用の文書に保存する',as
  await updateCloudHousehold(owner,{shared:1,personal:0},state=>({state:{...state,members:state.members.map(m=>m.id==='m1'?{...m,wellness,nutritionTargets:{fat:{kind:'max' as const,max:70},carb:{kind:'min' as const,min:200}}}:m)}}));
  expect((await getDocFromServer(refs.shared)).data()).toEqual(before);const personal=decodePersonal((await getDocFromServer(refs.personal)).data()!.json);expect(personal.wellness).toEqual(wellness);expect(personal.targets?.fat).toEqual({kind:'max',max:70});await assertFails(getDocFromServer(doc(partner.db,refs.personal.path)));
 });
+
+
+it('本番Rulesは管理者・相手を含む全クライアントから試験用保存経路を隔離する',async()=>{
+ const owner=await readMembership(client('sample-a'),group,'sample-a')
+ const partner=await readMembership(client('sample-b'),group,'sample-b')
+ await createCloudHousehold(owner)
+ const active=(await getDocFromServer(cloudReferences(owner).shared)).data()!
+ const trial='sample-release-boundary',month='2026-05',hash='a'.repeat(64)
+ const root='households/'+group+'/'
+ const sample={json:'{}'}
+ const shared:[string,Record<string,unknown>][]=[
+  ['migrationControl/lock',{mode:'daily',trial,cutoff:today,index:{version:1,revision:1,generations:[{id:trial,cutoff:today}]}}],
+  ['dailyTrials/'+trial,active],
+  ['archiveTrials/'+trial,sample],['archiveTrials/'+trial+'/parts/slots-2026-05-1',sample],
+  ['normalizedArchives/'+trial,sample],['normalizedArchives/'+trial+'/parts/slots-2026-05-1',sample],
+  ['normalizedMonthIndexes/'+trial+'/months/'+month,sample],['sealedCatalogPages/'+hash,sample],
+  ['pagedCatalogs/'+trial,sample],['pagedCatalogs/'+trial+'/pages/'+hash,sample],
+  ['normalizedReadModes/'+trial,{trial,sharedRevision:1,sharedDigest:hash}],
+  ['normalizedRestoreGenerations/'+trial,{cutoff:today}],['normalizedRestoreProofs/'+trial,{digest:hash}],
+  ['cancelledMigrations/'+trial,{trial,sourceTrial:'sample-prior',cutoff:today}],
+ ]
+ const own=(uid:string):[string,Record<string,unknown>][]=>[
+  ['private/'+uid+'/dailyTrials/'+trial,{revision:1,json:'{"eaten":[]}'}],
+  ['private/'+uid+'/archiveTrials/'+trial,sample],['private/'+uid+'/archiveTrials/'+trial+'/parts/eaten-2026-05-1',sample],
+  ['private/'+uid+'/normalizedArchives/'+trial,sample],['private/'+uid+'/normalizedArchives/'+trial+'/parts/eaten-2026-05-1',sample],
+  ['private/'+uid+'/normalizedMonthIndexes/'+trial+'/months/'+month,sample],
+  ['private/'+uid+'/normalizedReadApprovals/'+trial,{trial,sharedRevision:1,personalRevision:1,sharedDigest:hash}],
+  ['private/'+uid+'/verifiedMonthRoutes/'+trial+'/months/'+month,{sharedDigest:hash,personalDigest:hash,sharedRevision:1,personalRevision:1}],
+  ['private/'+uid+'/normalizedRestoreProofs/'+trial,{digest:hash}],
+  ['migrationApprovals/'+trial+'/members/'+uid,{trial,cutoff:today,sharedRevision:1,sourceRevision:1}],
+  ['recoveryApprovals/'+trial+'/members/'+uid,{trial,sharedRevision:1,personalRevision:1}],
+ ]
+ const rows=[...shared,...own('sample-a'),...own('sample-b')]
+ // Test existing documents, not only reads of nonexistent paths.
+ await emulator.withSecurityRulesDisabled(async ctx=>{
+  for(const [path,value] of rows)await setDoc(doc(ctx.firestore(),root+path),value)
+ })
+ for(const session of [owner,partner]){
+  // Include both own and other member paths. No production client may
+  // read, overwrite, delete or create the isolated experimental data.
+  for(const [path,value] of [...shared,...own(session.uid)]){
+   const target=doc(session.db,root+path)
+   await assertFails(getDocFromServer(target))
+   await assertFails(setDoc(target,value))
+   await assertFails(deleteDoc(target))
+  }
+  const other=session.uid==='sample-a'?'sample-b':'sample-a'
+  await assertFails(getDocFromServer(doc(session.db,root+'private/'+other+'/normalizedArchives/'+trial)))
+  await assertFails(setDoc(doc(session.db,root+'archiveTrials/new-trial'),sample))
+  await assertFails(setDoc(doc(session.db,root+'private/'+session.uid+'/normalizedArchives/new-trial'),sample))
+ }
+ // A test lock does not disable the actual production daily route.
+ await assertSucceeds(updateCloudHousehold(owner,{shared:1,personal:0},state=>({state:saveSlot(state,{...getSlot(state,today,'dinner'),recipeId:'natto-rice'})})))
+ expect(getSlot(decodeShared((await getDocFromServer(cloudReferences(partner).shared)).data()),today,'dinner').recipeId).toBe('natto-rice')
+},90_000)
