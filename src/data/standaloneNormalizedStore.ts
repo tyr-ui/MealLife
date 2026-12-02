@@ -1,0 +1,48 @@
+// Emulator-only rehearsal. No old manifests, old parts, or month routes.
+import {doc,getDocFromServer,runTransaction,type DocumentReference} from 'firebase/firestore'
+import type {CloudSession} from './cloud'
+import {readActiveCatalog} from './activePagedCatalog'
+import {parseStandaloneNormalizedManifest,type NormalizedArchive} from './normalizedArchive'
+import {readStandaloneNormalizedMonth} from './standaloneNormalizedHistory'
+import {sharedDocumentSchema} from './sharedState'
+import {compareNormalizedMonth,comparableMonth} from './normalizedHistory'
+const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b)
+async function json(ref:DocumentReference){
+ const value=(await getDocFromServer(ref)).data()?.json
+ if(typeof value!=='string')throw Error('正規化履歴文書がありません。')
+ return value
+}
+export async function readStandaloneStoredMonth(session:CloudSession,month:string){
+ if(session.db.app.options.projectId!=='demo-meallife')throw Error('独立履歴の確認はエミュレーター専用です。')
+ const {db,household,uid,member}=session,base=doc(db,'households',household)
+ const lock=doc(base,'migrationControl','lock')
+ const before=(await getDocFromServer(lock)).data(),catalog=await readActiveCatalog(session,before),latest=catalog.generations.at(-1)!
+ const current=await runTransaction(db,async tx=>{
+  const [l,a,b]=await Promise.all([tx.get(lock),tx.get(doc(base,'dailyTrials',latest.id)),tx.get(doc(base,'private',uid,'dailyTrials',latest.id))])
+  if(!same(l.data(),before)||!a.exists()||!b.exists())throw Error('現行の保存世代が変更されたか、本人文書がありません。')
+  return {shared:sharedDocumentSchema.parse(a.data()),personal:b.data()}
+ },{maxAttempts:3})
+ let normalizedReads=0
+ const history=await readStandaloneNormalizedMonth(catalog.generations,current,member,month,async generation=>{
+  async function load(scope:'shared'|'personal',ref:DocumentReference):Promise<NormalizedArchive>{
+   normalizedReads++
+   const manifest=parseStandaloneNormalizedManifest(await json(ref),scope,generation.cutoff)
+   const parts:Record<string,string>={}
+   for(const {key} of manifest.parts){
+    normalizedReads++
+    parts[key]=await json(doc(ref,'parts',key))
+   }
+   return {manifest,parts}
+  }
+  const [shared,personal]=await Promise.all([load('shared',doc(base,'normalizedArchives',generation.id)),load('personal',doc(base,'private',uid,'normalizedArchives',generation.id))])
+  return {shared,personal}
+ })
+ if(!same((await getDocFromServer(lock)).data(),before))throw Error('履歴世代が変更されました。')
+ return {history,normalizedReads,sourceReads:0}
+}
+export async function verifyStandaloneStoredMonth(session:CloudSession,month:string){
+ const independent=await readStandaloneStoredMonth(session,month)
+ const comparison=await compareNormalizedMonth(session,month)
+ if(!same(comparableMonth(independent.history),comparableMonth(comparison.history)))throw Error('独立履歴が従来方式と一致しません。')
+ return independent
+}
