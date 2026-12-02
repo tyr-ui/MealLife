@@ -913,4 +913,30 @@ it('正規化ファイルだけを空の試験世帯に本人別に復元し、�
  const current=await readDailyTrial(owner,last)
  await updateDailyTrial(owner,last,current.revisions,s=>({state:saveSlot(s,{...getSlot(s,'2027-04-01','dinner'),recipeId:'natto-rice'})}))
  expect(getSlot((await readDailyTrial(partner,last)).state,'2027-04-01','dinner').recipeId).toBe('natto-rice')
-},90_000)
+ const proof=doc(owner.db,'households',target,'normalizedRestoreProofs',first)
+ const ownProof=doc(owner.db,'households',target,'private','sample-a','normalizedRestoreProofs',first)
+ expect((await getDocFromServer(proof)).data()).toEqual({digest:a.header.digests[0]!.shared})
+ expect((await getDocFromServer(ownProof)).data()).toEqual({digest:a.header.digests[0]!.personal})
+ await assertFails(getDocFromServer(doc(partner.db,ownProof.path)))
+ await assertFails(setDoc(proof,{digest:'0'.repeat(64)}))
+ await assertFails(deleteDoc(ownProof))
+ for(const [session,backup] of [[owner,a],[partner,b]] as const){
+  const header=await prepareNormalizedBackupHeader(session)
+  expect(header.generations).toEqual(backup.header.generations)
+  expect(header.digests).toEqual(backup.header.digests)
+  expect(header.current.shared.revision).toBeGreaterThan(backup.header.current.shared.revision)
+  const files=[new File([await encodeNormalizedHeader(header)],normalizedIndexName)]
+  for(const g of header.generations){
+   const value=await verifiedNormalizedGeneration(session,g.id)
+   files.push(new File([await encodeNormalizedGeneration(header,value)],normalizedGenerationName(g.id)))
+  }
+  const reexported=await openNormalizedBackup(files,session.member)
+  expect((await reexported.verify()).generations).toBe(2)
+  for(const month of ['2026-05','2026-12','2027-04'])expect(comparableMonth(await reexported.readMonth(month))).toEqual(comparableMonth((await readStandaloneStoredMonth(session,month)).history))
+ }
+ const saved=(await getDocFromServer(ownProof)).data()!
+ await emulator.withSecurityRulesDisabled(async ctx=>{await deleteDoc(doc(ctx.firestore(),ownProof.path))})
+ await expect(verifiedNormalizedGeneration(owner,first)).rejects.toThrow('照合記録')
+ await emulator.withSecurityRulesDisabled(async ctx=>{await setDoc(doc(ctx.firestore(),ownProof.path),saved)})
+ expect((await verifiedNormalizedGeneration(owner,first)).id).toBe(first)
+},120_000)
