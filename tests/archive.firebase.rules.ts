@@ -25,7 +25,9 @@ import { readStandaloneStoredMonth,verifyStandaloneStoredMonth } from '../src/da
 import { compareNormalizedMonth,comparableMonth } from '../src/data/normalizedHistory'
 import { prepareNormalizedMonthIndex,readNormalizedIndexedMonth,verifyNormalizedIndexedMonth,advanceNormalizedMonthIndex } from '../src/data/normalizedMonthStore'
 import { parseNormalizedManifest,verifyNormalizedPart } from '../src/data/normalizedArchive'
-import { prepareMemberRecovery,activateMemberRecovery } from '../src/data/archiveMemberRecovery'
+import { prepareMemberRecovery,activateMemberRecovery,prepareNormalizedMemberRecovery } from '../src/data/archiveMemberRecovery'
+import { normalizeArchivePair } from '../src/data/normalizedArchive'
+import { validateNormalizedHeader,normalizedGenerationDigest } from '../src/data/normalizedSplitBackup'
 import { splitHeaderFromBackup,validateSplitHeader,encodeSplitHeader,encodeSplitGeneration,splitIndexName,splitGenerationName } from '../src/data/archiveSplitBackup'
 import { approveInitialMigration,activateInitialMigration,approveRolloverMigration,activateRolloverMigration,beginRolloverMigration,cancelRolloverMigration } from '../src/data/archiveMigration'
 
@@ -846,3 +848,69 @@ it.each([32,120])('旧索引%d世代のメタデータをページ化して実�
  await updateDailyTrial(owner,next,live.revisions,state=>({state:saveSlot(state,{...getSlot(state,'2027-04-01','dinner'),recipeId:'natto-rice'})}))
  expect(getSlot((await readDailyTrial(partner,next)).state,'2027-04-01','dinner').recipeId).toBe('natto-rice')
 },60_000)
+
+it('正規化ファイルだけを空の試験世帯に本人別に復元し、双方承認後に履歴閲覧と日常更新を再開する',async()=>{
+ const state=saveSlot(defaultState(),{...getSlot(defaultState(),'2026-05-01','dinner'),recipeId:'natto-rice'})
+ state.members=state.members.map(m=>({...m,sharingReady:true}))
+ state.members[0]!.activityDays=[{date:'2026-05-01',kind:'training',extraKcal:200}]
+ state.members[1]!.activityDays=[{date:'2026-05-01',kind:'usual',extraKcal:0}]
+ const later=saveSlot(defaultState(),{...getSlot(defaultState(),today,'dinner'),recipeId:'natto-rice'})
+ later.members=later.members.map(m=>({...m,sharingReady:true}))
+ const active=defaultState()
+ active.members=active.members.map(m=>({...m,sharingReady:true}))
+ const target='restore-test-normalized',first='normalized-restore-first',last='normalized-restore-last'
+ async function make(member:'m1'|'m2'){
+  const a=await buildArchiveSnapshots(state,today,member,{shared:1,personal:1})
+  const b=await buildArchiveSnapshots(later,'2027-04-01',member,{shared:2,personal:2})
+  const generations=[{id:first,cutoff:a.shared.manifest.cutoff},{id:last,cutoff:b.shared.manifest.cutoff}]
+  const normalized=[{id:first,...await normalizeArchivePair(a.shared,a.personal,member)},{id:last,...await normalizeArchivePair(b.shared,b.personal,member)}]
+  const split=splitSharedState(active,member)
+  const header=validateNormalizedHeader({format:'meallife-normalized-index',version:1,member,exportedAt:'2027-04-01T00:00:00Z',generations,
+   current:{shared:{revision:3,...encodeShared(split.shared,'m1'),m2:JSON.stringify(split.shared.members[1])},personal:{revision:3,json:JSON.stringify(split.personal)}},
+   digests:await Promise.all(normalized.map(normalizedGenerationDigest))})
+  const files=[new File([await encodeNormalizedHeader(header)],normalizedIndexName),...await Promise.all(normalized.map(async g=>new File([await encodeNormalizedGeneration(header,g)],normalizedGenerationName(g.id))))]
+  return {header,files}
+ }
+ const a=await make('m1'),b=await make('m2'),paged=await buildPagedCatalog(a.header.generations)
+ await emulator.withSecurityRulesDisabled(async ctx=>{
+  const db=ctx.firestore()
+  await setDoc(doc(db,'households',target),{ownerUid:'sample-a',partnerUid:'sample-b'})
+  await setDoc(doc(db,'households',target,'migrationControl','lock'),{mode:'restoreConsent',format:'normalized',trial:last,cutoff:a.header.generations[1]!.cutoff,index:{...paged.root,tail:paged.pages.at(-1)!}})
+  for(const g of a.header.generations)await setDoc(doc(db,'households',target,'normalizedRestoreGenerations',g.id),{cutoff:g.cutoff})
+ })
+ const owner=await readMembership(client('sample-a'),target,'sample-a'),partner=await readMembership(client('sample-b'),target,'sample-b')
+ const sharedRef=doc(owner.db,'households',target,'normalizedArchives',first)
+ const ownRef=doc(owner.db,'households',target,'private','sample-a','normalizedArchives',first)
+ const originalRef=doc(owner.db,'households',target,'archiveTrials',first)
+ await expect(prepareNormalizedMemberRecovery(owner,b.files)).rejects.toThrow('本人')
+ await expect(prepareNormalizedMemberRecovery(owner,a.files.slice(0,2))).rejects.toThrow('不足')
+ await assertFails(setDoc(doc(owner.db,'households',target,'normalizedArchives','unplanned'),{json:'{}'}))
+ await assertFails(setDoc(doc(owner.db,'households',target,'normalizedRestoreGenerations','unplanned'),{cutoff:'2027-01-01'}))
+ await assertFails(activateMemberRecovery(owner))
+ await expect(prepareNormalizedMemberRecovery(partner,b.files)).rejects.toThrow('履歴索引が一致')
+ expect((await getDocFromServer(sharedRef)).exists()).toBe(false)
+ await expect(prepareNormalizedMemberRecovery(owner,a.files)).resolves.toEqual({approved:true,alreadyApproved:false})
+ await expect(prepareNormalizedMemberRecovery(owner,a.files)).resolves.toEqual({approved:true,alreadyApproved:true})
+ await assertFails(activateMemberRecovery(owner))
+ await assertFails(getDocFromServer(doc(partner.db,ownRef.path)))
+ await assertFails(deleteDoc(sharedRef))
+ const changed=validateNormalizedHeader({...b.header,current:{...b.header.current,shared:{...b.header.current.shared,revision:4}}})
+ const bad=[new File([await encodeNormalizedHeader(changed)],normalizedIndexName),...b.files.slice(1)]
+ await expect(prepareNormalizedMemberRecovery(partner,bad)).rejects.toThrow('共有の現行バックアップが一致')
+ await expect(prepareNormalizedMemberRecovery(partner,b.files)).resolves.toEqual({approved:true,alreadyApproved:false})
+ await expect(prepareNormalizedMemberRecovery(partner,b.files)).resolves.toEqual({approved:true,alreadyApproved:true})
+ await expect(activateMemberRecovery(partner)).rejects.toThrow('世帯管理者')
+ await activateMemberRecovery(owner)
+ expect((await getDocFromServer(originalRef)).exists()).toBe(false)
+ expect((await getDocFromServer(doc(owner.db,'households',target,'archiveTrials',last))).exists()).toBe(false)
+ for(const [session,backup] of [[owner,a],[partner,b]] as const){
+  const source=await openNormalizedBackup(backup.files,session.member)
+  for(const month of ['2026-05','2026-12','2027-04'])expect(comparableMonth((await readStandaloneStoredMonth(session,month)).history)).toEqual(comparableMonth(await source.readMonth(month)))
+ }
+ expect((await readStandaloneStoredMonth(owner,'2026-05')).history.personal.activityDays).toEqual(state.members[0]!.activityDays)
+ expect((await readStandaloneStoredMonth(partner,'2026-05')).history.personal.activityDays).toEqual(state.members[1]!.activityDays)
+ await expect(prepareNormalizedMemberRecovery(owner,a.files)).rejects.toThrow()
+ const current=await readDailyTrial(owner,last)
+ await updateDailyTrial(owner,last,current.revisions,s=>({state:saveSlot(s,{...getSlot(s,'2027-04-01','dinner'),recipeId:'natto-rice'})}))
+ expect(getSlot((await readDailyTrial(partner,last)).state,'2027-04-01','dinner').recipeId).toBe('natto-rice')
+},90_000)
