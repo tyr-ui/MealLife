@@ -52,8 +52,8 @@ function run() {
   const project = values.project
   const household = values['household-id']
   let appId = values['app-id']
-  if (!/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(project) || project.startsWith('demo-')) {
-    throw new Error('実際の Firebase プロジェクト ID を指定してください。')
+  if (project !== 'meallife') {
+    throw new Error('MealLife専用のFirebaseプロジェクト meallife のみ確認・公開できます。別プロジェクトには変更を行いません。')
   }
   if (!/^[a-zA-Z0-9_-]{1,64}$/.test(household)) throw new Error('世帯 ID の形式が正しくありません。')
   if (appId !== undefined && !webAppId.test(appId)) throw new Error('Firebase Web アプリの ID を指定してください。')
