@@ -2,7 +2,7 @@
 import { doc,getDocFromServer,runTransaction } from 'firebase/firestore'
 import { cloudReferences,updateCloudDocuments,type CloudSession } from '../../src/data/cloud'
 import { decodePersonal,decodeShared,joinShared,splitSharedState,encodeShared,sharedDocumentSchema,personalLimit,dataJson } from '../../src/data/sharedState'
-import { addDays } from '../../src/domain/dates'
+import { archiveCutoff,retentionForCutoff } from '../../src/data/historyPartition'
 import { stateSchema } from '../../src/domain/state'
 import { mergeGenerationMonth,validateGenerations,activeGenerationIndex,type Generation } from '../../src/data/generationHistory'
 import { guardDailyUpdate } from '../../src/data/dailyUpdate'
@@ -70,10 +70,10 @@ export async function prepareRollover(session:CloudSession,previous:string,next:
  if(previous===next)throw Error('新しい世代IDが必要です。')
  const lock=(await getDocFromServer(doc(session.db,'households',session.household,'migrationControl','lock'))).data()
  if(!lock||!['rollover','rolloverConsent'].includes(lock.mode)||lock.trial!==previous||lock.next!==next||typeof lock.cutoff!=='string')throw Error('繰越の保守停止が必要です。')
- if(addDays(today,-90)<=lock.cutoff)throw Error('繰越の基準日を進めてください。')
- if(lock.mode==='rolloverConsent'&&addDays(today,-90)!==lock.nextCutoff)throw Error('繰越の承認基準日が一致しません。')
- if(session.member==='m1')await saveArchiveTrial(session,next,today,source)
- else await saveOwnArchiveTrial(session,next,today,source)
+ const days=lock.mode==='rolloverConsent'?retentionForCutoff(today,lock.nextCutoff):90
+ if(archiveCutoff(today,days)<=lock.cutoff)throw Error('繰越の基準日を進めてください。')
+ if(session.member==='m1')await saveArchiveTrial(session,next,today,source,days)
+ else await saveOwnArchiveTrial(session,next,today,source,days)
  return prepareDailySeed(session,next,source)
 }
 
