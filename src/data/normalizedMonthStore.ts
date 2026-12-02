@@ -124,7 +124,7 @@ async function materializeMonth(session:CloudSession,month:string,r:ReturnType<t
  const current=await runTransaction(db,async tx=>{
   const [lock,a,b]=await Promise.all([tx.get(r.lock),tx.get(doc(r.base,'dailyTrials',latest.id)),tx.get(doc(r.base,'private',uid,'dailyTrials',latest.id))])
   if(!same(lock.data(),before)||!a.exists()||!b.exists())throw Error('現行の保存世代が変更されたか、本人文書がありません。')
-  return {shared:decodeShared(a.data()),personal:decodePersonal(b.data().json)}
+  return {shared:decodeShared(a.data()),personal:decodePersonal(b.data().json),revisions:{shared:a.data().revision as number,personal:b.data().revision as number}}
  },{maxAttempts:3})
  let partReads=0
  async function records(route:MonthRoute,generation:string,kind:string){
@@ -148,7 +148,7 @@ async function materializeMonth(session:CloudSession,month:string,r:ReturnType<t
  })
  const history=mergeGenerationMonth(index.generations,periods,current,member,month)
  if(!same((await getDocFromServer(r.lock)).data(),before))throw Error('履歴世代が変更されました。')
- return {history,partReads,indexReads:2,sourceManifestReads:0}
+ return {history,partReads,indexReads:2,sourceManifestReads:0,routeDigests:{shared:shared.digest,personal:personal.digest},revisions:current.revisions}
 }
 export async function verifyNormalizedIndexedMonth(session:CloudSession,month:string){
  const direct=await readNormalizedIndexedMonth(session,month)
@@ -202,4 +202,40 @@ export async function advanceNormalizedMonthIndex(session:CloudSession,month:str
  await materializeMonth(session,month,r,before,index,shared,personal)
  await persistRoutes(session,r,before,latest.id,shared,personal)
  return {shared,personal,previousManifestReads:0,newManifestReads:4}
+}
+
+// Only a separately compared route is eligible for automatic selection.
+// Bind the receipt to the current documents as well as both route digests.
+// A stale receipt is not corruption; a missing/altered certified route is.
+const receiptSchema=z.strictObject({sharedDigest:z.string().regex(/^[a-f0-9]{64}$/),personalDigest:z.string().regex(/^[a-f0-9]{64}$/),sharedRevision:z.number().int().positive(),personalRevision:z.number().int().positive()})
+function receiptRef(session:CloudSession,trial:string,month:string){
+ return doc(session.db,'households',session.household,'private',session.uid,'verifiedMonthRoutes',trial,'months',month)
+}
+export async function certifyNormalizedIndexedMonth(session:CloudSession,month:string){
+ const r=refs(session,month)
+ const before=(await getDocFromServer(r.lock)).data(),index=monthRouteChain((await readActiveCatalog(session,before)).generations),trial=index.generations.at(-1)!.id
+ const checked=await verifyNormalizedIndexedMonth(session,month)
+ const receipt=receiptSchema.parse({sharedDigest:checked.routeDigests.shared,personalDigest:checked.routeDigests.personal,sharedRevision:checked.revisions.shared,personalRevision:checked.revisions.personal})
+ await runTransaction(session.db,async tx=>{
+  const [lock,a,b,shared,own,old]=await Promise.all([tx.get(r.lock),tx.get(doc(r.base,'dailyTrials',trial)),tx.get(doc(r.base,'private',session.uid,'dailyTrials',trial)),tx.get(r.shared(trial)),tx.get(r.personal(trial)),tx.get(receiptRef(session,trial,month))])
+  if(!same(lock.data(),before)||a.data()?.revision!==receipt.sharedRevision||b.data()?.revision!==receipt.personalRevision)throw Error('最新文書が変更されました。月別索引を再照合してください。')
+  const [s,p]=await Promise.all([readMonthRoute(shared.data()?.json,index,'shared',month),readMonthRoute(own.data()?.json,index,'personal',month)])
+  if(s.digest!==receipt.sharedDigest||p.digest!==receipt.personalDigest)throw Error('月別索引が変更されました。')
+  if(!same(old.data(),receipt))tx.set(receiptRef(session,trial,month),receipt)
+ },{maxAttempts:3})
+ return checked
+}
+export async function readCertifiedNormalizedMonth(session:CloudSession,trial:string,month:string){
+ const r=refs(session,month),before=(await getDocFromServer(r.lock)).data(),index=monthRouteChain((await readActiveCatalog(session,before)).generations)
+ if(index.generations.at(-1)!.id!==trial)throw Error('履歴世代が変更されました。')
+ const snapshot=await getDocFromServer(receiptRef(session,trial,month))
+ if(!snapshot.exists())return undefined
+ const receipt=receiptSchema.parse(snapshot.data())
+ const [a,b]=await Promise.all([getDocFromServer(doc(r.base,'dailyTrials',trial)),getDocFromServer(doc(r.base,'private',session.uid,'dailyTrials',trial))])
+ if(!a.exists()||!b.exists())throw Error('現行文書がありません。')
+ if(a.data().revision!==receipt.sharedRevision||b.data().revision!==receipt.personalRevision)return undefined
+ const result=await readNormalizedIndexedMonth(session,month)
+ if(!same((await getDocFromServer(r.lock)).data(),before)||result.routeDigests.shared!==receipt.sharedDigest||result.routeDigests.personal!==receipt.personalDigest)throw Error('検証済み月別索引が変更されました。')
+ if(result.revisions.shared!==receipt.sharedRevision||result.revisions.personal!==receipt.personalRevision)return undefined
+ return result
 }
