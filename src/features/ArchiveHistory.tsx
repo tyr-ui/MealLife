@@ -12,6 +12,7 @@ import { readArchiveBackup } from '../data/archiveBackup'
 import { listNormalizedGenerations,saveNormalizedArchive,inspectNormalizedArchive } from '../data/normalizedArchiveStore'
 import { prepareNormalizedMonthIndex,advanceNormalizedMonthIndex,verifyNormalizedIndexedMonth,readNormalizedIndexedMonth } from '../data/normalizedMonthStore'
 import type { Generation } from '../data/generationHistory'
+import { readStandaloneStoredMonth } from '../data/standaloneNormalizedStore'
 import { cloudError } from '../data/useCloudHousehold'
 import type { CloudSession } from '../data/cloud'
 
@@ -36,11 +37,16 @@ export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>voi
  useEffect(()=>()=>cache.clear(),[cache,session])
  const running=useRef(false)
  const result=loaded?.month===month?loaded.history:undefined
- async function read(){
+ async function read(standalone=false){
   if(running.current)return
   running.current=true
   setBusy(true);setIssue('');setLoaded(undefined);setDirectReads(undefined)
-  try{setLoaded({month,history:await readBrowserHistory(session,month,cache)})}
+  try{
+   if(standalone){
+    const result=await readStandaloneStoredMonth(session,month)
+    setLoaded({month,history:{...result.history,archiveReads:{serverReads:result.normalizedReads,hits:0}}})
+   }else setLoaded({month,history:await readBrowserHistory(session,month,cache)})
+  }
   catch(error){setIssue(cloudError(error))}
   finally{running.current=false;setBusy(false)}
  }
@@ -137,6 +143,7 @@ export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>voi
    <label>履歴の年月<input type="month" value={month} disabled={busy} onChange={event=>{setMonth(event.target.value);setLoaded(undefined);setIssue('')}}/></label>
    <div className="button-row">
     <button type="button" className="primary" disabled={busy||!month} onClick={()=>void read()}>履歴を読み込む</button>
+    <button type="button" disabled={busy||!month} onClick={()=>void read(true)}>正規化履歴だけで読み込む</button>
     <button type="button" disabled={busy} onClick={back}>通常画面に戻る</button>
    </div>
    {busy&&<p role="status">履歴を取得中…</p>}
@@ -204,7 +211,7 @@ export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>voi
      </li>)}</ul>
     </>}
     <label>独立バックアップの一括検証<input type="file" multiple accept="application/json,.json" disabled={busy} onChange={event=>{const files=Array.from(event.currentTarget.files??[]);event.currentTarget.value='';if(files.length)void normalizedBackup('verify',undefined,files)}}/></label>
-    <p>索引と全世代を選択してください。ファイル名は変更しないでください。復元先への書込みは未対応です。</p>
+    <p>索引と全世代を選択してください。ファイル名は変更しないでください。新形式の復元書込みは空の試験世帯でのみ検証中です。この画面では復元せず、ファイル検証のみ行います。</p>
    </details>
    {backupMessage&&<p role="status">{backupMessage}</p>}
   </section>
