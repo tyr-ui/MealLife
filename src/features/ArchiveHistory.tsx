@@ -8,10 +8,14 @@ import { downloadBrowserArchive,readBrowserHistory,downloadSplitIndex,downloadSp
 import { openSplitBackup,type SplitArchiveHeader } from '../data/archiveSplitBackup'
 import { backupUsage } from '../data/archiveRecovery'
 import { readArchiveBackup } from '../data/archiveBackup'
+import { listNormalizedGenerations,saveNormalizedArchive,inspectNormalizedArchive } from '../data/normalizedArchiveStore'
+import { prepareNormalizedMonthIndex,advanceNormalizedMonthIndex,verifyNormalizedIndexedMonth,readNormalizedIndexedMonth } from '../data/normalizedMonthStore'
+import type { Generation } from '../data/generationHistory'
 import { cloudError } from '../data/useCloudHousehold'
 import type { CloudSession } from '../data/cloud'
 
 type History=Awaited<ReturnType<typeof readBrowserHistory>>
+type Review=Awaited<ReturnType<typeof inspectNormalizedArchive>>
 export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>void}){
  const [month,setMonth]=useState(todayJst().slice(0,7))
  const [loaded,setLoaded]=useState<{month:string;history:History}>()
@@ -20,6 +24,11 @@ export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>voi
  const [backupMessage,setBackupMessage]=useState('')
  const [splitHeader,setSplitHeader]=useState<SplitArchiveHeader>()
  const [exported,setExported]=useState<string[]>([])
+ const [generations,setGenerations]=useState<Generation[]>([])
+ const [generation,setGeneration]=useState('')
+ const [review,setReview]=useState<Review>()
+ const [operationMessage,setOperationMessage]=useState('')
+ const [directReads,setDirectReads]=useState<{partReads:number;indexReads:number}>()
  const [cache]=useState(createArchiveReadCache)
  useEffect(()=>()=>cache.clear(),[cache,session])
  const running=useRef(false)
@@ -27,7 +36,7 @@ export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>voi
  async function read(){
   if(running.current)return
   running.current=true
-  setBusy(true);setIssue('');setLoaded(undefined)
+  setBusy(true);setIssue('');setLoaded(undefined);setDirectReads(undefined)
   try{setLoaded({month,history:await readBrowserHistory(session,month,cache)})}
   catch(error){setIssue(cloudError(error))}
   finally{running.current=false;setBusy(false)}
@@ -68,10 +77,40 @@ export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>voi
   }catch(error){setIssue(cloudError(error))}
   finally{running.current=false;setBusy(false)}
  }
+ async function operate(action:'list'|'normalize'|'inspect'|'prepare'|'advance'|'direct'){
+  if(running.current)return
+  running.current=true;setBusy(true);setIssue('');setOperationMessage('');setReview(undefined)
+  if(action==='direct'||action==='prepare'||action==='advance'){setLoaded(undefined);setDirectReads(undefined)}
+  try{
+   if(action==='list'){
+    const rows=await listNormalizedGenerations(session)
+    setGenerations(rows);setGeneration(rows.at(-1)?.id??'')
+    setOperationMessage('確定世代を取得しました。')
+   }else if(action==='normalize'&&generation){
+    await saveNormalizedArchive(session,generation)
+    setOperationMessage('共有・本人の正規化候補を照合しました。元履歴は変更していません。')
+   }else if(action==='inspect'&&generation){
+    setReview(await inspectNormalizedArchive(session,generation))
+   }else if(action==='prepare'||action==='advance'){
+    if(action==='prepare')await prepareNormalizedMonthIndex(session,month)
+    else await advanceNormalizedMonthIndex(session,month)
+    const checked=await verifyNormalizedIndexedMonth(session,month)
+    setLoaded({month,history:{...checked.history,archiveReads:{serverReads:0,hits:0}}})
+    setDirectReads({partReads:checked.partReads,indexReads:checked.indexReads})
+    setOperationMessage('月別索引を保存し、従来方式との全内容一致を確認しました。')
+   }else if(action==='direct'){
+    const direct=await readNormalizedIndexedMonth(session,month)
+    setLoaded({month,history:{...direct.history,archiveReads:{serverReads:0,hits:0}}})
+    setDirectReads({partReads:direct.partReads,indexReads:direct.indexReads})
+    setOperationMessage('月別索引から履歴を取得しました。旧manifestの再取得はありません。')
+   }
+  }catch(error){setIssue(cloudError(error))}
+  finally{running.current=false;setBusy(false)}
+ }
  return <main id="main" tabIndex={-1}>
   <section className="panel">
    <h1>月別履歴（分割保存・試験版）</h1>
-   <p>試験環境の閲覧専用です。過去の献立と購入、本人の個人記録を表示します。現在の在庫や原価、過去の栄養目標の確定値を表示するものではありません。</p>
+   <p>試験環境専用です。通常の履歴閲覧と正規化候補の検証ができます。過去の献立と購入、本人の個人記録を表示します。現在の在庫や原価、過去の栄養目標の確定値を表示するものではありません。</p>
    <label>履歴の年月<input type="month" value={month} disabled={busy} onChange={event=>{setMonth(event.target.value);setLoaded(undefined);setIssue('')}}/></label>
    <div className="button-row">
     <button type="button" className="primary" disabled={busy||!month} onClick={()=>void read()}>履歴を読み込む</button>
@@ -79,6 +118,39 @@ export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>voi
    </div>
    {busy&&<p role="status">履歴を取得中…</p>}
    {issue&&<p className="notice error" role="alert">{issue}</p>}
+  </section>
+  <section className="panel">
+   <details>
+    <summary>正規化履歴の準備・容量比較（試験版）</summary>
+    <p>管理者が先に共有候補を作成し、各自が本人候補を準備します。元履歴は削除せず、試験用の追加文書のみ保存します。全世代の準備後に指定月の索引を作成してください。</p>
+    <button type="button" disabled={busy} onClick={()=>void operate('list')}>確定世代を取得</button>
+    {generations.length>0&&<>
+     <label>対象世代<select value={generation} disabled={busy} onChange={event=>{setGeneration(event.target.value);setReview(undefined);setOperationMessage('')}}>
+      {generations.map(g=><option value={g.id} key={g.id}>{g.cutoff}（{g.id}）</option>)}
+     </select></label>
+     <div className="button-row">
+      <button type="button" disabled={busy||!generation} onClick={()=>void operate('normalize')}>選択世代の正規化候補を準備</button>
+      <button type="button" disabled={busy||!generation} onClick={()=>void operate('inspect')}>選択世代の容量を照合</button>
+     </div>
+    </>}
+    {review&&<div>
+     <p>対象：{review.id}（元履歴と保存済み候補の全内容を照合済み）</p>
+     {([['共有',review.shared],['本人',review.personal]] as const).map(([label,row])=><div key={label}>
+      <h3>{label}</h3>
+      <p>元履歴 {row.legacy.payloadBytes.toLocaleString('ja-JP')} B ／ 正規化候補 {row.candidate.payloadBytes.toLocaleString('ja-JP')} B</p>
+      <p>現在の両形式合計 {row.combinedBytes.toLocaleString('ja-JP')} B ／ 元履歴を置き換えた場合の差 {row.hypotheticalReductionBytes.toLocaleString('ja-JP')} B</p>
+     </div>)}
+     <p>論理JSONのみの比較で、実際の保存容量や課金量ではありません。削除不可。</p>
+     <ul>{review.blockers.map(reason=><li key={reason}>{reason}</li>)}</ul>
+    </div>}
+    <p>指定月：{month||'未指定'}</p>
+    <div className="button-row">
+     <button type="button" disabled={busy||!month} onClick={()=>void operate('prepare')}>月別索引を作成して照合</button>
+     <button type="button" disabled={busy||!month} onClick={()=>void operate('advance')}>前世代の月別索引を増分更新</button>
+     <button type="button" disabled={busy||!month} onClick={()=>void operate('direct')}>月別索引から直接取得</button>
+    </div>
+    {operationMessage&&<p role="status">{operationMessage}</p>}
+   </details>
   </section>
   <section className="panel">
    <h2>全世代のバックアップ（試験版）</h2>
@@ -103,7 +175,7 @@ export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>voi
   {result&&<>
    <section className="panel">
     <h2>{month}の献立・調理履歴</h2>
-    <p className="muted">履歴文書の取得 {result.archiveReads.serverReads}件 ／ 画面内で再利用 {result.archiveReads.hits}件（現行文書・権限確認・再試行・課金上の読取は含まない）</p>
+    {directReads?<p className="muted">月別索引 {directReads.indexReads}件 ／ 対象本文 {directReads.partReads}件（直接取得部分のみ。比較・索引作成・世代カタログ・権限確認・現行文書・課金上の読取は含まない）</p>:<p className="muted">履歴文書の取得 {result.archiveReads.serverReads}件 ／ 画面内で再利用 {result.archiveReads.hits}件（現行文書・権限確認・再試行・課金上の読取は含まない）</p>}
     {result.shared.slots.length===0?<p>記録なし</p>:<ul className="clean-list">{result.shared.slots.map(slot=><li key={slot.date+'/'+slot.meal}>
      <strong>{slot.date} {mealLabels[slot.meal]}</strong>
      <p>{slot.externalPlan?.draft.title??(slot.recipeId?findRecipe(slot.recipeId)?.name??'レシピ記録':'献立未選択')} ／ {slot.preparation?'調理済み':'調理記録なし'}{slot.preparation&&result.personal.eaten.includes(slot.preparation.id)?' ／ 本人食事確認済み':''}</p>
