@@ -17,7 +17,7 @@ const bytes=(value:string)=>new TextEncoder().encode(value).length
 async function hash(value:string){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),n=>n.toString(16).padStart(2,'0')).join('')}
 const jst=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo'})
 function validateRows(key:string,scope:Manifest['scope'],value:unknown,cutoff:string){
- const [kind,year,month]=keySchema.parse(key).split('-'),period=year+'-'+month
+ const [kind,year,month]=keySchema.parse(key).split('-'),period=`${year}-${month}`
  const before=(date:string)=>date.startsWith(period+'-')&&date<cutoff
  if(scope==='shared'&&kind==='slots'){
   const rows=z.array(slotSchema).min(1).parse(value)
@@ -54,7 +54,7 @@ async function build(source:ArchiveSnapshot):Promise<NormalizedArchive>{
   const chunk=await verifyArchivePart(entry,source.parts[entry.key]!)
   const values=z.array(z.strictObject({index:z.number().int().nonnegative(),value:z.unknown()})).min(1).parse(chunk.records).map(r=>r.value)
   const rows=validateRows(entry.key,manifest.scope,values,manifest.cutoff)
-  const json=JSON.stringify(rows)
+  const json=JSON.stringify({records:rows})
   if(bytes(json)>500000)throw Error('正規化履歴文書の容量上限を超えています。')
   parts[entry.key]=json
   entries.push({key:entry.key,digest:await hash(json),count:rows.length})
@@ -75,7 +75,8 @@ export function parseNormalizedManifest(json:string,source:Manifest){
 export async function verifyNormalizedPart(manifest:NormalizedManifest,key:string,json:string){
  const entry=manifest.parts.find(p=>p.key===key)
  if(!entry||bytes(json)>500000||await hash(json)!==entry.digest)throw Error('正規化履歴が欠損または変更されています。')
- const rows=validateRows(key,manifest.scope,JSON.parse(json),manifest.cutoff)
+ const payload=z.strictObject({records:z.unknown()}).parse(JSON.parse(json))
+ const rows=validateRows(key,manifest.scope,payload.records,manifest.cutoff)
  if(rows.length!==entry.count)throw Error('正規化履歴の件数が一致しません。')
  return rows
 }
