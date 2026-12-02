@@ -81,3 +81,5 @@ export async function openSplitBackup(files:readonly File[],member?:HouseholdMem
  }
  return {header,loadGeneration}
 }
+
+export {hash as archiveFileDigest,wrap as wrapArchiveFile,unwrap as unwrapArchiveFile}
