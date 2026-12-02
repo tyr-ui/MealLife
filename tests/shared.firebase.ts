@@ -5,6 +5,7 @@ import { archiveTestRules } from './support/archiveTrialRules'
 import { buildArchiveSnapshots } from '../src/data/archiveSnapshot'
 import { defaultState,getSlot,saveSlot } from '../src/domain/state'
 import { encodeShared } from '../src/data/sharedState'
+import { buildPagedCatalog } from '../src/data/pagedGenerationCatalog'
 import { appendGeneration } from '../src/data/generationHistory'
 
 async function sampleGoogleLogin(page: Page, email: string) {
@@ -87,7 +88,8 @@ test('HostingとGoogle認証のエミュレーターで2ブラウザが共有し
           await db.doc(base+'/private/'+uid+'/dailyTrials/'+id).set({revision:1,json:JSON.stringify(JSON.parse(snapshot.manifest.header).active)})
         }
         const cutoff=a.shared.manifest.cutoff
-        await db.doc(base+'/migrationControl/lock').set({trial:id,mode:'daily',cutoff,index:appendGeneration(undefined,{id,cutoff})})
+        const paged=await buildPagedCatalog([{id,cutoff}])
+        await db.doc(base+'/migrationControl/lock').set({trial:id,mode:'daily',cutoff,index:{...paged.root,tail:paged.pages.at(-1)!}})
       })
       for(const [page,own,other] of [[ownerPage,'本人だけの架空食事A','本人だけの架空食事B'],[partnerPage,'本人だけの架空食事B','本人だけの架空食事A']] as const){
         await page.bringToFront()
