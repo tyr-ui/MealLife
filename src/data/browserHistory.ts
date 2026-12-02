@@ -7,7 +7,9 @@ import { validateSplitHeader,encodeSplitHeader,encodeSplitGeneration,splitIndexN
 import { readArchivePeriod } from './archivePeriod'
 import { activeGenerationIndex,mergeGenerationMonth } from './generationHistory'
 import { readActiveCatalog } from './activePagedCatalog'
-import {normalizedReadMode} from './normalizedReadCutover'
+import {getNormalizedReadMode} from './normalizedReadCutover'
+import {readCertifiedNormalizedMonth} from './normalizedMonthStore'
+import {compareNormalizedMonth} from './normalizedHistory'
 import {readStandaloneStoredMonth} from './standaloneNormalizedStore'
 import { encodeArchiveBackup,archiveBackupLimit } from './archiveBackup'
 import { decodeShared,decodePersonal,sharedDocumentSchema } from './sharedState'
@@ -30,11 +32,17 @@ async function readBrowserHistoryInternal(session:CloudSession,month:string,cach
  if(!before)throw Error('試験用の分割履歴が準備されていません。')
  const chain=(await readActiveCatalog(session,before)).generations
  const latest=chain.at(-1)!
- if(await normalizedReadMode(session,latest.id)){
+ const mode=await getNormalizedReadMode(session,latest.id)
+ if(mode){
   cache.clear()
-  const normalized=await readStandaloneStoredMonth(session,month)
+  const direct=await readCertifiedNormalizedMonth(session,latest.id,month)
+  // Inherited approvals are not a full-chain audit. Compare an uncertified
+  // month against its legacy source rather than trusting it blindly.
+  const normalized=direct?undefined:mode.previous?await compareNormalizedMonth(session,month):await readStandaloneStoredMonth(session,month)
   if(JSON.stringify((await getDocFromServer(lockRef)).data())!==JSON.stringify(before))throw Error('履歴世代が変更されました。')
-  return {...normalized.history,archiveReads:{serverReads:normalized.normalizedReads,hits:0}}
+  if(direct)return {...direct.history,archiveReads:{serverReads:direct.partReads+direct.indexReads,hits:0}}
+  if(!normalized)throw Error('履歴の取得に失敗しました。')
+  return {...normalized.history,archiveReads:{serverReads:normalized.normalizedReads+normalized.sourceReads,hits:0}}
  }
  // Every read still checks the current lock and member's own document on the server.
  const reader=cache.open(JSON.stringify([db.app.options.projectId,household,uid,member,chain]))
