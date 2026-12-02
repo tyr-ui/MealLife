@@ -71,9 +71,13 @@ export async function prepareNormalizedMonthIndex(session:CloudSession,month:str
 }
 
 export async function readNormalizedIndexedMonth(session:CloudSession,month:string){
- const r=refs(session,month),{db,uid,member}=session
+ const r=refs(session,month)
  const before=(await getDocFromServer(r.lock)).data(),index=activeGenerationIndex(before),latest=index.generations.at(-1)!
  const [shared,personal]=await Promise.all([json(r.shared(latest.id)).then(s=>readMonthRoute(s,index,'shared',month)),json(r.personal(latest.id)).then(s=>readMonthRoute(s,index,'personal',month))])
+ return materializeMonth(session,month,r,before,index,shared,personal)
+}
+async function materializeMonth(session:CloudSession,month:string,r:ReturnType<typeof refs>,before:unknown,index:GenerationIndex,shared:MonthRoute,personal:MonthRoute){
+ const {db,uid,member}=session,latest=index.generations.at(-1)!
  const current=await runTransaction(db,async tx=>{
   const [lock,a,b]=await Promise.all([tx.get(r.lock),tx.get(doc(r.base,'dailyTrials',latest.id)),tx.get(doc(r.base,'private',uid,'dailyTrials',latest.id))])
   if(!same(lock.data(),before)||!a.exists()||!b.exists())throw Error('現行の保存世代が変更されたか、本人文書がありません。')
@@ -114,7 +118,7 @@ export async function verifyNormalizedIndexedMonth(session:CloudSession,month:st
 // full rebuild is required if that route is absent or damaged. No old
 // archive manifests are needed; old normalized slot/lot parts are checked.
 export async function advanceNormalizedMonthIndex(session:CloudSession,month:string){
- const r=refs(session,month),{db,uid,member}=session
+ const r=refs(session,month),{uid}=session
  const before=(await getDocFromServer(r.lock)).data(),index=activeGenerationIndex(before),latest=index.generations.at(-1)!
  if(index.generations.length<2)throw Error('前世代の月別索引が必要です。')
  const prior=parseGenerationIndex({version:1,revision:index.revision-1,generations:index.generations.slice(0,-1)})
@@ -123,8 +127,8 @@ export async function advanceNormalizedMonthIndex(session:CloudSession,month:str
  const [added]=await loadRoutingSources(session,r,[latest])
  if(!added)throw Error('新しい世代の索引がありません。')
  const newSlots=selectMonthEntries(added.shared,'shared',month,new Set()).filter(e=>e.key.startsWith('slots-'))
- const required=new Set<string>(),known=new Set<string>()
- const archivedSlots=new Set<string>(),preparations=new Set<string>()
+ const required=new Set<string>()
+ const archivedSlots=new Set<string>()
  async function records(e:MonthRouteEntry,scope:'shared'|'personal'){
   const base=scope==='shared'?r.base:doc(r.base,'private',uid)
   return verifyNormalizedEntry(scope,e.cutoff,e,await json(doc(base,'normalizedArchives',e.generation,'parts',e.key)))
@@ -134,37 +138,22 @@ export async function advanceNormalizedMonthIndex(session:CloudSession,month:str
    const key=slot.date+'/'+slot.meal
    if(archivedSlots.has(key))throw Error('確定献立が重複しています。')
    archivedSlots.add(key)
-   if(slot.preparation?.locked&&slot.preparation.people[member])preparations.add(slot.preparation.id)
    for(const use of slot.preparation?.uses??[])required.add(use.lotId)
   }
  }
  const sharedEntries=[...oldShared.entries,...selectMonthEntries(added.shared,'shared',month,required)]
  const ownEntries=[...oldOwn.entries,...selectMonthEntries(added.personal,'personal',month,required)]
- // Confirm every retained/new body before writing a route. Current lots
- // may still be live; they are checked on every read and will be routed
- // when a later generation finally archives them.
- for(const e of sharedEntries.filter(e=>e.key.startsWith('lots-'))){
+ // New lot indexes must correspond exactly to their source IDs.
+ for(const e of sharedEntries.filter(e=>e.generation===latest.id&&e.key.startsWith('lots-'))){
   const rows=z.array(lotSchema).parse(await records(e,'shared'))
-  if(e.generation===latest.id){
-   const original=added.shared.source.parts.find(p=>p.key===e.key)
-   if(!same(rows.map(l=>l.id),original?.lotIds))throw Error('新世代の在庫索引が一致しません。')
-  }
-  for(const lot of rows)known.add(lot.id)
+  const original=added.shared.source.parts.find(p=>p.key===e.key)
+  if(!same(rows.map(l=>l.id),original?.lotIds))throw Error('新世代の在庫索引が一致しません。')
  }
- for(const e of ownEntries){
-  const rows=await records(e,'personal')
-  if(e.key.startsWith('eaten-')&&z.array(z.uuid()).parse(rows).some(id=>!preparations.has(id)))throw Error('本人の食事確認の参照先がありません。')
- }
- const current=await runTransaction(db,async tx=>{
-  const [lock,a,b]=await Promise.all([tx.get(r.lock),tx.get(doc(r.base,'dailyTrials',latest.id)),tx.get(doc(r.base,'private',uid,'dailyTrials',latest.id))])
-  if(!same(lock.data(),before)||!a.exists()||!b.exists())throw Error('現行の保存世代が変更されたか、本人文書がありません。')
-  decodePersonal(b.data().json)
-  return decodeShared(a.data())
- },{maxAttempts:3})
- for(const lot of current.lots)known.add(lot.id)
- if([...required].some(id=>!known.has(id)))throw Error('必要な購入ロットが索引にありません。全件比較から索引を再作成してください。')
  const shared=await makeMonthRoute(index,'shared',month,sharedEntries)
  const personal=await makeMonthRoute(index,'personal',month,ownEntries)
+ // Validate the entire reconstructed month, including duplicate records,
+ // private confirmations and cross-month references, before persisting.
+ await materializeMonth(session,month,r,before,index,shared,personal)
  await persistRoutes(session,r,before,latest.id,shared,personal)
  return {shared,personal,previousManifestReads:0,newManifestReads:4}
 }
