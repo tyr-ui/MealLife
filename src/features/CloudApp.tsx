@@ -11,7 +11,9 @@ import { App } from './App'
 import { archiveBrowserEnabled } from '../data/browserHistory'
 import { ArchiveHistory } from './ArchiveHistory'
 import { doc,onSnapshot } from 'firebase/firestore'
-import { activeGenerationIndex } from '../data/generationHistory'
+import { readActiveCatalog } from '../data/activePagedCatalog'
+import {browserRolloverPlan} from '../data/browserRollover'
+import {RolloverMaintenance} from './RolloverPanel'
 
 let connection: ReturnType<typeof openCloud> | undefined
 
@@ -87,17 +89,35 @@ export function CloudApp() {
 type HouseholdProps={session:CloudSession;local:ReturnType<typeof useHousehold>;logout:()=>void}
 function TrialCloudRouter(props:HouseholdProps){
  const {session,logout}=props
- const [route,setRoute]=useState<{daily?:DailyRoute;issue?:string}>()
+ const [route,setRoute]=useState<{daily?:DailyRoute;issue?:string;rollover?:ReturnType<typeof browserRolloverPlan>}>()
  useEffect(()=>{
-  return onSnapshot(doc(session.db,'households',session.household,'migrationControl','lock'),{includeMetadataChanges:true},snapshot=>{
-   if(snapshot.metadata.fromCache){setRoute({issue:'試験用保存先をオンラインで確認してください。'});return}
-   if(!snapshot.exists()){setRoute({});return}
-   try{
-    const generation=activeGenerationIndex(snapshot.data()).generations.at(-1)!
+  let epoch=0,verified: string|undefined
+  const stop=onSnapshot(doc(session.db,'households',session.household,'migrationControl','lock'),{includeMetadataChanges:true},snapshot=>{
+   const attempt=++epoch
+   if(snapshot.metadata.fromCache){verified=undefined;setRoute({issue:'試験用保存先をオンラインで確認してください。'});return}
+   if(!snapshot.exists()){verified=undefined;setRoute({});return}
+   const value=snapshot.data()
+   if(value.mode==='rolloverConsent'){
+    verified=undefined
+    try{setRoute({rollover:browserRolloverPlan(value)})}
+    catch{setRoute({issue:'分割保存の準備・保守中、または索引が不正です。編集を停止しています。'})}
+    return
+   }
+   // The async catalog verification must not allow an old response to
+   // reopen a daily route after the listener receives a freeze.
+   const encoded=JSON.stringify(value)
+   if(verified===encoded)return
+   verified=undefined;setRoute(undefined)
+   void readActiveCatalog(session,value).then(catalog=>{
+    if(attempt!==epoch)return
+    verified=encoded
+    const generation=catalog.generations.at(-1)!
     setRoute({daily:{id:generation.id,cutoff:generation.cutoff}})
-   }catch{setRoute({issue:'分割保存の準備・保守中、または索引が不正です。編集を停止しています。'})}
-  },error=>setRoute({issue:cloudError(error)}))
+   }).catch(()=>{if(attempt===epoch)setRoute({issue:'分割保存の準備・保守中、または索引が不正です。編集を停止しています。'})})
+  },error=>{epoch++;setRoute({issue:cloudError(error)})})
+  return ()=>{epoch++;stop()}
  },[session])
+ if(route?.rollover)return <RolloverMaintenance key={route.rollover.next} session={session} lock={route.rollover} logout={logout}/>
  if(!route||route.issue)return <main id="main"><h1>MealLife 共有ベータ</h1><p role="status">{route?.issue??'試験用保存先を確認中…'}</p><button type="button" onClick={logout}>ログアウト</button></main>
  return <CloudHousehold key={route.daily?route.daily.id+'/'+route.daily.cutoff:'legacy'} {...props} daily={route.daily}/>
 }

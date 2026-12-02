@@ -16,6 +16,7 @@ import { buildArchiveSnapshots } from '../src/data/archiveSnapshot'
 import { encodeArchiveBackup,readArchiveBackup,type ArchiveBackup } from '../src/data/archiveBackup'
 import { backupUsage } from '../src/data/archiveRecovery'
 import { archiveTestRules } from './support/archiveTrialRules'
+import {previewBrowserRollover,startBrowserRollover,prepareBrowserRollover,browserRolloverPlan} from '../src/data/browserRollover'
 import {approveNormalizedReadMode,activateNormalizedReadMode,normalizedReadMode,approveInheritedNormalizedReadMode} from '../src/data/normalizedReadCutover'
 import { publishPagedCatalog,verifyPublishedPagedCatalog } from '../src/data/pagedCatalogStore'
 import { activatePagedIndex,readActiveCatalog,appendActiveCatalog } from '../src/data/activePagedCatalog'
@@ -1075,3 +1076,37 @@ it('全月照合後の双方承認を現在の文書に結び付け、閲覧切�
   expect(comparableMonth((await readCertifiedNormalizedMonth(session,next,month))!.history)).toEqual(comparableMonth(await readIndexedGenerationMonth(session,month)))
  }
 },180_000)
+
+it('試験画面用の繰越提案・準備を再試行でき、承認後に日常保存へ戻る',async()=>{
+ const {owner,partner}=await fixture(),id='operable-first'
+ const saved=await saveArchiveTrial(owner,id,today)
+ await saveOwnArchiveTrial(partner,id,today)
+ const lock=doc(owner.db,'households',group,'migrationControl','lock')
+ await emulator.withSecurityRulesDisabled(async ctx=>{await setDoc(doc(ctx.firestore(),lock.path),{mode:'consent',trial:id,cutoff:saved.shared.cutoff})})
+ await approveInitialMigration(owner,id);await approveInitialMigration(partner,id);await activateInitialMigration(owner,id)
+ await activatePagedIndex(owner)
+ expect((await previewBrowserRollover(owner,today)).due).toBe(false)
+ const date='2027-04-01',proposal=await previewBrowserRollover(owner,date)
+ expect(proposal.due).toBe(true)
+ expect(proposal.choice.days).toBe(90)
+ await expect(startBrowserRollover(partner,date)).rejects.toThrow('世帯管理者')
+ const cancelled=await startBrowserRollover(owner,date)
+ await cancelRolloverMigration(owner,cancelled)
+ const next=await startBrowserRollover(owner,date)
+ expect(next).not.toBe(cancelled)
+ const plan=browserRolloverPlan((await getDocFromServer(lock)).data())
+ expect(plan.today).toBe(date)
+ expect(plan.nextCutoff).toBe(proposal.choice.cutoff)
+ await expect(prepareBrowserRollover(partner,next)).rejects.toThrow('先に管理者')
+ await expect(prepareBrowserRollover(owner,cancelled)).rejects.toThrow('対象')
+ expect(await prepareBrowserRollover(owner,next)).toEqual({approved:true,alreadyApproved:false})
+ expect(await prepareBrowserRollover(owner,next)).toEqual({approved:true,alreadyApproved:true})
+ await assertFails(activateRolloverMigration(owner,next))
+ await prepareBrowserRollover(partner,next)
+ await activateRolloverMigration(owner,next)
+ expect((await readActiveCatalog(partner,(await getDocFromServer(lock)).data())).generations.at(-1)?.id).toBe(next)
+ expect((await readIndexedGenerationMonth(partner,'2026-05')).shared.slots.map(s=>s.date)).toEqual(['2026-05-01'])
+ const current=await readDailyTrial(owner,next)
+ await updateDailyTrial(owner,next,current.revisions,s=>({state:saveSlot(s,{...getSlot(s,date,'dinner'),recipeId:'natto-rice'})}))
+ expect(getSlot((await readDailyTrial(partner,next)).state,date,'dinner').recipeId).toBe('natto-rice')
+},90_000)

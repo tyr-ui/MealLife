@@ -1,4 +1,5 @@
 import { useEffect,useRef,useState } from 'react'
+import {RolloverProposal} from './RolloverPanel'
 import { createArchiveReadCache } from '../data/archiveReadCache'
 import { todayJst } from '../domain/dates'
 import { findRecipe,foods,mealLabels } from '../domain/catalog'
@@ -188,6 +189,7 @@ export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>voi
    {busy&&<p role="status">履歴を取得中…</p>}
    {issue&&<p className="notice error" role="alert">{issue}</p>}
   </section>
+  <RolloverProposal session={session} disabled={busy}/>
   <section className="panel">
    <details>
     <summary>正規化履歴の準備・容量比較（試験版）</summary>
