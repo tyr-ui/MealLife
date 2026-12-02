@@ -44,6 +44,7 @@ jobs:
     outputs:
       eligible: ${{ steps.guard.outputs.eligible }}
       base: ${{ steps.guard.outputs.base }}
+      approved_release: ${{ steps.guard.outputs.approved_release }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -86,6 +87,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           APPROVED_BASE: ${{ needs.auto-hosting-gate.outputs.base }}
+          APPROVED_RELEASE: ${{ needs.auto-hosting-gate.outputs.approved_release }}
         shell: bash
         run: |
           set -euo pipefail
@@ -93,5 +95,12 @@ jobs:
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')" == "$GITHUB_SHA" ]]
           [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/hosting-approved-base" --jq '.object.sha')" == "$APPROVED_BASE" ]]
+          if [[ -n "$APPROVED_RELEASE" ]]; then
+            [[ "$APPROVED_RELEASE" =~ ^[a-f0-9]{40}$ ]]
+            [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/hosting-approved-release" --jq '.object.sha')" == "$APPROVED_RELEASE" ]]
+            reviewed_tree="$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$APPROVED_RELEASE" --jq '.tree.sha')"
+            [[ "$reviewed_tree" =~ ^[a-f0-9]{40}$ ]]
+            [[ "$(git rev-parse HEAD^{tree})" == "$reviewed_tree" ]]
+          fi
       - name: Deploy static Hosting only
         run: npx --no-install firebase deploy --project meallife --config .firebase-auto-hosting.json --only hosting --non-interactive
