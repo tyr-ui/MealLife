@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { foods, type FoodId } from '../domain/catalog'
-import { formatDay, weekDates } from '../domain/dates'
+import { addDays, formatDay, weekDates } from '../domain/dates'
 import { addSnackPlans, canUseSnack, easyFoods, removeSnackPlan, repeatSnackDates, cancelFutureSnackPlans, type SnackPlan } from '../domain/snackPlans'
 import type { Member, State } from '../domain/state'
 import type { Commit } from '../data/useHousehold'
@@ -32,7 +32,9 @@ function SnackPlanForm({member,dates,today,commit}:{member:Member;dates:string[]
  const [issue,setIssue]=useState('')
  const [busy,setBusy]=useState(false)
  const [weeks,setWeeks]=useState(1)
- const [checked,setChecked]=useState(dates.filter(date=>date>=today))
+ const lastDay=addDays(today,90)
+ const selectableDays=dates.filter(date=>date>=today&&date<=lastDay)
+ const [checked,setChecked]=useState(selectableDays)
  const choices=easyFoods.filter(id=>canUseSnack(member,id))
  let expanded:string[]=[]
  try{expanded=repeatSnackDates(checked,weeks,today)}catch{/* invalid range */}
@@ -50,7 +52,13 @@ function SnackPlanForm({member,dates,today,commit}:{member:Member;dates:string[]
  return <form className="stacked-form" onSubmit={save}>
   <label>追加する食材<select value={food} disabled={busy} onChange={e=>setFood(e.currentTarget.value as FoodId|'')} required><option value="">選択する</option>{choices.map(id=><option key={id} value={id}>{foods[id].name}</option>)}</select></label>
   <label>1日当たりの可食部（g）<input type="number" required min={10} max={250} step={0.25} value={grams} disabled={busy} onChange={e=>setGrams(e.currentTarget.value)}/></label>
-  <fieldset disabled={busy}><legend>追加する日</legend>{dates.filter(date=>date>=today).map(date=><label key={date} className="check"><input type="checkbox" checked={checked.includes(date)} onChange={e=>{const selected=e.currentTarget.checked;setChecked(old=>selected?[...old,date]:old.filter(d=>d!==date))}}/>{formatDay(date,true)}</label>)}</fieldset>
+  <fieldset disabled={busy}><legend>追加する日</legend>
+   {selectableDays.length>0?<div className="button-row">
+    <button type="button" disabled={checked.length===selectableDays.length} onClick={()=>setChecked(selectableDays)}>この週をすべて選択</button>
+    <button type="button" disabled={checked.length===0} onClick={()=>setChecked([])}>選択をすべて解除</button>
+   </div>:<p>この週に追加できる日はありません。今日から90日以内の週を選んでください。</p>}
+   {selectableDays.map(date=><label key={date} className="check"><input type="checkbox" checked={checked.includes(date)} onChange={e=>{const selected=e.currentTarget.checked;setChecked(old=>selected?[...old,date]:old.filter(d=>d!==date))}}/>{formatDay(date,true)}</label>)}
+  </fieldset>
   <label>繰り返し期間<select value={weeks} disabled={busy} onChange={e=>setWeeks(Number(e.currentTarget.value))}>{[1,2,4,8,12].map(n=><option key={n} value={n}>{n}週間</option>)}</select></label>
   {checked.length>0&&!expanded.length&&<p>今日から90日以内に収まる期間を選択してください。</p>}
   <p>合計 {expanded.length}日 ／ {expanded.length*(Number(grams)||0)}g。期間終了後は自動延長しません。予定登録では在庫・実食記録を変更しません。</p>
