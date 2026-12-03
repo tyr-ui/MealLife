@@ -269,6 +269,31 @@ test('未保存の在庫を画面移動・編集切替・閉じる操作で保�
 })
 
 
+test('在庫検索で保存場所をまたぎ絞り込み、解除で元の一覧へ戻る', async ({ page }) => {
+  await page.getByRole('navigation').getByRole('button', { name: '冷蔵庫', exact: true }).click()
+  const add = page.getByRole('button', { name: '＋ 在庫追加', exact: true })
+  await add.click()
+  await page.getByRole('combobox', { name: '食材', exact: true }).selectOption('tomato')
+  await page.getByRole('combobox', { name: '保存場所', exact: true }).selectOption('冷凍')
+  await page.getByLabel('正味の数量（g）').fill('150')
+  await page.getByRole('button', { name: '在庫を保存', exact: true }).click()
+  const edit = page.getByRole('button', { name: 'トマトの在庫を編集', exact: true })
+  await expect(edit).toHaveCount(0)
+
+  const search = page.getByRole('searchbox', { name: '在庫の食材名を検索' })
+  await search.fill('  とまと  ')
+  await expect(edit).toBeVisible()
+  await expect(edit.locator('..')).toContainText('冷凍 ／ 150 g')
+  await edit.click()
+  await expect(page.getByLabel('正味の数量（g）')).toHaveValue('150')
+  await page.getByRole('button', { name: '閉じる', exact: true }).click()
+  await search.fill('存在しない食材')
+  await expect(page.getByText('一致する在庫はありません。')).toBeVisible()
+  await page.getByRole('button', { name: '在庫検索をクリア' }).click()
+  await expect(page.getByRole('group', { name: '保存場所' }).getByRole('button', { name: '冷蔵' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(edit).toHaveCount(0)
+})
+
 test('レシートの再抽出失敗・取消時に未保存の購入金額を保護する', async ({ page }) => {
   await page.getByRole('button', { name: '献立を開く' }).click()
   await page.getByLabel('主菜・一皿料理').selectOption('natto-rice')
