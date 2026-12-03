@@ -646,3 +646,15 @@ it('1食の組み合わせ提案は週間提案と同じ制約を使い、元の
  expect(proposeMenu(state,{...slot,people:{m1:{status:'out',servings:1},m2:{status:'out',servings:1}}},today)).toBeUndefined();
  expect(JSON.stringify({state,slot})).toBe(before);
 });
+
+it('買い物リストから実際の購入量・金額を登録し不足量を残す',()=>{
+ const original=dinner();
+ const item=shoppingList(original,monday,monday).find(x=>x.foodId==='rice')!;
+ const bought=recordPurchase(original,monday,monday,'rice',item.grams,uuid(1),timestamp,item.needed,{grams:100,spent:120});
+ expect(bought.lots.find(l=>l.id===uuid(1))).toMatchObject({grams:100,purchase:{grams:100,spent:120,storeId:null}});
+ expect(shoppingList(bought,monday,monday).find(x=>x.foodId==='rice')?.needed).toBe(item.needed-100);
+ expect(recordPurchase(bought,monday,monday,'rice',item.grams,uuid(1),timestamp,item.needed,{grams:100,spent:120})).toBe(bought);
+ expect(()=>recordPurchase(bought,monday,monday,'rice',item.grams,uuid(2),timestamp,item.needed,{grams:100,spent:120})).toThrow('不足量が変わりました');
+ for(const actual of [{grams:0,spent:null},{grams:0.1,spent:null},{grams:100,spent:-1},{grams:100,spent:1.5}])expect(()=>recordPurchase(original,monday,monday,'rice',item.grams,uuid(2),timestamp,item.needed,actual)).toThrow();
+ expect(original.lots).toHaveLength(0);
+});
