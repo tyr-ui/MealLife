@@ -1,3 +1,4 @@
+import {homeSections,normalizeOrder,type HomeSection} from './layoutPreferences'
 import { categoryLabels, combineMenu, componentCategories, findRecipe, foodIds, foods, foodSafetyReference, menuParts, meals, mealLabels, recipes, safetyNotes, type Meal, type Recipe } from '../domain/catalog'
 import { addDays, formatDay, weekDates } from '../domain/dates'
 import { finishCooking, shoppingList, undoCooking } from '../domain/inventory'
@@ -28,15 +29,16 @@ export function WeekNavigation({ week, shiftWeek }: { week: string; shiftWeek: (
   </div>
 }
 
-export function Home({ state, today, openPlan, openShopping, openStock }: Pick<ScreenProps, 'state' | 'today'> & {
+export function Home({ state, today, openPlan, openShopping, openStock, order }: Pick<ScreenProps, 'state' | 'today'> & {
   openPlan: (meal?: Meal, target?: 'recipe-instructions' | 'meal-record') => void
   openShopping: () => void
   openStock: () => void
+  order?: HomeSection[]
 }) {
   const todayMeals = meals.map((meal) => getSlot(state, today, meal))
     .filter((slot) => portions(state, slot).total || portions(state, slot).reserve || Object.keys(slot.people).length)
-  return <>
-    <section className="hero home-hero">
+  const sections={
+    hero:<section key="hero" className="hero home-hero">
       <p className="date-caption">{formatDay(today, true)}</p>
       <h1>今日の食卓</h1>
       <div className="home-actions">
@@ -44,8 +46,8 @@ export function Home({ state, today, openPlan, openShopping, openStock }: Pick<S
         <button type="button" onClick={openShopping}>今週の買い物</button>
         <button type="button" onClick={openStock}>在庫を確認</button>
       </div>
-    </section>
-    <section className="panel home-meals">
+    </section>,
+    meals:<section key="meals" className="panel home-meals">
       <h2>今日の食事</h2>
       {todayMeals.length === 0 && <p className="muted">今日の食事予定はありません。</p>}
       <ul className="clean-list">{todayMeals.map((slot) => {
@@ -63,10 +65,11 @@ export function Home({ state, today, openPlan, openShopping, openStock }: Pick<S
           </button>
         </li>
       })}</ul>
-    </section>
-    <HomeReminders state={state} today={today} openPlan={openPlan} openShopping={openShopping} openStock={openStock} />
-    <section className="panel home-notifications" aria-label="通知の設定"><CalendarReminders today={today}/></section>
-  </>
+    </section>,
+    reminders:<HomeReminders key="reminders" state={state} today={today} openPlan={openPlan} openShopping={openShopping} openStock={openStock} />,
+    notifications:<section key="notifications" className="panel home-notifications" aria-label="通知の設定"><CalendarReminders today={today}/></section>,
+  }
+  return <>{normalizeOrder(order,Object.keys(homeSections) as HomeSection[]).map(key=>sections[key])}</>
 }
 
 export function Plan({ state, commit, today, week, cloudMember, date, meal, selectDate, selectMeal, shiftWeek, openShopping }: ScreenProps & {
