@@ -5,7 +5,7 @@ import { stockGrams } from '../src/domain/units'
 import { targetDeviation, targetsSchema } from '../src/domain/targets'
 import { findRecipe, foodIds, recipes, safetyNotes, type FoodId } from "../src/domain/catalog"
 import { addDays, weekStarting } from '../src/domain/dates'
-import { finishCooking, recordPurchase, shoppingList, undoCooking } from '../src/domain/inventory'
+import { finishCooking, recordPurchase, shoppingList, shoppingListText, undoCooking } from '../src/domain/inventory'
 import { nutrientAmount, nutritionWeek, totalNutrient } from '../src/domain/nutrition'
 import { defaultState, getAttendance, getSlot, portions, saveSlot, stateSchema, type Lot, type State } from '../src/domain/state'
 import { availableRecipes, constraints, fillWeek, plannedRecipe, propose } from '../src/planner/planner'
@@ -614,8 +614,7 @@ it('外部検索は固定HTTPS検索先に入力語だけをエンコードし�
 });
 
 
-import { shoppingListText } from '../src/domain/inventory'
-test('コピー用買い物リストは売り場別で不足量・前週分・数量不明を明示する', () => {
+it('コピー用買い物リストは売り場別で不足量・前週分・数量不明を明示する', () => {
   const entries = [
     {foodId:'rice' as const, needed:200,previous:50,pack:150,packs:2,grams:300,unknown:false},
     {foodId:'natto' as const, needed:40,previous:0,pack:45,packs:1,grams:45,unknown:true},
