@@ -17,7 +17,10 @@ export function moveItem<T>(order:T[],key:T,direction:-1|1):T[]{
  const index=order.indexOf(key),next=index+direction
  if(index<0||next<0||next>=order.length)return order
  const result=[...order]
- ;[result[index],result[next]]=[result[next],result[index]]
+ const adjacent=result[next]
+ if(adjacent===undefined)return order
+ result[index]=adjacent
+ result[next]=key
  return result
 }
 const key=(scope:string)=>'meallife-layout-v1:'+scope
