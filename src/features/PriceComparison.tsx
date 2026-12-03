@@ -31,6 +31,8 @@ export function PriceComparison({ state, commit, week, today, needs, future }: S
   const storePending = useRef(false)
   const storeDirty = useRef(false)
   const [storeSaving, setStoreSaving] = useState(false)
+  const offerPending = useRef(false)
+  const [offerSaving, setOfferSaving] = useState(false)
   function changeStore(event: ChangeEvent<HTMLSelectElement>) {
     const input = event.currentTarget
     const next = input.value
@@ -110,6 +112,7 @@ export function PriceComparison({ state, commit, week, today, needs, future }: S
 
   async function saveOffer(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (offerPending.current) return
     setIssue('')
     const form = event.currentTarget
     const fields = new FormData(form)
@@ -120,12 +123,30 @@ export function PriceComparison({ state, commit, week, today, needs, future }: S
       checkedOn: fields.get('checkedOn'), until: fields.get('until') || null, source: fields.get('source') || null,
     })
     if (!item.success || item.data.checkedOn > today) return setIssue('量、税込価格、確認日、有効期限、参照URLを確認してください。')
-    const saved = await commit((latest) => {
-      const history = (latest.priceOffers ?? []).filter((offer) => !samePack(offer, item.data) || offer.checkedOn !== item.data.checkedOn)
-      if (history.length >= 600) throw new Error('価格履歴が上限に達しています。')
-      return { state: { ...latest, priceOffers: [...history, item.data] }, message: '販売価格を保存しました。' }
-    })
-    if (saved) form.reset()
+    const matches = (offer: Offer) => samePack(offer, item.data) && offer.checkedOn === item.data.checkedOn
+    const previous = offers.filter(matches)
+    if (previous.length) {
+      const labels = previous.map((offer) => money(offer.price) + (offer.confirmed ? '（確認済み）' : '（推定）')).join('、')
+      const next = money(item.data.price) + (item.data.confirmed ? '（確認済み）' : '（推定）')
+      if (!window.confirm('同じ店舗・食材・販売単位・確認日に ' + labels + ' の記録があります。' + next + ' で上書きしますか？')) return
+    }
+    offerPending.current = true
+    setOfferSaving(true)
+    try {
+      const saved = await commit((latest) => {
+        const current = latest.priceOffers ?? []
+        if (JSON.stringify(current.filter(matches)) !== JSON.stringify(previous)) {
+          throw new Error('同じ条件の販売価格が更新されました。再確認してください。')
+        }
+        const history = current.filter((offer) => !matches(offer))
+        if (history.length >= 600) throw new Error('価格履歴が上限に達しています。')
+        return { state: { ...latest, priceOffers: [...history, item.data] }, message: '販売価格を保存しました。' }
+      })
+      if (saved) form.reset()
+    } finally {
+      offerPending.current = false
+      setOfferSaving(false)
+    }
   }
 
   function resetFeedPreview() {
@@ -267,7 +288,7 @@ export function PriceComparison({ state, commit, week, today, needs, future }: S
           <label>販売価格の期限（任意）<input name="until" type="date" /></label>
           <label>価格の出典URL（任意）<input name="source" type="url" maxLength={2048} /></label>
           <p className="muted">商品・特売ページの実際のURLを登録してください。検索結果やトップページだけでは記録した価格の根拠にならない場合があります。</p>
-          <button type="submit">販売価格を保存</button>
+          <button type="submit" disabled={offerSaving}>{offerSaving ? '保存中…' : '販売価格を保存'}</button>
         </form>}
       {offers.length > 0 && <details>
         <summary>最近の価格履歴</summary>
