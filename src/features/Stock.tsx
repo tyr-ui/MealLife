@@ -48,10 +48,6 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek }:
           <p>不足 {item.needed} g{item.previous > 0 && `（前の週の不足 ${item.previous} g を含む）`} ／ {item.pack} g × {item.packs} パック</p>
           {item.unknown && <p className="notice">数量不明の在庫あり。購入前に確認してください。</p>}
         </div>
-        <button type="button" aria-label={foods[item.foodId].name + 'を購入済みにする'} onClick={() => void commit((latest) => ({
-          state: recordPurchase(latest, week, today, item.foodId, item.grams, crypto.randomUUID(), new Date().toISOString(), item.needed),
-          message: '購入分を概算の在庫として登録しました。',
-        }))}>購入済み</button>
         <ActualPurchase item={item} week={week} today={today} commit={commit}/>
       </li>)}</ul>
     </section>
@@ -65,30 +61,54 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek }:
 
 function ActualPurchase({item,week,today,commit}:{item:ReturnType<typeof shoppingList>[number];week:string;today:string;commit:ScreenProps['commit']}){
   const [busy,setBusy]=useState(false)
+  const [open,setOpen]=useState(false)
+  const [dirty,setDirty]=useState(false)
   const running=useRef(false)
   const details=useRef<HTMLDetailsElement>(null)
-  async function save(event:FormEvent<HTMLFormElement>){
-    event.preventDefault()
-    if(running.current)return
-    const form=event.currentTarget,fields=new FormData(form)
-    const grams=Number(fields.get('grams')),raw=String(fields.get('spent')??'').trim(),spent=raw===''?null:Number(raw)
+  async function save(grams?:number,spent?:number|null){
+    if(running.current)return false
     running.current=true;setBusy(true)
     const id=crypto.randomUUID(),at=new Date().toISOString()
     try{
-      const saved=await commit(latest=>({state:recordPurchase(latest,week,today,item.foodId,item.grams,id,at,item.needed,{grams,spent}),message:'実際の購入量・金額を登録しました。'}))
-      if(saved){form.reset();if(details.current)details.current.open=false}
+      return await commit(latest=>({
+        state:recordPurchase(latest,week,today,item.foodId,item.grams,id,at,item.needed,grams===undefined?undefined:{grams,spent:spent??null}),
+        message:grams===undefined?'購入分を概算の在庫として登録しました。':'実際の購入量・金額を登録しました。',
+      }))
     }finally{running.current=false;setBusy(false)}
   }
-  return <details className="actual-purchase" ref={details}><summary>実際の購入量・金額を入力</summary>
-    <form className="stacked-form" onSubmit={event=>void save(event)}>
-      <fieldset disabled={busy}>
-        <label>購入した可食部の量（g）<input name="grams" type="number" min="0.25" max="1000000" step="0.25" required inputMode="decimal" defaultValue={item.grams}/></label>
-        <label>支払った商品代（税込円・任意）<input name="spent" type="number" min="0" max="1000000" step="1" inputMode="numeric"/></label>
-        <p className="muted">購入量だけ在庫に加えます。不足が残る場合は買い物リストに残ります。商品代が不明なら空欄にしてください。</p>
-        <button type="submit">{busy?'登録中…':'入力した購入量で登録'}</button>
-      </fieldset>
-    </form>
-  </details>
+  function clear(form:HTMLFormElement){
+    form.reset()
+    setDirty(false)
+    if(details.current)details.current.open=false
+  }
+  async function submit(event:FormEvent<HTMLFormElement>){
+    event.preventDefault()
+    const form=event.currentTarget,fields=new FormData(form)
+    const grams=Number(fields.get('grams')),raw=String(fields.get('spent')??'').trim(),spent=raw===''?null:Number(raw)
+    if(await save(grams,spent))clear(form)
+  }
+  return <>
+    <button type="button" aria-label={foods[item.foodId].name + 'を購入済みにする'}
+      disabled={busy||open||dirty} onClick={()=>{
+        if(details.current?.open||dirty)return
+        void save()
+      }}>購入済み</button>
+    <details className="actual-purchase" ref={details} onToggle={event=>setOpen(event.currentTarget.open)}>
+      <summary>実際の購入量・金額を入力{dirty&&!open?'（未保存）':''}</summary>
+      <form className="stacked-form" onSubmit={event=>void submit(event)} onChange={event=>{
+        const fields=new FormData(event.currentTarget)
+        setDirty(String(fields.get('grams')??'')!==String(item.grams)||String(fields.get('spent')??'')!=='')
+      }}>
+        <fieldset disabled={busy}>
+          <label>購入した可食部の量（g）<input name="grams" type="number" min="0.25" max="1000000" step="0.25" required inputMode="decimal" defaultValue={item.grams}/></label>
+          <label>支払った商品代（税込円・任意）<input name="spent" type="number" min="0" max="1000000" step="1" inputMode="numeric"/></label>
+          <p className="muted">購入量だけ在庫に加えます。不足が残る場合は買い物リストに残ります。商品代が不明なら空欄にしてください。</p>
+          <button type="submit">{busy?'登録中…':'入力した購入量で登録'}</button>
+          {dirty&&<button type="button" onClick={event=>{if(event.currentTarget.form)clear(event.currentTarget.form)}}>入力を取り消す</button>}
+        </fieldset>
+      </form>
+    </details>
+  </>
 }
 
 function LotForm({ initial, packs, commit, done, cancel, dirty, onDirtyChange }: { initial?: Lot; packs: ScreenProps['state']['settings']['packs']; commit: ScreenProps['commit']; done: (lot:Lot) => void; cancel: () => void; dirty: boolean; onDirtyChange: (dirty:boolean)=>void }) {
