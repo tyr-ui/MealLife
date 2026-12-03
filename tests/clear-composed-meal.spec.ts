@@ -3,8 +3,8 @@ import { expect, test } from '@playwright/test'
 test('主菜を外す操作で、登録済みの主食も外すか確認する', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: '献立を開く' }).click()
-  const main = page.getByLabel('主菜・一皿料理', { exact: true })
-  const staple = page.getByLabel('主食', { exact: true })
+  const main = page.getByLabel('主菜・一皿料理')
+  const staple = page.getByLabel('主食')
   await main.selectOption('salmon-shio')
   await staple.selectOption('plain-rice')
   await expect(page.getByText(/合計19分/)).toBeVisible()
