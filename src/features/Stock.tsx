@@ -39,16 +39,16 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek }:
         {copyResult?.text === text && <p role="status">{copyResult.message}</p>}
         <p className="muted">コピー時点の内容です。購入済みの登録や他アプリへの自動送信は行いません。</p>
       </details>}
-      <ul className="clean-list">{items.map((item) => <li className="summary-row" key={item.foodId}>
+      <ul className="clean-list shopping-items">{items.map((item) => <li className="summary-row shopping-item" key={item.foodId}>
         <div><span className="eyebrow">{foods[item.foodId].aisle}</span><strong>{foods[item.foodId].name}</strong>
           <p>不足 {item.needed} g{item.previous > 0 && `（前の週の不足 ${item.previous} g を含む）`} ／ {item.pack} g × {item.packs} パック</p>
           {item.unknown && <p className="notice">数量不明の在庫あり。購入前に確認してください。</p>}
-          <ActualPurchase item={item} week={week} today={today} commit={commit}/>
         </div>
         <button type="button" aria-label={foods[item.foodId].name + 'を購入済みにする'} onClick={() => void commit((latest) => ({
           state: recordPurchase(latest, week, today, item.foodId, item.grams, crypto.randomUUID(), new Date().toISOString(), item.needed),
           message: '購入分を概算の在庫として登録しました。',
         }))}>購入済み</button>
+        <ActualPurchase item={item} week={week} today={today} commit={commit}/>
       </li>)}</ul>
     </section>
     <PriceComparison state={state} commit={commit} week={week} today={today} needs={items} future={shoppingList(state, addDays(week, 7), today)} />
@@ -75,7 +75,7 @@ function ActualPurchase({item,week,today,commit}:{item:ReturnType<typeof shoppin
       if(saved){form.reset();if(details.current)details.current.open=false}
     }finally{running.current=false;setBusy(false)}
   }
-  return <details ref={details}><summary>実際の購入量・金額を入力</summary>
+  return <details className="actual-purchase" ref={details}><summary>実際の購入量・金額を入力</summary>
     <form className="stacked-form" onSubmit={event=>void save(event)}>
       <fieldset disabled={busy}>
         <label>購入した可食部の量（g）<input name="grams" type="number" min="0.25" max="1000000" step="0.25" required inputMode="decimal" defaultValue={item.grams}/></label>
