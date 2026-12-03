@@ -51,3 +51,11 @@ export function recipeNameMatches(recipe:Recipe,raw:string){
  const haystack=[recipe.name,...(nameAliases[recipe.id]??[])].map(nameKey).join(' ')
  return words.every(word=>haystack.includes(word))
 }
+
+/** Search labels and known aliases in the food picker; selection still requires an exact catalog ID. */
+export function foodNameMatches(id:FoodId,raw:string){
+ const key=nameKey(raw)
+ if(!key)return true
+ const readings=id==='tofu'||id==='firmTofu'?['とうふ']:[]
+ return [foods[id].name,...(aliases[id]??[]),...readings].some(value=>nameKey(value).includes(key))
+}

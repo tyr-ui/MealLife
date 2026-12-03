@@ -3,7 +3,7 @@ import {foodIds,foods,type FoodId} from '../domain/catalog'
 import type {State,Slot} from '../domain/state'
 import {stockRecipeCandidates} from '../planner/stockFinder'
 import {totalNutrient,nutrientLabels} from '../domain/composition'
-import {parseRecipeQuery,queryMatches,proteinRank,recipeNameMatches,type RecipeQuery} from '../domain/recipeQuery'
+import {parseRecipeQuery,queryMatches,proteinRank,recipeNameMatches,foodNameMatches,type RecipeQuery} from '../domain/recipeQuery'
 export function StockFinder({state,slot,today,choose}:{state:State;slot:Slot;today:string;choose:(id:string,required:FoodId[],onlyStock:boolean,allowAlternatives:boolean,preferTimed:boolean,criteria?:RecipeQuery,name?:string)=>void}){
  const [required,setRequired]=useState<FoodId[]>([])
  const [query,setQuery]=useState('')
@@ -23,7 +23,7 @@ export function StockFinder({state,slot,today,choose}:{state:State;slot:Slot;tod
  const effectiveTimed=!effectiveStock&&(preferTimed||!!criteria?.preferTimed)
  const rows=show?stockRecipeCandidates(state,slot,today,effectiveFoods,effectiveStock,preferExpiry||!!criteria?.preferExpiry,allowAlternatives,effectiveTimed).filter(r=>recipeNameMatches(r.recipe,name)&&(!criteria||queryMatches(r.recipe,criteria))):[]
  if(criteria?.highProtein)rows.sort((a,b)=>a.dailyMissing-b.dailyMissing||proteinRank(b.recipe)-proteinRank(a.recipe))
- const options=foodIds().filter(id=>!required.includes(id)&&foods[id].name.normalize('NFKC').toLowerCase().includes(query.trim().normalize('NFKC').toLowerCase()))
+ const options=foodIds().filter(id=>!required.includes(id)&&foodNameMatches(id,query))
  const selected=(id:FoodId)=>{setRequired(old=>old.includes(id)?old:[...old,id]);setQuery('');setLimit(8)}
  const stocked=foodIds().filter(id=>!effectiveFoods.includes(id)&&state.lots.some(l=>l.foodId===id&&l.grams!==null&&l.grams>0&&(!l.expiry||l.expiry.date>=slot.date)))
  const reset=()=>{setRequired([]);setQuery('');setName('');setPhrase('');setCriteria(undefined);setOnlyStock(false);setPreferExpiry(false);setAllowAlternatives(false);setPreferTimed(false);setLimit(8)}
@@ -42,6 +42,7 @@ export function StockFinder({state,slot,today,choose}:{state:State;slot:Slot;tod
   </fieldset>
   {stocked.length>0&&<fieldset><legend>登録済みの食材から選ぶ</legend><p className="muted">数量・期限の登録値から選べます。先の献立への割当後の残量は下の料理候補で確認してください。</p><div className="button-row">{stocked.map(id=><button type="button" key={id} onClick={()=>selected(id)}>{foods[id].name} を使う</button>)}</div></fieldset>}
   <label>使いたい食材の検索<input value={query} onChange={e=>setQuery(e.currentTarget.value)} placeholder="例：鶏むね、キャベツ"/></label>
+  {query.trim()&&!options.length&&<p role="status">追加できる食材が見つかりません。食材名を変えてください。</p>}
   <label>使いたい食材（任意）<select value="" onChange={e=>{const id=options.find(x=>x===e.currentTarget.value);if(id)selected(id)}}><option value="">食材を追加</option>{options.map(id=><option key={id} value={id}>{foods[id].name}</option>)}</select></label>
   {required.map(id=><button key={id} type="button" onClick={()=>{setRequired(old=>old.filter(x=>x!==id));setLimit(8)}}>{foods[id].name} ×</button>)}
   <label className="check"><input type="checkbox" checked={allowAlternatives} onChange={e=>{setAllowAlternatives(e.currentTarget.checked);setLimit(8)}}/>似た食材を使う別の料理も探す</label>
