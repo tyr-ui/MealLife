@@ -306,3 +306,26 @@ test('1食の組み合わせ提案は料理を選択し固定中は実行でき�
  await suggest.click();
  await expect(primary).not.toHaveValue('');
 });
+
+test('登録済み食材を直接指定し料理検索条件を一括解除できる',async({page})=>{
+ await page.getByRole('button',{name:'冷蔵庫',exact:true}).click();
+ await page.getByRole('button',{name:/在庫追加/}).click();
+ await page.getByRole('combobox',{name:'食材',exact:true}).selectOption('egg');
+ await page.getByLabel('数量の単位').selectOption('個');
+ await page.getByLabel('正味の数量（個）').fill('3');
+ await page.getByLabel('1 個当たりの可食部（g）').fill('50');
+ await page.getByRole('button',{name:'在庫を保存'}).click();
+ await page.getByRole('button',{name:'献立',exact:true}).click();
+ await page.getByText('冷蔵庫・食材から料理を探す',{exact:true}).click();
+ const quick=page.getByRole('group',{name:'登録済みの食材から選ぶ'}).getByRole('button',{name:/を使う$/}).first();
+ const name=(await quick.innerText()).replace(/ を使う$/,'');
+ await quick.click();
+ await expect(page.getByRole('button',{name:name+' ×',exact:true})).toBeVisible();
+ await page.getByLabel('内蔵料理の名前').fill('架空');
+ await page.getByLabel('登録済みの在庫だけで作れる料理').check();
+ await page.getByRole('button',{name:'料理検索の条件をすべて解除'}).click();
+ await expect(page.getByLabel('内蔵料理の名前')).toHaveValue('');
+ await expect(page.getByLabel('登録済みの在庫だけで作れる料理')).not.toBeChecked();
+ await expect(page.getByRole('button',{name:name+' ×',exact:true})).toHaveCount(0);
+ await expect(quick).toBeVisible();
+});
