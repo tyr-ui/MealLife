@@ -48,6 +48,7 @@ export function PriceComparison({ state, commit, week, today, needs, future }: S
   }
   const [feedStore, setFeedStore] = useState('')
   const [feedText, setFeedText] = useState('')
+  const currentFeedText = useRef('')
   const [feedPreview, setFeedPreview] = useState<Offer[]>([])
   const [feedReviewed, setFeedReviewed] = useState(false)
   const [feedConfirmed, setFeedConfirmed] = useState(false)
@@ -149,6 +150,21 @@ export function PriceComparison({ state, commit, week, today, needs, future }: S
     }
   }
 
+  function replaceFeedText(text: string) {
+    currentFeedText.current = text
+    setFeedText(text)
+    resetFeedPreview()
+  }
+
+  function applyImportedFeed(text: string) {
+    const current = currentFeedText.current
+    if (current === text) return true
+    if (current.trim() && !window.confirm('JSON入力欄に未保存の内容があります。今回の取得・変換結果で置き換えますか？')) return false
+    replaceFeedText(text)
+    setIssue('')
+    return true
+  }
+
   function resetFeedPreview() {
     setFeedPreview([]); setFeedReviewed(false); setFeedConfirmed(false)
   }
@@ -169,7 +185,7 @@ export function PriceComparison({ state, commit, week, today, needs, future }: S
       if (feedPreview.some(o => o.storeId !== feedStore || !o.until || o.until < today)) throw new Error('対象店舗と有効期限を再確認してください。')
       return { state: { ...latest, priceOffers: appendOfferFeed(latest.priceOffers ?? [], feedPreview, feedConfirmed) }, message: '販売価格を一括保存しました。' }
     })
-    if (saved) { setFeedText(''); resetFeedPreview() }
+    if (saved) replaceFeedText('')
   }
 
   return <section className="panel">
@@ -305,9 +321,9 @@ export function PriceComparison({ state, commit, week, today, needs, future }: S
         <option value="">選択する</option>
         {stores.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
       </select></label>
-      {feedStore && <OfferFeedUrl key={feedStore} onText={text => { setFeedText(text); resetFeedPreview(); setIssue('') }} />}
-      {feedStore && <OfferTextImport key={feedStore + today} storeId={feedStore} today={today} onText={text => { setFeedText(text); resetFeedPreview(); setIssue('') }} />}
-      <label>JSONデータ<textarea rows={5} maxLength={100000} value={feedText} onChange={e => { setFeedText(e.currentTarget.value); resetFeedPreview() }} /></label>
+      {feedStore && <OfferFeedUrl key={feedStore} onText={applyImportedFeed} />}
+      {feedStore && <OfferTextImport key={feedStore + today} storeId={feedStore} today={today} onText={applyImportedFeed} />}
+      <label>JSONデータ<textarea rows={5} maxLength={100000} value={feedText} onChange={e => replaceFeedText(e.currentTarget.value)} /></label>
       <details><summary>形式と食材IDを確認</summary>
         <pre>{JSON.stringify([{ foodId: 'tofu', packGrams: 150, price: 98, available: true, checkedOn: today, until: today, source: 'https://example.com/' }], null, 2)}</pre>
         <p>上記は架空の価格・出典です。実データに置き換えてください。</p>

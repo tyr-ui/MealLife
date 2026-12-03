@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { fetchOfferFeed } from '../domain/offerFeedUrl'
 
-export function OfferFeedUrl({ onText }: { onText: (text: string) => void }) {
+export function OfferFeedUrl({ onText }: { onText: (text: string) => boolean }) {
   const [url, setUrl] = useState('')
   const [allowed, setAllowed] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -17,8 +17,9 @@ export function OfferFeedUrl({ onText }: { onText: (text: string) => void }) {
     try {
       const text = await fetchOfferFeed(url, task.signal)
       if (!task.signal.aborted) {
-        onText(text)
-        setIssue('取得しました。内容を確認してから登録してください。')
+        setIssue(onText(text)
+          ? '取得しました。内容を確認してから登録してください。'
+          : '入力済みのJSONを残しました。取得結果は反映していません。')
       }
     } catch (error) {
       if (!task.signal.aborted) setIssue(error instanceof Error ? error.message : '取得できませんでした。')
