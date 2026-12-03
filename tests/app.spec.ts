@@ -220,7 +220,7 @@ test('販売条件と実売価格を入力し、購入候補と購入実績を�
   await page.getByRole('button', { name: 'パックごはんを購入済みにする' }).click()
   await page.getByText('2026-11-23 パックごはん', { exact: true }).click()
   await page.getByLabel('実際に支払った商品代（税込円）').fill('168')
-  await page.getByLabel('購入先',{exact:true}).selectOption({label:'テスト店舗'})
+  await page.locator('form').filter({has:page.getByRole('button',{name:'購入実績を保存',exact:true})}).locator('select[name="store"]').selectOption({label:'テスト店舗'})
   await page.getByRole('button', { name: '購入実績を保存' }).click()
   await expect(page.getByText(/入力済みの食材支出 168円/)).toBeVisible()
   await page.getByText('共通家計簿へレシート情報を渡す',{exact:true}).click()
