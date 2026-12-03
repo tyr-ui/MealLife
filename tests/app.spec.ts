@@ -336,6 +336,11 @@ test('買い物リストで実際の購入量と金額を登録できる',async(
  await page.getByRole('button',{name:'買い物',exact:true}).click();
  const row=page.locator('li.summary-row').filter({has:page.getByRole('button',{name:'パックごはんを購入済みにする'})});
  await row.getByText('実際の購入量・金額を入力',{exact:true}).click();
+ await page.setViewportSize({width:320,height:700});
+ const layout=await row.evaluate(el=>{const detail=el.querySelector('.actual-purchase')!,input=detail.querySelector('input')!;return {fullWidth:detail.getBoundingClientRect().width>=el.getBoundingClientRect().width-2,inputWidth:input.getBoundingClientRect().width,overflow:document.documentElement.scrollWidth>innerWidth}});
+ expect(layout.fullWidth).toBe(true);
+ expect(layout.inputWidth).toBeGreaterThan(200);
+ expect(layout.overflow).toBe(false);
  await row.getByLabel('購入した可食部の量（g）').fill('100');
  await row.getByLabel('支払った商品代（税込円・任意）').fill('120');
  await row.getByRole('button',{name:'入力した購入量で登録'}).click();

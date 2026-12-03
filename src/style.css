@@ -175,3 +175,12 @@ label:has(> input[type="checkbox"]) { min-height: 44px; }
 
 /* Keep the focused inventory editing panel clear of the sticky header. */
 .panel[tabindex="-1"] { scroll-margin-top: 4rem; }
+
+/* Shopping: retain one-tap purchase, give the expanded form the entire row. */
+.shopping-item { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:.4rem .65rem; }
+.shopping-item > button { max-width:none; white-space:nowrap; }
+.shopping-item > .actual-purchase { grid-column:1 / -1; min-width:0; margin:0; }
+.actual-purchase > summary { color:var(--green); font-size:.9rem; padding-block:.5rem; }
+.actual-purchase[open] { border:1px solid var(--line); border-radius:10px; padding:.4rem .65rem; }
+.actual-purchase fieldset { border:0; padding:0; margin:0; display:grid; gap:.65rem; }
+.actual-purchase button[type="submit"] { width:100%; background:var(--green); color:#fff; border-color:var(--green); }
