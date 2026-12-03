@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { foodIds, foods, type FoodId } from '../domain/catalog'
 import { addDays } from '../domain/dates'
 import { compareAdvancePurchase, compareBaskets, isShelfStaple, offerSchema, pricesWithHistory, storeSchema, type Offer, type BasketPriority } from '../domain/pricing'
@@ -10,7 +10,6 @@ import { leafletDirectory, purchaseSearchUrl, registeredPriceUrl } from '../doma
 
 const number = (fields: FormData, name: string) => Number(fields.get(name) || 0)
 const money = (value: number) => value.toLocaleString('ja-JP') + '円'
-const storeFormSignature = (form: HTMLFormElement) => JSON.stringify(Array.from(new FormData(form).entries()))
 const storeFields = {
   minimum: '最低注文額（円）',
   deliveryFee: '送料（円）',
@@ -29,24 +28,21 @@ export function PriceComparison({ state, commit, week, today, needs, future }: S
   const stores = state.stores ?? []
   const offers = state.priceOffers ?? []
   const [editing, setEditing] = useState('')
-  const storeForm = useRef<HTMLFormElement | null>(null)
-  const storeBaseline = useRef('')
   const storePending = useRef(false)
+  const storeDirty = useRef(false)
   const [storeSaving, setStoreSaving] = useState(false)
-  const rememberStoreForm = useCallback((form: HTMLFormElement | null) => {
-    storeForm.current = form
-    storeBaseline.current = form ? storeFormSignature(form) : ''
-  }, [])
   function changeStore(event: ChangeEvent<HTMLSelectElement>) {
     const input = event.currentTarget
-    if (storePending.current || (storeForm.current &&
-        storeFormSignature(storeForm.current) !== storeBaseline.current &&
+    const next = input.value
+    if (next === editing) return
+    if (storePending.current || (storeDirty.current &&
         !window.confirm('未保存の店舗条件があります。破棄して別の店舗に切り替えますか？'))) {
       input.value = editing
       return
     }
+    storeDirty.current = false
     setIssue('')
-    setEditing(input.value)
+    setEditing(next)
   }
   const [feedStore, setFeedStore] = useState('')
   const [feedText, setFeedText] = useState('')
@@ -103,7 +99,7 @@ export function PriceComparison({ state, commit, week, today, needs, future }: S
       })
       if (saved) {
         form.reset()
-        if (storeForm.current === form) storeBaseline.current = storeFormSignature(form)
+        storeDirty.current = false
         setEditing('')
       }
     } finally {
@@ -237,7 +233,7 @@ export function PriceComparison({ state, commit, week, today, needs, future }: S
         <option value="">新しい購入先</option>
         {stores.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
       </select></label>
-      <form className="stacked-form" key={JSON.stringify(store)} ref={rememberStoreForm} onSubmit={(event) => void saveStore(event)}>
+      <form className="stacked-form" key={JSON.stringify(store)} onChange={()=>{storeDirty.current=true}} onSubmit={(event) => void saveStore(event)}>
         <label>店舗・ネットスーパー名<input name="name" required maxLength={50} defaultValue={store?.name} /></label>
         <label>購入方法<select name="channel" defaultValue={store?.channel ?? 'store'}>
           <option value="store">実店舗</option><option value="delivery">配送</option>

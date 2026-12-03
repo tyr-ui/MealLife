@@ -13,6 +13,7 @@ test('店舗を切り替える前に未保存の送料と名称を保護する',
   await shipping.fill('250')
   await page.getByRole('button',{name:'店舗条件を保存'}).click()
   await expect(store.getByRole('option',{name:'架空店舗A'})).toHaveCount(1)
+  await expect(name).toHaveValue('')
   await store.selectOption({label:'架空店舗A'})
   const storeId=await store.inputValue()
   await expect(shipping).toHaveValue('250')
