@@ -91,11 +91,15 @@ function ActualPurchase({item,week,today,commit}:{item:ReturnType<typeof shoppin
   </details>
 }
 
-function LotForm({ initial, commit, done, cancel, dirty, onDirtyChange }: { initial?: Lot; commit: ScreenProps['commit']; done: () => void; cancel: () => void; dirty: boolean; onDirtyChange: (dirty:boolean)=>void }) {
+function LotForm({ initial, packs, commit, done, cancel, dirty, onDirtyChange }: { initial?: Lot; packs: ScreenProps['state']['settings']['packs']; commit: ScreenProps['commit']; done: () => void; cancel: () => void; dirty: boolean; onDirtyChange: (dirty:boolean)=>void }) {
   const [issue, setIssue] = useState('')
   const [foodId, setFood] = useState(initial?.foodId ?? 'rice')
   const [location, setLocation] = useState<string>(initial?.location ?? foods[foodId].location)
   const [unit, setUnit] = useState<StockUnit>('g')
+  const quantityInput=useRef<HTMLInputElement>(null)
+  const measuredInput=useRef<HTMLInputElement>(null)
+  const packPreset=useRef(false)
+  const pack= packs[foodId] ?? foods[foodId].pack
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -146,18 +150,28 @@ function LotForm({ initial, commit, done, cancel, dirty, onDirtyChange }: { init
     {dirty&&<p className="muted" role="status">未保存の在庫入力があります。</p>}
     <label>食材<select value={foodId} disabled={!!initial} onChange={(event) => {
       const next = foodIds().find((food) => food === event.currentTarget.value)
-      if (next) { setFood(next); setLocation(foods[next].location) }
+      if (next) {
+        if(packPreset.current&&quantityInput.current){quantityInput.current.value='';packPreset.current=false}
+        setFood(next); setLocation(foods[next].location)
+      }
     }}>{foodIds().map((food) => <option key={food} value={food}>{foods[food].name}</option>)}</select></label>
     <p className="muted">{foods[foodId].basis}。数量が分からない場合は空欄にします。</p>
     <label>数量の単位<select value={unit} onChange={(event) => {
       const next = stockUnits.find((value) => value === event.currentTarget.value)
-      if (next) setUnit(next)
+      if (next) {packPreset.current=false;setUnit(next)}
     }}>{stockUnits.map((value) => <option key={value}>{value}</option>)}</select></label>
-    <label>正味の数量（{unit}）<input key={unit} type="number" name="grams" min="0" max="1000000"
+    <label>正味の数量（{unit}）<input ref={quantityInput} onChange={()=>{packPreset.current=false}} key={unit} type="number" name="grams" min="0" max="1000000"
       step={unit === 'g' ? '0.25' : 'any'} inputMode="decimal" defaultValue={unit === 'g' ? initial?.grams ?? '' : ''} /></label>
+    {!initial&&unit==='g'&&<button type="button" onClick={()=>{
+      if(!quantityInput.current)return
+      quantityInput.current.value=String(pack)
+      if(measuredInput.current)measuredInput.current.checked=false
+      packPreset.current=true
+      onDirtyChange(true)
+    }}>1パックの目安を入力（{pack} g）</button>}
     {unit === 'ml' && foodId === 'oil' ? <p className="muted">オリーブ油100 mlを91 gとして換算します（文部科学省成分表）。</p> :
       unit !== 'g' && <label>1 {unit}当たりの可食部（g）<input type="number" name="gramsPerUnit" min="0.01" max="1000000" step="any" inputMode="decimal" /></label>}
-    <label className="check"><input type="checkbox" name="measured" defaultChecked={initial?.measured} /> 実測した量</label>
+    <label className="check"><input ref={measuredInput} type="checkbox" name="measured" defaultChecked={initial?.measured} /> 実測した量</label>
     <label>保存場所<select value={location} onChange={(event) => setLocation(event.currentTarget.value)}>
       {locations.map((place) => <option key={place}>{place}</option>)}
     </select></label>
@@ -250,7 +264,7 @@ export function Stock({ state, commit, today, dirty, onDirtyChange }: ScreenProp
     {edit && <section className="panel" ref={editPanel} tabIndex={-1}>
       <h2>{edit === 'new' ? '在庫を追加' : '在庫を編集'}</h2>
       <LotForm key={edit === 'new' ? edit : edit.id} initial={edit === 'new' ? undefined : edit}
-        commit={commit} dirty={dirty} onDirtyChange={onDirtyChange} done={closeEditor} cancel={cancelEditor} />
+        packs={state.settings.packs} commit={commit} dirty={dirty} onDirtyChange={onDirtyChange} done={closeEditor} cancel={cancelEditor} />
     </section>}
   </>
 }

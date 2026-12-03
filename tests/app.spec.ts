@@ -381,3 +381,26 @@ test('買い物リストは1タップでコピーし失敗時だけ手動コピ�
  await expect(manual).toHaveValue(/パックごはん/);
  await expect(page.getByRole('button',{name:'パックごはんを購入済みにする'})).toBeVisible();
 });
+
+test('在庫のパック目安を1タップ入力し食材変更時の誤登録を防ぐ',async({page})=>{
+ await page.getByRole('button',{name:'冷蔵庫',exact:true}).click();
+ await page.getByRole('button',{name:/在庫追加/}).click();
+ const food=page.getByRole('combobox',{name:'食材',exact:true});
+ const qty=page.getByLabel('正味の数量（g）');
+ const measured=page.getByRole('checkbox',{name:'実測した量'});
+ const preset=page.getByRole('button',{name:/1パックの目安を入力/});
+ await food.selectOption('egg');
+ await measured.check();
+ await preset.click();
+ const eggAmount=(await preset.innerText()).match(/（(\d+) g）/)?.[1];
+ expect(Number(eggAmount)).toBeGreaterThan(0);
+ await expect(qty).toHaveValue(eggAmount!);
+ await expect(measured).not.toBeChecked();
+ await food.selectOption('rice');
+ await expect(qty).toHaveValue('');
+ await food.selectOption('egg');
+ await preset.click();
+ await expect(qty).toHaveValue(eggAmount!);
+ await page.getByRole('button',{name:'在庫を保存'}).click();
+ await expect(page.getByText(eggAmount+' g（概算）',{exact:true})).toBeVisible();
+});
