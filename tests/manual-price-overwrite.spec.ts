@@ -1,0 +1,43 @@
+import { expect, test } from '@playwright/test'
+
+test('同じ価格記録を上書きする前に、確認済みから推定への変更を確認する', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: '買い物', exact: true }).click()
+  await page.getByText('店舗・配送条件を管理', { exact: true }).click()
+  await page.getByLabel('店舗・ネットスーパー名').fill('回帰テスト店舗')
+  await page.getByRole('button', { name: '店舗条件を保存' }).click()
+  await expect(page.getByText('店舗の条件を保存しました。')).toBeVisible()
+
+  await page.getByText('販売価格を登録', { exact: true }).click()
+  const pack = page.getByLabel('販売単位の可食部（g）')
+  const price = page.getByLabel('販売単位の税込価格（円）')
+  const confirmed = page.getByRole('checkbox', { name: '表示・店頭・レシートで価格を確認済み' })
+  const save = page.getByRole('button', { name: '販売価格を保存' })
+  await pack.fill('150')
+  await price.fill('128')
+  await confirmed.check()
+  await save.click()
+  await expect(price).toHaveValue('')
+  await page.getByText('最近の価格履歴', { exact: true }).click()
+  const oldPrice = page.getByText(/回帰テスト店舗 .*150 g／128円（確認済み）/)
+  const newPrice = page.getByText(/回帰テスト店舗 .*150 g／98円（推定）/)
+  await expect(oldPrice).toBeVisible()
+
+  await pack.fill('150')
+  await price.fill('98')
+  await expect(confirmed).not.toBeChecked()
+  page.once('dialog', async dialog => {
+    expect(dialog.message()).toContain('128円（確認済み）')
+    expect(dialog.message()).toContain('98円（推定）')
+    await dialog.dismiss()
+  })
+  await save.click()
+  await expect(price).toHaveValue('98')
+  await expect(oldPrice).toBeVisible()
+  await expect(newPrice).toHaveCount(0)
+
+  page.once('dialog', dialog => dialog.accept())
+  await save.click()
+  await expect(newPrice).toBeVisible()
+  await expect(oldPrice).toHaveCount(0)
+})
