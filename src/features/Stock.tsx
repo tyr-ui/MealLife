@@ -13,7 +13,7 @@ import { UsageInsights } from './UsageInsights'
 import { PackUseUpPlanner } from './PackUseUpPlanner'
 import { WeeklySnackPlans } from './WeeklySnackPlans'
 
-export function Shopping({ state, commit, week, today, cloudMember, shiftWeek }: ScreenProps & { shiftWeek: (days: number) => void }) {
+export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, onPurchaseDirtyChange }: ScreenProps & { shiftWeek: (days: number) => void; onPurchaseDirtyChange: (dirty: boolean) => void }) {
   const items = shoppingList(state, week, today)
   const text = shoppingListText(items, week, today)
   const [copyResult, setCopyResult] = useState<{ text: string; message: string } | null>(null)
@@ -22,7 +22,8 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek }:
   const markPurchaseDraft = useCallback((key: string, dirty: boolean) => {
     if(dirty)purchaseDrafts.current.add(key)
     else purchaseDrafts.current.delete(key)
-  }, [])
+    onPurchaseDirtyChange(purchaseDrafts.current.size>0)
+  }, [onPurchaseDirtyChange])
   function changeShoppingWeek(days: number) {
     if(purchaseDrafts.current.size && !window.confirm('未保存の購入量・金額があります。破棄して別の週を表示しますか？'))return
     shiftWeek(days)
