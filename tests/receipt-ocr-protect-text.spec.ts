@@ -1,9 +1,20 @@
 import { expect, test } from '@playwright/test'
 
 test('画像OCRを拒否した場合や読み取り中に変更したレシート文字は失われない', async ({ page }) => {
-  await page.route('**/ocr/tesseract.min.js', route => route.fulfill({
-    contentType: 'application/javascript',
-    body: "window.Tesseract = {createWorker: async () => ({recognize: () => new Promise(resolve => { window.finishReceiptOcr = () => { delete window.finishReceiptOcr; resolve({data:{text:'豆腐 298円'}}); }; }), terminate: async () => {}})};",
+  await page.addInitScript(() => {
+    Reflect.set(window,'Tesseract',{createWorker:async()=>({
+      recognize:()=>new Promise(resolve=>{
+        Reflect.set(window,'finishReceiptOcr',()=>{
+          Reflect.deleteProperty(window,'finishReceiptOcr')
+          resolve({data:{text:'豆腐 298円'}})
+        })
+      }),
+      terminate:async()=>{},
+    })})
+  })
+  await page.route('**/ocr/tesseract.min.js',route=>route.fulfill({
+    contentType:'application/javascript',
+    body:'/* worker API already installed by the test */',
   }))
   await page.goto('/')
   await page.getByRole('button',{name:'買い物',exact:true}).click()
@@ -21,10 +32,12 @@ test('画像OCRを拒否した場合や読み取り中に変更したレシー�
   await expect(raw).toHaveValue(original)
   await expect(read).toBeEnabled()
 
-  const waitForOcr=()=>page.waitForFunction(()=>typeof Reflect.get(window,'finishReceiptOcr')==='function')
+  const waitForOcr=()=>expect.poll(()=>page.evaluate(()=>typeof Reflect.get(window,'finishReceiptOcr'))).toBe('function')
   const finishOcr=()=>page.evaluate(()=>Reflect.get(window,'finishReceiptOcr')())
-  page.once('dialog',dialog=>dialog.accept())
+  // Leave only the final retry to exercise acceptance of replacement.
+  await raw.fill('')
   await read.click()
+  await expect(page.getByText('文字認識中。端末や通信状況によって時間がかかります。')).toBeVisible()
   await waitForOcr()
   await raw.fill('読み取り中に追記した豆腐 150円')
   await finishOcr()
