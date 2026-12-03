@@ -13,7 +13,7 @@ import { UsageInsights } from './UsageInsights'
 import { PackUseUpPlanner } from './PackUseUpPlanner'
 import { WeeklySnackPlans } from './WeeklySnackPlans'
 
-export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, onPurchaseDirtyChange }: ScreenProps & { shiftWeek: (days: number) => void; onPurchaseDirtyChange: (dirty: boolean) => void }) {
+export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, onPurchaseDirtyChange, onPricingDirtyChange }: ScreenProps & { shiftWeek: (days: number) => void; onPurchaseDirtyChange: (dirty: boolean) => void; onPricingDirtyChange: (dirty: boolean) => void }) {
   const items = shoppingList(state, week, today)
   const text = shoppingListText(items, week, today)
   const [copyResult, setCopyResult] = useState<{ text: string; message: string } | null>(null)
@@ -62,7 +62,7 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, o
         <ActualPurchase key={week} item={item} week={week} today={today} commit={commit} onDraftChange={markPurchaseDraft}/>
       </li>)}</ul>
     </section>
-    <PriceComparison state={state} commit={commit} week={week} today={today} needs={items} future={shoppingList(state, addDays(week, 7), today)} />
+    <PriceComparison state={state} commit={commit} week={week} today={today} needs={items} future={shoppingList(state, addDays(week, 7), today)} onPricingDirtyChange={onPricingDirtyChange} />
     <PackUseUpPlanner state={state} today={today} week={week} commit={commit}/>
     <WeeklySnackPlans state={state} commit={commit} week={week} today={today} cloudMember={cloudMember}/>
     <PurchaseHistory state={state} commit={commit} week={week} />
