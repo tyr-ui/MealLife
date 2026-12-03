@@ -22,7 +22,7 @@ test('参照レシピの材料下書きは閉じる・切替・削除を取り�
     await recipes.getByRole('button',{name:'＋ 参照レシピの材料を登録'}).click()
     await title.fill(name)
     await recipes.getByLabel('レシピの参照URL').fill('https://example.com/made-up')
-    await recipes.getByLabel('食材',{exact:true}).selectOption('tomato')
+    await recipes.getByRole('group',{name:'材料 1',exact:true}).getByRole('combobox').selectOption('tomato')
     await weight.fill('120')
     await recipes.getByRole('button',{name:'材料の下書きを保存',exact:true}).click()
     await expect(title).toHaveCount(0)
