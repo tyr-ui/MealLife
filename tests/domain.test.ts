@@ -612,3 +612,19 @@ it('外部検索は固定HTTPS検索先に入力語だけをエンコードし�
  expect(links).toHaveLength(6)
  for(const link of links){const url=new URL(link.url);expect(url.origin).toBe('https://www.google.com');expect(url.pathname).toBe('/search');expect(url.searchParams.get('q')).toBe('豚肉 キャベツ & 時短 レシピ'+(link.domain?' site:'+link.domain:''));expect([...url.searchParams.keys()]).toEqual(['q'])}
 });
+
+
+import { shoppingListText } from '../src/domain/inventory'
+test('コピー用買い物リストは売り場別で不足量・前週分・数量不明を明示する', () => {
+  const entries = [
+    {foodId:'rice' as const, needed:200,previous:50,pack:150,packs:2,grams:300,unknown:false},
+    {foodId:'natto' as const, needed:40,previous:0,pack:45,packs:1,grams:45,unknown:true},
+  ]
+  const before = JSON.stringify(entries)
+  const text = shoppingListText(entries,'2026-11-23','2026-11-23')
+  expect(text).toContain('2026-11-23〜2026-11-29')
+  expect(text).toContain('150 g × 2（不足 200 g、前週分 50 gを含む）')
+  expect(text).toContain('45 g × 1（不足 40 g） ※数量不明の在庫あり・購入前に確認')
+  expect(text).toContain('【')
+  expect(JSON.stringify(entries)).toBe(before)
+})

@@ -60,6 +60,20 @@ export function shoppingList(state: State, start: string, today: string) {
   }).sort((a, b) => foods[a.foodId].aisle.localeCompare(foods[b.foodId].aisle, 'ja'))
 }
 
+/** A read-only snapshot for copying into a phone's notes or messages. */
+export function shoppingListText(items: ReturnType<typeof shoppingList>, week: string, today: string) {
+  const groups = new Map<string, string[]>()
+  for (const item of items) {
+    const food = foods[item.foodId]
+    const lines = groups.get(food.aisle) ?? []
+    lines.push(`□ ${food.name}：${item.pack} g × ${item.packs}（不足 ${item.needed} g${item.previous > 0 ? '、前週分 '+item.previous+' gを含む' : ''}）${item.unknown ? ' ※数量不明の在庫あり・購入前に確認' : ''}`)
+    groups.set(food.aisle, lines)
+  }
+  return [`買い物リスト（${week}〜${addDays(week, 6)}／作成日 ${today}）`,
+    '可食部換算の目安。購入前に最新の在庫・献立を確認。',
+    ...Array.from(groups, ([aisle, lines]) => ['【'+aisle+'】', ...lines].join('\n'))].join('\n')
+}
+
 export function recordPurchase(state: State, start: string, today: string, foodId: FoodId, expectedGrams: number, id: string, at: string, expectedShortfall?: number) {
   if (state.lots.some((lot) => lot.id === id)) return state
   const item = shoppingList(state, start, today).find((item) => item.foodId === foodId)
