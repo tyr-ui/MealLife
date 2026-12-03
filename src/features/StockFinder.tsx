@@ -24,7 +24,9 @@ export function StockFinder({state,slot,today,choose}:{state:State;slot:Slot;tod
  const rows=show?stockRecipeCandidates(state,slot,today,effectiveFoods,effectiveStock,preferExpiry||!!criteria?.preferExpiry,allowAlternatives,effectiveTimed).filter(r=>recipeNameMatches(r.recipe,name)&&(!criteria||queryMatches(r.recipe,criteria))):[]
  if(criteria?.highProtein)rows.sort((a,b)=>a.dailyMissing-b.dailyMissing||proteinRank(b.recipe)-proteinRank(a.recipe))
  const options=foodIds().filter(id=>!required.includes(id)&&foods[id].name.normalize('NFKC').toLowerCase().includes(query.trim().normalize('NFKC').toLowerCase()))
- const selected=(id:FoodId)=>{setRequired(old=>[...old,id]);setQuery('');setLimit(8)}
+ const selected=(id:FoodId)=>{setRequired(old=>old.includes(id)?old:[...old,id]);setQuery('');setLimit(8)}
+ const stocked=foodIds().filter(id=>!effectiveFoods.includes(id)&&state.lots.some(l=>l.foodId===id&&l.grams!==null&&l.grams>0&&(!l.expiry||l.expiry.date>=slot.date)))
+ const reset=()=>{setRequired([]);setQuery('');setName('');setPhrase('');setCriteria(undefined);setOnlyStock(false);setPreferExpiry(false);setAllowAlternatives(false);setPreferTimed(false);setLimit(8)}
  return <details onToggle={e=>setShow(e.currentTarget.open)}>
   <summary>冷蔵庫・食材から料理を探す</summary>
   <p className="muted">登録済みの在庫と、選択した食材を使う主菜・一皿料理を表示します。対象日時より前の未調理献立への割当を差し引き、期限切れや量が不明な在庫は充足として数えません。調味料も対象です。</p>
@@ -38,6 +40,7 @@ export function StockFinder({state,slot,today,choose}:{state:State;slot:Slot;tod
   <div className="button-row"><button type="button" disabled={!recognized||!!parsed.unknown} onClick={()=>{setCriteria(parsed);setLimit(8)}}>認識した条件で検索</button><button type="button" onClick={()=>{setPhrase('');setCriteria(undefined);setLimit(8)}}>文章条件を解除</button></div>
   {criteria&&<p>文章条件を適用中。手動条件と組み合わせます。変更後は再度検索ボタンを押してください。</p>}
   </fieldset>
+  {stocked.length>0&&<fieldset><legend>登録済みの食材から選ぶ</legend><p className="muted">数量・期限の登録値から選べます。先の献立への割当後の残量は下の料理候補で確認してください。</p><div className="button-row">{stocked.map(id=><button type="button" key={id} onClick={()=>selected(id)}>{foods[id].name} を使う</button>)}</div></fieldset>}
   <label>使いたい食材の検索<input value={query} onChange={e=>setQuery(e.currentTarget.value)} placeholder="例：鶏むね、キャベツ"/></label>
   <label>使いたい食材（任意）<select value="" onChange={e=>{const id=options.find(x=>x===e.currentTarget.value);if(id)selected(id)}}><option value="">食材を追加</option>{options.map(id=><option key={id} value={id}>{foods[id].name}</option>)}</select></label>
   {required.map(id=><button key={id} type="button" onClick={()=>{setRequired(old=>old.filter(x=>x!==id));setLimit(8)}}>{foods[id].name} ×</button>)}
@@ -47,6 +50,7 @@ export function StockFinder({state,slot,today,choose}:{state:State;slot:Slot;tod
   <label className="check"><input type="checkbox" checked={preferTimed} disabled={onlyStock} onChange={e=>{setPreferTimed(e.currentTarget.checked);setLimit(8)}}/>期限付きの確認済み価格で買い足せる料理</label>
   <p className="muted">「買い物」で登録した今日有効な販売価格を使います。有効期限だけでは特売とは断定しません。以前の同店・同量の確認済み価格がある場合だけ差額を表示します。購入日が後日なら価格を再確認してください。</p>
   <label className="check"><input type="checkbox" checked={preferExpiry} onChange={e=>{setPreferExpiry(e.currentTarget.checked);setLimit(8)}}/>期限が近い食材を優先</label>
+  <button type="button" onClick={reset}>料理検索の条件をすべて解除</button>
   <p>{rows.length}件の候補（栄養上限・既存の食事条件を確認し、未知の栄養量が少ない順。{preferExpiry?'対象日から2日後までの期限がある在庫の使用量を優先':'買い足し品目が少ない順'}）</p>
   {!rows.length&&<p className="muted">候補がありません。食材指定や在庫条件を見直してください。アレルギー等の条件は自動で緩和しません。</p>}
   {rows.slice(0,limit).map(row=><article className="panel" key={row.recipe.id}><strong>{row.recipe.name}</strong><p>目安 {row.recipe.minutes}分 ／ 買い足し・量確認 {row.missing.length}品目</p>{row.urgentUsed>0&&<p>期限が近い在庫の使用見込み：{row.urgentUsed} g</p>}
