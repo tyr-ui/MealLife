@@ -14,6 +14,7 @@ const purchaseDate = (lot: Lot) => japaneseDate.format(new Date(lot.at))
 
 export function PurchaseHistory({ state, week, commit }: Pick<ScreenProps, 'state' | 'week' | 'commit'>) {
   const [ocrText, setOcrText] = useState('')
+  const [analysedText, setAnalysedText] = useState('')
   const [candidates, setCandidates] = useState<ReceiptCandidate[]>([])
   const [ocrIssue, setOcrIssue] = useState('')
   const [drafts, setDrafts] = useState<Record<string, { amount: string; line?: number }>>({})
@@ -21,9 +22,10 @@ export function PurchaseHistory({ state, week, commit }: Pick<ScreenProps, 'stat
   function clearOcr() {
     if ((ocrText.trim() || candidates.length || Object.keys(drafts).length) &&
         !window.confirm('認識内容と未保存の金額入力を消去しますか？')) return
-    setOcrText(''); setCandidates([]); setOcrIssue(''); setDrafts({})
+    setOcrText(''); setAnalysedText(''); setCandidates([]); setOcrIssue(''); setDrafts({})
   }
   function analyse() {
+    if (!ocrText.trim() || ocrText === analysedText) return
     setOcrIssue('')
     try {
       const parsed = parseReceiptText(ocrText)
@@ -35,7 +37,7 @@ export function PurchaseHistory({ state, week, commit }: Pick<ScreenProps, 'stat
           !window.confirm('現在の認識候補と未保存の金額入力を破棄し、新しい候補に置き換えますか？')) return
       setCandidates(parsed)
       setDrafts({})
-      setOcrText('')
+      setAnalysedText(ocrText)
     } catch (error) { setOcrIssue(error instanceof Error ? error.message : '認識テキストを確認してください。') }
   }
   const records = state.lots.filter((lot) => lot.source === 'purchase' && purchaseDate(lot) >= week && purchaseDate(lot) <= end)
@@ -67,7 +69,8 @@ export function PurchaseHistory({ state, week, commit }: Pick<ScreenProps, 'stat
       <p><a href="https://support.apple.com/ja-jp/120004" target="_blank" rel="noreferrer">Apple公式の操作方法</a></p>
       <ReceiptImageOcr onText={text => { setOcrText(text); setOcrIssue('') }} />
       <label>商品名と金額の認識テキスト<textarea rows={5} maxLength={20000} value={ocrText} onChange={e => setOcrText(e.currentTarget.value)} placeholder={'鶏むね肉 298\n豆腐 98円'} /></label>
-      <button type="button" disabled={!ocrText.trim()} onClick={analyse}>金額候補を抽出</button>
+      <button type="button" disabled={!ocrText.trim() || ocrText === analysedText} onClick={analyse}>金額候補を抽出</button>
+      {ocrText !== '' && ocrText === analysedText && <p className="muted">認識テキストを修正すると、もう一度抽出できます。</p>}
       <button type="button" onClick={clearOcr}>認識内容・未保存の金額入力を消去</button>
       {ocrIssue && <p role="alert">{ocrIssue}</p>}
       {candidates.length > 0 && <><p>{candidates.length}件の候補。税抜・税込、値引き、数量は自動判定しません。食材の一致は候補にすぎません。元のレシートを見て確認してください。</p>
