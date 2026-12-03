@@ -1,17 +1,22 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { recipeLinkSchema, readRecipeImage } from '../domain/recipeLinks'
 import type { ScreenProps } from './context'
 
 export function RecipeLibrary({ state, commit }: Pick<ScreenProps, 'state' | 'commit'>) {
   const [issue, setIssue] = useState('')
+  const [saving, setSaving] = useState(false)
+  const writing = useRef(false)
   const references = state.recipeLinks ?? []
 
   async function addReference(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (writing.current) return
     setIssue('')
     const form = event.currentTarget
     const fields = new FormData(form)
     const file = fields.get('image')
+    writing.current = true
+    setSaving(true)
     try {
       const image = file instanceof File && file.size ? await readRecipeImage(file) : undefined
       const result = recipeLinkSchema.safeParse({
@@ -28,6 +33,9 @@ export function RecipeLibrary({ state, commit }: Pick<ScreenProps, 'state' | 'co
       if (saved) form.reset()
     } catch (error) {
       setIssue(error instanceof Error ? error.message : '参照先を保存できませんでした。')
+    } finally {
+      writing.current = false
+      setSaving(false)
     }
   }
 
@@ -45,13 +53,17 @@ export function RecipeLibrary({ state, commit }: Pick<ScreenProps, 'state' | 'co
     </li>)}</ul>}
     <details>
       <summary>新しい参照先を登録</summary>
-      <form className="stacked-form" onSubmit={(event) => void addReference(event)}>
+      <form className="stacked-form" onSubmit={(event) => void addReference(event)} aria-busy={saving}>
+        <fieldset className="stacked-form" disabled={saving}>
+        <legend>参照先の入力</legend>
         <label>料理名<input name="title" required maxLength={80} /></label>
         <label>参照URL<input name="url" type="url" required maxLength={2048} /></label>
         <label>完成イメージ（任意）<input name="image" type="file" accept="image/png,image/jpeg,image/webp" /></label>
         <p className="muted">自分で撮影した画像か、利用許諾のある画像を選んでください。128 KBまで保存できます。</p>
-        {issue && <p role="alert">{issue}</p>}
         <button type="submit">参照先を保存</button>
+        </fieldset>
+        {saving && <p role="status">参照先を保存中…</p>}
+        {issue && <p role="alert">{issue}</p>
       </form>
     </details>
   </section>
