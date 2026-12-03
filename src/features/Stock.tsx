@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { foodIds, foods, locations } from '../domain/catalog'
 import { addDays, formatDay } from '../domain/dates'
-import { recordPurchase, shoppingList, expiryForecast } from '../domain/inventory'
+import { recordPurchase, shoppingList, shoppingListText, expiryForecast } from '../domain/inventory'
 import { stockGrams, stockUnits, type StockUnit } from '../domain/units'
 import { lotSchema, type Lot } from '../domain/state'
 import type { ScreenProps } from './context'
@@ -14,6 +14,16 @@ import { WeeklySnackPlans } from './WeeklySnackPlans'
 
 export function Shopping({ state, commit, week, today, cloudMember, shiftWeek }: ScreenProps & { shiftWeek: (days: number) => void }) {
   const items = shoppingList(state, week, today)
+  const text = shoppingListText(items, week, today)
+  const [copyResult, setCopyResult] = useState<{ text: string; message: string } | null>(null)
+  async function copyList() {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopyResult({ text, message: '買い物リストをコピーしました。' })
+    } catch {
+      setCopyResult({ text, message: 'コピーできませんでした。下の欄から手動でコピーしてください。' })
+    }
+  }
 
   return <>
     <header className="screen-title"><h1>買い物</h1><p>週の献立と在庫から、不足分を確認</p></header>
@@ -22,6 +32,13 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek }:
       <h2>買い物リスト</h2>
       <p className="muted">確定した今日以降の献立と追加購入予定が対象です。パック量は可食部換算の目安です。</p>
       {items.length === 0 && <p>この週の献立・追加予定に不足食材はありません。</p>}
+      {items.length > 0 && <details>
+        <summary>買い物リストをまとめてコピー（{items.length}品目）</summary>
+        <label>コピー用買い物リスト<textarea readOnly rows={Math.min(10, items.length+4)} value={text}/></label>
+        <button type="button" onClick={()=>void copyList()}>買い物リストをコピー</button>
+        {copyResult?.text === text && <p role="status">{copyResult.message}</p>}
+        <p className="muted">コピー時点の内容です。購入済みの登録や他アプリへの自動送信は行いません。</p>
+      </details>}
       <ul className="clean-list">{items.map((item) => <li className="summary-row" key={item.foodId}>
         <div><span className="eyebrow">{foods[item.foodId].aisle}</span><strong>{foods[item.foodId].name}</strong>
           <p>不足 {item.needed} g{item.previous > 0 && `（前の週の不足 ${item.previous} g を含む）`} ／ {item.pack} g × {item.packs} パック</p>

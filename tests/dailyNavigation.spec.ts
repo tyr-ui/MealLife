@@ -34,3 +34,19 @@ test('ホームの今日の献立から材料・買い物・食事記録に直�
  await page.getByRole('button',{name:'今日に戻る'}).click()
  await expect(page.locator('#meal-record')).toBeVisible()
 })
+
+
+test('買い物リストをコピー用表示で確認し購入済みを除外できる', async ({page}) => {
+  await page.clock.setFixedTime(new Date('2026-11-23T10:00:00Z'))
+  await page.goto('/')
+  await page.getByRole('button',{name:'献立を開く'}).click()
+  await page.getByLabel('主菜・一皿料理').selectOption('natto-rice')
+  await page.getByRole('button',{name:'買い物',exact:true}).click()
+  await page.getByText('買い物リストをまとめてコピー（4品目）',{exact:true}).click()
+  const preview = page.getByLabel('コピー用買い物リスト')
+  await expect(preview).toHaveValue(/パックごはん/)
+  await expect(preview).toHaveValue(/納豆/)
+  await page.getByRole('button',{name:'パックごはんを購入済みにする'}).click()
+  await expect(preview).not.toHaveValue(/パックごはん/)
+  await expect(page.getByText('買い物リストをまとめてコピー（3品目）',{exact:true})).toBeVisible()
+})
