@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { checkReceiptImage, recognizeReceiptImage } from '../domain/receiptImageOcr'
 
-export function ReceiptImageOcr({ onText }: { onText: (text: string) => void }) {
+export function ReceiptImageOcr({ getCurrentText, onText }: { getCurrentText: () => string; onText: (text: string) => void }) {
   const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
   const [issue, setIssue] = useState('')
@@ -11,12 +11,18 @@ export function ReceiptImageOcr({ onText }: { onText: (text: string) => void }) 
 
   async function recognize() {
     if (!file || controller.current) return
+    const originalText = getCurrentText()
+    if (originalText.trim() && !window.confirm('入力済みの認識テキストを新しい画像の読み取り結果に置き換えますか？')) return
     const task = new AbortController()
     controller.current = task
     setBusy(true); setIssue('')
     try {
       const text = await recognizeReceiptImage(file, task.signal)
       if (!task.signal.aborted) {
+        if (getCurrentText() !== originalText) {
+          setIssue('読み取り中にテキストが変更されたため、入力を保持しました。画像から置き換える場合は、もう一度読み取ってください。')
+          return
+        }
         onText(text)
         setFile(null)
         if (input.current) input.current.value = ''
