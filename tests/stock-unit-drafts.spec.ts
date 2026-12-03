@@ -1,0 +1,43 @@
+import { expect, test } from '@playwright/test'
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: '冷蔵庫', exact: true }).click()
+  await page.getByRole('button', { name: /在庫追加/ }).click()
+  await page.getByRole('combobox', { name: '食材', exact: true }).selectOption('egg')
+})
+
+test('在庫の単位を選び直しても、別単位と混ぜずに入力を保持する', async ({ page }) => {
+  const unit = page.getByLabel('数量の単位')
+  const grams = page.getByLabel('正味の数量（g）', { exact: true })
+  const pieces = page.getByLabel('正味の数量（個）', { exact: true })
+  const perPiece = page.getByLabel('1 個当たりの可食部（g）', { exact: true })
+  await grams.fill('145')
+  await unit.selectOption('個')
+  await expect(pieces).toHaveValue('')
+  await pieces.fill('3')
+  await perPiece.fill('52')
+  await unit.selectOption('袋')
+  await expect(page.getByLabel('正味の数量（袋）', { exact: true })).toHaveValue('')
+  await expect(page.getByLabel('1 袋当たりの可食部（g）', { exact: true })).toHaveValue('')
+  await unit.selectOption('g')
+  await expect(grams).toHaveValue('145')
+  await unit.selectOption('個')
+  await expect(pieces).toHaveValue('3')
+  await expect(perPiece).toHaveValue('52')
+  await page.getByRole('button', { name: '在庫を保存' }).click()
+  await expect(page.getByText('156 g（概算）', { exact: true })).toBeVisible()
+  await expect(page.getByText('登録時 3 個（52 g/個）', { exact: true })).toBeVisible()
+})
+
+test('食材変更で以前の換算値と別単位の目安は引き継がない', async ({ page }) => {
+  const unit = page.getByLabel('数量の単位')
+  await page.getByRole('button', { name: /1パックの目安を入力/ }).click()
+  await unit.selectOption('個')
+  const perPiece = page.getByLabel('1 個当たりの可食部（g）', { exact: true })
+  await perPiece.fill('52')
+  await page.getByRole('combobox', { name: '食材', exact: true }).selectOption('rice')
+  await expect(perPiece).toHaveValue('')
+  await unit.selectOption('g')
+  await expect(page.getByLabel('正味の数量（g）', { exact: true })).toHaveValue('')
+})
