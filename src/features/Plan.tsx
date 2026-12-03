@@ -159,14 +159,6 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
           </li>
         })}</ul>
       </details>
-      <button type="button" className="primary fill-week" onClick={() => void commit((latest) => {
-        const result = fillWeek(latest, week, today)
-        return { state: result.state, message: result.filled || result.missing
-          ? `${result.filled} 食に料理を提案しました。候補なし ${result.missing} 食。`
-          : '今日以降に提案が必要な空き枠はありません。' }
-      })}>週の空き枠を提案</button>
-      <UseUpPlanner state={state} today={today} commit={commit}/>
-      <p className="muted">本人の外食・間食を含めた当日の記録と予定を足し、分かる範囲で設定上限を超える候補を除きます。外食記録のある当日はエネルギー・PFCの目標も考慮します。不明な栄養量は不足と断定しません。候補なしの場合も食事を抜く指示ではありません。設定値や食事制約を確認して手動で選択してください。週の栄養目標、在庫の期限・余り、概算価格、好み、時間、重複を見ながら料理を組み合わせます。</p>
     </section>
     <section className="panel" id="daily-plan" tabIndex={-1} aria-label="選択した日の献立">
       <div className="segmented" role="group" aria-label="食事区分">
@@ -228,18 +220,6 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
     <section className="panel">
       <h2>料理</h2>
       {!slot.preparation && date >= today && <>
-        {!slot.fixed&&!slot.guests&&total>0&&<StockFinder key={date+meal} state={state} slot={slot} today={today} choose={(id,required,onlyStock,allowAlternatives,preferTimed,criteria,name)=>void changePlan((previous,latest)=>{
-          if(!stockRecipeCandidates(latest,previous,today,required,onlyStock,false,allowAlternatives,preferTimed).some(row=>row.recipe.id===id&&recipeNameMatches(row.recipe,name??'')&&(!criteria||queryMatches(row.recipe,criteria))))throw Error('在庫または献立の条件が変わりました。候補を確認してください。')
-          return {...previous,recipeId:id,componentIds:[]}
-        })}/>}
-        {!slot.fixed&&!slot.guests&&total>0&&<ExternalPlanPicker key={date+meal} state={state} meal={meal} apply={(snapshot)=>void changePlan((previous,latest)=>{
-          if(previous.fixed||previous.guests)throw Error('献立の固定・来客設定を確認してください。')
-          if(JSON.stringify(latest.externalRecipeDrafts?.find(d=>d.id===snapshot.draft.id))!==JSON.stringify(snapshot.draft))throw Error('材料メモが変更されました。再確認してください。')
-          const updated={...previous,recipeId:snapshot.id,externalPlan:snapshot,componentIds:[]}
-          const primary=resolveSlotRecipe(updated)
-          if(!primary||constraints(latest,updated,primary).length)throw Error('アレルギー・除外食材・人数・時間・器具の条件を確認してください。')
-          return updated
-        })}/>}
         <label>主菜・一皿料理
           <select value={slot.recipeId ?? ''} onChange={(event) => choose(event.currentTarget.value || null)} disabled={slot.fixed || !total}>
             <option value="">料理を選ぶ</option>
@@ -282,50 +262,24 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
           </button>
         </div>
         <p className="muted">1食の組み合わせを提案すると、現在の料理と副菜・主食などをまとめて置き換えます。一皿料理や条件に合う副菜がない場合は、品数が少なくなります。</p>
+        {!slot.fixed&&!slot.guests&&total>0&&<StockFinder key={date+meal} state={state} slot={slot} today={today} choose={(id,required,onlyStock,allowAlternatives,preferTimed,criteria,name)=>void changePlan((previous,latest)=>{
+          if(!stockRecipeCandidates(latest,previous,today,required,onlyStock,false,allowAlternatives,preferTimed).some(row=>row.recipe.id===id&&recipeNameMatches(row.recipe,name??'')&&(!criteria||queryMatches(row.recipe,criteria))))throw Error('在庫または献立の条件が変わりました。候補を確認してください。')
+          return {...previous,recipeId:id,componentIds:[]}
+        })}/>}
+        {!slot.fixed&&!slot.guests&&total>0&&<ExternalPlanPicker key={date+meal} state={state} meal={meal} apply={(snapshot)=>void changePlan((previous,latest)=>{
+          if(previous.fixed||previous.guests)throw Error('献立の固定・来客設定を確認してください。')
+          if(JSON.stringify(latest.externalRecipeDrafts?.find(d=>d.id===snapshot.draft.id))!==JSON.stringify(snapshot.draft))throw Error('材料メモが変更されました。再確認してください。')
+          const updated={...previous,recipeId:snapshot.id,externalPlan:snapshot,componentIds:[]}
+          const primary=resolveSlotRecipe(updated)
+          if(!primary||constraints(latest,updated,primary).length)throw Error('アレルギー・除外食材・人数・時間・器具の条件を確認してください。')
+          return updated
+        })}/>}
         {total > 0 && !candidates.length && <p className="notice">食事区分・器具・時間・食材の条件に合うサンプルがありません。</p>}
         {reasons.length > 0 && <p className="notice" role="status">{reasons.join('。')}。この料理は買い物と栄養の集計から外れます。</p>}
       </>}
       {recipe && menu && <article className="recipe">
         <h3>{recipe.name}</h3>
         <p>{recipe.description}</p>
-        {!slot.externalPlan&&<><label className="check"><input type="checkbox" checked={state.recipePreferences?.[recipe.id]?.favorite ?? false}
-          onChange={(event) => {
-            const favorite = event.currentTarget.checked
-            void commit((latest) => ({ state: { ...latest, recipePreferences: {
-              ...latest.recipePreferences, [recipe.id]: { favorite, rating: latest.recipePreferences?.[recipe.id]?.rating ?? null },
-            } } }))
-          }} />お気に入り</label>
-        <label className="compact-label">評価
-          <select aria-label="料理の評価" value={state.recipePreferences?.[recipe.id]?.rating ?? ''}
-            onChange={(event) => {
-              const rating = Number(event.currentTarget.value) || null
-              void commit((latest) => ({ state: { ...latest, recipePreferences: {
-                ...latest.recipePreferences, [recipe.id]: { favorite: latest.recipePreferences?.[recipe.id]?.favorite ?? false, rating },
-              } } }))
-            }}>
-            <option value="">未評価</option>
-            {[1, 2, 3, 4, 5].map((score) => <option key={score}>{score}</option>)}
-          </select>
-        </label>
-        </>}
-        {!slot.fixed && !slot.preparation && !slot.guests && date>=today && !reasons.length && members.filter(member=>(!cloudMember||member.id===cloudMember)&&people[member.id]).map(member=><section key={member.id}>
-          <h4>{member.name}の分量</h4>
-          <PortionSuggestion key={date+meal+recipe.id+(slot.componentIds??[]).join(',')+member.id} menu={menu} servings={people[member.id]!} state={state} slot={slot} member={member} today={today} apply={target=>void changePlan((previous,latest)=>{
-            if(previous.fixed||previous.guests||previous.recipeId!==slot.recipeId||(previous.componentIds??[]).join()!==(slot.componentIds??[]).join())throw Error('献立が変更されました。再試算してください。')
-            const own=latest.members.find(m=>m.id===member.id)
-            const primary=resolveSlotRecipe(previous)
-            if(!own||!primary||(cloudMember&&own.id!==cloudMember)||!portions(latest,previous).people[own.id])throw Error('食事予定が変更されました。')
-            const attendance=getAttendance(previous,own)
-            if(attendance.servings!==people[member.id])throw Error('分量が変更されました。')
-            const result=portionSuggestion(combineMenu(primary,previous.componentIds),target)
-            if(!result||result.limited)throw Error('分量を再試算してください。')
-            const bounds=personalMealOptions(latest,previous,combineMenu(primary,previous.componentIds),own,today,target,result.servings)?.portionLimits
-            if(!bounds||bounds.exceeded.length||bounds.incomplete)throw Error('栄養目標または同日の食事が変更されました。分量を再確認してください。')
-            const updated={...previous,people:{...previous.people,[own.id]:{...attendance,servings:result.servings}}}
-            if(constraints(latest,updated,primary).length)throw Error('食事の条件を満たしません。')
-            return updated
-          })}/>
-        </section>)}
         <p className="muted">調理時間の目安 合計{menu.minutes}分 ／ {menu.tools.join('・') || '加熱器具なし'}</p>
         {!slot.preparation && state.settings.adaptiveCookingTime && (()=>{const estimate=estimatedCookingTime(menu,slot,total,cookingTimeEvidence(state,today),true);return estimate.count>=3?<p className="muted">実績からの推定：{estimate.minutes}分（同じ条件の記録 {estimate.count}件）</p>:null})()}
         <details id="recipe-instructions">
@@ -390,8 +344,57 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
             }))}>調理を取り消す</button>
           </>
         })()}
+        {!slot.externalPlan&&<><label className="check"><input type="checkbox" checked={state.recipePreferences?.[recipe.id]?.favorite ?? false}
+          onChange={(event) => {
+            const favorite = event.currentTarget.checked
+            void commit((latest) => ({ state: { ...latest, recipePreferences: {
+              ...latest.recipePreferences, [recipe.id]: { favorite, rating: latest.recipePreferences?.[recipe.id]?.rating ?? null },
+            } } }))
+          }} />お気に入り</label>
+        <label className="compact-label">評価
+          <select aria-label="料理の評価" value={state.recipePreferences?.[recipe.id]?.rating ?? ''}
+            onChange={(event) => {
+              const rating = Number(event.currentTarget.value) || null
+              void commit((latest) => ({ state: { ...latest, recipePreferences: {
+                ...latest.recipePreferences, [recipe.id]: { favorite: latest.recipePreferences?.[recipe.id]?.favorite ?? false, rating },
+              } } }))
+            }}>
+            <option value="">未評価</option>
+            {[1, 2, 3, 4, 5].map((score) => <option key={score}>{score}</option>)}
+          </select>
+        </label>
+        </>}
+        {!slot.fixed && !slot.preparation && !slot.guests && date>=today && !reasons.length && members.filter(member=>(!cloudMember||member.id===cloudMember)&&people[member.id]).map(member=><section key={member.id}>
+          <h4>{member.name}の分量</h4>
+          <PortionSuggestion key={date+meal+recipe.id+(slot.componentIds??[]).join(',')+member.id} menu={menu} servings={people[member.id]!} state={state} slot={slot} member={member} today={today} apply={target=>void changePlan((previous,latest)=>{
+            if(previous.fixed||previous.guests||previous.recipeId!==slot.recipeId||(previous.componentIds??[]).join()!==(slot.componentIds??[]).join())throw Error('献立が変更されました。再試算してください。')
+            const own=latest.members.find(m=>m.id===member.id)
+            const primary=resolveSlotRecipe(previous)
+            if(!own||!primary||(cloudMember&&own.id!==cloudMember)||!portions(latest,previous).people[own.id])throw Error('食事予定が変更されました。')
+            const attendance=getAttendance(previous,own)
+            if(attendance.servings!==people[member.id])throw Error('分量が変更されました。')
+            const result=portionSuggestion(combineMenu(primary,previous.componentIds),target)
+            if(!result||result.limited)throw Error('分量を再試算してください。')
+            const bounds=personalMealOptions(latest,previous,combineMenu(primary,previous.componentIds),own,today,target,result.servings)?.portionLimits
+            if(!bounds||bounds.exceeded.length||bounds.incomplete)throw Error('栄養目標または同日の食事が変更されました。分量を再確認してください。')
+            const updated={...previous,people:{...previous.people,[own.id]:{...attendance,servings:result.servings}}}
+            if(constraints(latest,updated,primary).length)throw Error('食事の条件を満たしません。')
+            return updated
+          })}/>
+        </section>)}
       </article>}
       {shoppingList(state, week, today).length > 0 && <button type="button" onClick={openShopping}>この週の不足食材を買い物で確認</button>}
+    </section>
+    <section className="panel" aria-label="週間献立の提案">
+      <h2>週間献立の提案</h2>
+      <button type="button" className="primary fill-week" onClick={() => void commit((latest) => {
+        const result = fillWeek(latest, week, today)
+        return { state: result.state, message: result.filled || result.missing
+          ? `${result.filled} 食に料理を提案しました。候補なし ${result.missing} 食。`
+          : '今日以降に提案が必要な空き枠はありません。' }
+      })}>週の空き枠を提案</button>
+      <UseUpPlanner state={state} today={today} commit={commit}/>
+      <p className="muted">本人の外食・間食を含めた当日の記録と予定を足し、分かる範囲で設定上限を超える候補を除きます。外食記録のある当日はエネルギー・PFCの目標も考慮します。不明な栄養量は不足と断定しません。候補なしの場合も食事を抜く指示ではありません。設定値や食事制約を確認して手動で選択してください。週の栄養目標、在庫の期限・余り、概算価格、好み、時間、重複を見ながら料理を組み合わせます。</p>
     </section>
     <ExternalRecipeDrafts state={state} commit={commit}/>
     {!cloudMember && <RecipeLibrary state={state} commit={commit} />}
