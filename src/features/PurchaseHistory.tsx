@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { parseReceiptText, type ReceiptCandidate } from '../domain/receiptText'
 import { foods } from '../domain/catalog'
 import { receiptFood, uniqueReceiptMatches } from '../domain/receiptFoodMatch'
@@ -14,6 +14,11 @@ const purchaseDate = (lot: Lot) => japaneseDate.format(new Date(lot.at))
 
 export function PurchaseHistory({ state, week, commit }: Pick<ScreenProps, 'state' | 'week' | 'commit'>) {
   const [ocrText, setOcrText] = useState('')
+  const ocrTextRef = useRef('')
+  function replaceOcrText(text: string) {
+    ocrTextRef.current = text
+    setOcrText(text)
+  }
   const [analysedText, setAnalysedText] = useState('')
   const [candidates, setCandidates] = useState<ReceiptCandidate[]>([])
   const [ocrIssue, setOcrIssue] = useState('')
@@ -22,7 +27,7 @@ export function PurchaseHistory({ state, week, commit }: Pick<ScreenProps, 'stat
   function clearOcr() {
     if ((ocrText.trim() || analysedText || candidates.length || Object.keys(drafts).length) &&
         !window.confirm('認識内容と未保存の金額入力を消去しますか？')) return
-    setOcrText(''); setAnalysedText(''); setCandidates([]); setOcrIssue(''); setDrafts({})
+    replaceOcrText(''); setAnalysedText(''); setCandidates([]); setOcrIssue(''); setDrafts({})
   }
   function analyse() {
     if (!ocrText.trim() || ocrText === analysedText) return
@@ -38,7 +43,7 @@ export function PurchaseHistory({ state, week, commit }: Pick<ScreenProps, 'stat
       setCandidates(parsed)
       setDrafts({})
       setAnalysedText(ocrText)
-      setOcrText('')
+      replaceOcrText('')
     } catch (error) { setOcrIssue(error instanceof Error ? error.message : '認識テキストを確認してください。') }
   }
   const records = state.lots.filter((lot) => lot.source === 'purchase' && purchaseDate(lot) >= week && purchaseDate(lot) <= end)
@@ -68,10 +73,10 @@ export function PurchaseHistory({ state, week, commit }: Pick<ScreenProps, 'stat
       <summary>レシートの認識テキストから金額を入力</summary>
       <p>iPhoneの写真・カメラのテキスト認識表示で、商品名と金額をコピーして貼り付けます。画像の直接認識も試験利用できます。写真・元テキストは保存・外部送信しません。</p>
       <p><a href="https://support.apple.com/ja-jp/120004" target="_blank" rel="noreferrer">Apple公式の操作方法</a></p>
-      <ReceiptImageOcr onText={text => { setOcrText(text); setOcrIssue('') }} />
-      <label>商品名と金額の認識テキスト<textarea rows={5} maxLength={20000} value={ocrText} onChange={e => setOcrText(e.currentTarget.value)} placeholder={'鶏むね肉 298\n豆腐 98円'} /></label>
+      <ReceiptImageOcr getCurrentText={() => ocrTextRef.current} onText={text => { replaceOcrText(text); setOcrIssue('') }} />
+      <label>商品名と金額の認識テキスト<textarea rows={5} maxLength={20000} value={ocrText} onChange={e => replaceOcrText(e.currentTarget.value)} placeholder={'鶏むね肉 298\n豆腐 98円'} /></label>
       <button type="button" disabled={!ocrText.trim() || ocrText === analysedText} onClick={analyse}>金額候補を抽出</button>
-      {!ocrText && analysedText && <button type="button" onClick={()=>{setOcrText(analysedText);setOcrIssue('')}}>抽出した文字を修正</button>}
+      {!ocrText && analysedText && <button type="button" onClick={()=>{replaceOcrText(analysedText);setOcrIssue('')}}>抽出した文字を修正</button>}
       {ocrText !== '' && ocrText === analysedText && <p className="muted">認識テキストを修正すると、もう一度抽出できます。</p>}
       <button type="button" onClick={clearOcr}>認識内容・未保存の金額入力を消去</button>
       {ocrIssue && <p role="alert">{ocrIssue}</p>}
