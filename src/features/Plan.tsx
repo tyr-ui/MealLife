@@ -2,7 +2,7 @@ import { categoryLabels, combineMenu, componentCategories, findRecipe, foodIds, 
 import { addDays, formatDay, weekDates } from '../domain/dates'
 import { finishCooking, shoppingList, undoCooking } from '../domain/inventory'
 import { getAttendance, getSlot, membersOn, portions, recipeAmounts, saveSlot, statusLabels, statuses, type Slot, type State } from '../domain/state'
-import { availableRecipes, constraints, fillWeek, plannedRecipe, propose } from '../planner/planner'
+import { availableRecipes, constraints, fillWeek, plannedRecipe, propose, proposeMenu } from '../planner/planner'
 import { RecipeLibrary } from './RecipeLibrary'
 import { ExternalRecipeDrafts } from './ExternalRecipeDrafts'
 import { ExternalPlanPicker } from './ExternalPlanPicker'
@@ -266,11 +266,17 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
             if (!alternate) throw new Error('食事区分・器具・時間・食材の条件に合う別の料理がありません。')
             return { ...previous, recipeId: alternate.id }
           })}>{recipe ? '別の料理を提案' : '料理を提案'}</button>
+          <button type="button" disabled={!total || slot.fixed} onClick={()=>void changePlan((previous,latest)=>{
+            const next=proposeMenu(latest,previous,today)
+            if(!next)throw new Error('現在の条件に合う献立の組み合わせがありません。')
+            return next
+          })}>1食の組み合わせを提案</button>
           <button type="button" disabled={!recipe} aria-pressed={slot.fixed}
             onClick={() => void changePlan((previous) => ({ ...previous, fixed: !previous.fixed && !!previous.recipeId }))}>
             {slot.fixed ? '固定を解除' : '料理を固定'}
           </button>
         </div>
+        <p className="muted">1食の組み合わせを提案すると、現在の料理と副菜・主食などをまとめて置き換えます。一皿料理や条件に合う副菜がない場合は、品数が少なくなります。</p>
         {total > 0 && !candidates.length && <p className="notice">食事区分・器具・時間・食材の条件に合うサンプルがありません。</p>}
         {reasons.length > 0 && <p className="notice" role="status">{reasons.join('。')}。この料理は買い物と栄養の集計から外れます。</p>}
       </>}

@@ -283,3 +283,16 @@ test('レシートの再抽出失敗・取消時に未保存の購入金額を�
   await expect(amount).toHaveValue('')
   await expect(page.getByText(/豆腐 ／ 98円（候補）/)).toBeVisible()
 })
+
+
+test('1食の組み合わせ提案は料理を選択し固定中は実行できない',async({page})=>{
+ await page.getByRole('button',{name:'献立を開く'}).click();
+ const suggest=page.getByRole('button',{name:'1食の組み合わせを提案',exact:true});
+ await expect(suggest).toBeEnabled();
+ await suggest.click();
+ await expect(page.getByLabel('主菜・一皿料理')).not.toHaveValue('');
+ await page.getByRole('button',{name:'料理を固定',exact:true}).click();
+ await expect(suggest).toBeDisabled();
+ await page.getByRole('button',{name:'固定を解除',exact:true}).click();
+ await expect(suggest).toBeEnabled();
+});

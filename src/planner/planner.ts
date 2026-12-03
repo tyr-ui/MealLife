@@ -92,6 +92,18 @@ function withComponents(state: State, slot: Slot, recipe: Recipe, today: string)
   return selected
 }
 
+// Explicit whole-menu request; keep manually selected dishes intact unless the caller opts in.
+// Safety constraints and scoring are shared with weekly proposals.
+export function proposeMenu(state: State, slot: Slot, today = slot.date): Slot | undefined {
+  if (slot.fixed || slot.preparation || slot.date < today || !portions(state,slot).total) return undefined
+  const clean = { ...slot, componentIds: [] }
+  const recipe = propose(state, clean, false, today)
+  if (!recipe) return undefined
+  const selected = withComponents(state, clean, recipe, today)
+  // A new whole-menu proposal always requires fresh guest approval.
+  return { ...selected, externalPlan: undefined, guestsApprovedFor: undefined }
+}
+
 function weekEntries(state: State, start: string) {
   const days = new Set(weekDates(start))
   return state.slots.filter((slot) => days.has(slot.date)).flatMap((slot) => {
