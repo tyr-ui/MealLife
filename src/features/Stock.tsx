@@ -190,10 +190,16 @@ function LotForm({ initial, packs, commit, done, cancel, dirty, onDirtyChange }:
   </form>
 }
 
+function stockSearchKey(value: string) {
+  return value.normalize('NFKC').trim().toLowerCase()
+    .replace(/[ァ-ヶ]/g, (kana) => String.fromCharCode(kana.charCodeAt(0) - 0x60))
+}
+
 export function Stock({ state, commit, today, dirty, onDirtyChange }: ScreenProps & {dirty:boolean;onDirtyChange:(dirty:boolean)=>void}) {
   const [location, setLocation] = useState<typeof locations[number]>('冷蔵')
   const [edit, setEdit] = useState<'new' | Lot | null>(null)
   const [showEmpty, setShowEmpty] = useState(false)
+  const [search, setSearch] = useState('')
   function openEditor(next:'new'|Lot, place?:typeof locations[number]) {
     if(edit===next || (typeof edit==='object'&&edit&&typeof next==='object'&&edit.id===next.id))return
     if(dirty&&!window.confirm('未保存の在庫入力があります。破棄して編集対象を変更しますか？'))return
@@ -203,7 +209,9 @@ export function Stock({ state, commit, today, dirty, onDirtyChange }: ScreenProp
   function cancelEditor(){if(!dirty||window.confirm('未保存の在庫入力があります。破棄して閉じますか？'))closeEditor()}
   const editPanel=useRef<HTMLElement>(null)
   useEffect(()=>{if(edit){editPanel.current?.scrollIntoView({block:'start'});editPanel.current?.focus({preventScroll:true})}},[edit])
-  const lots = state.lots.filter((lot) => lot.location === location && (showEmpty || lot.grams !== 0))
+  const query = stockSearchKey(search)
+  const lots = state.lots.filter((lot) => (showEmpty || lot.grams !== 0) &&
+    (query ? stockSearchKey(foods[lot.foodId].name).includes(query) : lot.location === location))
   const forecast=expiryForecast(state,today)
   const atRisk=forecast.filter(r=>!r.passed&&(r.left===null||r.left>0))
   return <>
@@ -223,17 +231,23 @@ export function Stock({ state, commit, today, dirty, onDirtyChange }: ScreenProp
     </section>
     <section className="panel">
       <div className="top-row">
-        <div className="segmented" role="group" aria-label="保存場所">{locations.map((place) =>
-          <button type="button" key={place} aria-pressed={place === location} onClick={() => setLocation(place)}>{place}</button>)}</div>
+        {!query && <div className="segmented" role="group" aria-label="保存場所">{locations.map((place) =>
+          <button type="button" key={place} aria-pressed={place === location} onClick={() => setLocation(place)}>{place}</button>)}</div>}
         <button type="button" className="primary" onClick={() => openEditor('new')}>＋ 在庫追加</button>
       </div>
+      <label>在庫の食材名を検索<input type="search" value={search} placeholder="すべての保存場所から探す"
+        onChange={(event) => setSearch(event.currentTarget.value)} /></label>
+      {query && <div className="button-row">
+        <p role="status">すべての保存場所で {lots.length} 件</p>
+        <button type="button" onClick={() => setSearch('')}>在庫検索をクリア</button>
+      </div>}
       <p className="muted">期限は商品表示と保存状態を確認してください。日付を過ぎた在庫は献立に割り当てません。</p>
       <label className="check"><input type="checkbox" checked={showEmpty} onChange={(event) => setShowEmpty(event.currentTarget.checked)} /> 0 gのロットを表示</label>
-      {lots.length === 0 && <p>{location}の在庫はありません。</p>}
+      {lots.length === 0 && <p>{query ? '一致する在庫はありません。' : `${location}の在庫はありません。`}</p>}
       <ul className="clean-list">{lots.map((lot) => <li className="summary-row" key={lot.id}>
         <div>
           <strong>{foods[lot.foodId].name}</strong>
-          <p>{lot.grams === null ? '数量不明' : `${lot.grams} g（${lot.measured ? '実測' : '概算'}）`}</p>
+          <p>{query && `${lot.location} ／ `}{lot.grams === null ? '数量不明' : `${lot.grams} g（${lot.measured ? '実測' : '概算'}）`}</p>
           <p>{lot.expiry ? `${lot.expiry.kind} ${formatDay(lot.expiry.date)}` : '期限未入力'}{lot.opened && ' ／ 開封 ' + formatDay(lot.opened)}</p>
           {lot.measurement && <p>登録時 {lot.measurement.amount} {lot.measurement.unit}（{lot.measurement.gramsPerUnit} g/{lot.measurement.unit}）</p>}
           <details>
