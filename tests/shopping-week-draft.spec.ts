@@ -22,6 +22,17 @@ test('買い物の表示週を移動する前に未保存の購入量と金額�
   await grams.fill('75')
   await price.fill('120')
 
+  // Tab and settings navigation must use the same discard protection as week navigation.
+  for(const name of ['冷蔵庫','設定']){
+    page.once('dialog', async dialog => {
+      expect(dialog.message()).toContain('未保存の購入量・金額')
+      await dialog.dismiss()
+    })
+    await page.getByRole('button',{name,exact:true}).click()
+    await expect(grams).toHaveValue('75')
+    await expect(price).toHaveValue('120')
+  }
+
   page.once('dialog', async dialog => {
     expect(dialog.message()).toContain('未保存の購入量・金額')
     await dialog.dismiss()
