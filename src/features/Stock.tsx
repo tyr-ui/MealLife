@@ -43,6 +43,7 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek }:
         <div><span className="eyebrow">{foods[item.foodId].aisle}</span><strong>{foods[item.foodId].name}</strong>
           <p>不足 {item.needed} g{item.previous > 0 && `（前の週の不足 ${item.previous} g を含む）`} ／ {item.pack} g × {item.packs} パック</p>
           {item.unknown && <p className="notice">数量不明の在庫あり。購入前に確認してください。</p>}
+          <ActualPurchase item={item} week={week} today={today} commit={commit}/>
         </div>
         <button type="button" aria-label={foods[item.foodId].name + 'を購入済みにする'} onClick={() => void commit((latest) => ({
           state: recordPurchase(latest, week, today, item.foodId, item.grams, crypto.randomUUID(), new Date().toISOString(), item.needed),
@@ -56,6 +57,34 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek }:
     <PurchaseHistory state={state} commit={commit} week={week} />
     <UsageInsights state={state} today={today}/>
   </>
+}
+
+function ActualPurchase({item,week,today,commit}:{item:ReturnType<typeof shoppingList>[number];week:string;today:string;commit:ScreenProps['commit']}){
+  const [busy,setBusy]=useState(false)
+  const running=useRef(false)
+  const details=useRef<HTMLDetailsElement>(null)
+  async function save(event:FormEvent<HTMLFormElement>){
+    event.preventDefault()
+    if(running.current)return
+    const form=event.currentTarget,fields=new FormData(form)
+    const grams=Number(fields.get('grams')),raw=String(fields.get('spent')??'').trim(),spent=raw===''?null:Number(raw)
+    running.current=true;setBusy(true)
+    const id=crypto.randomUUID(),at=new Date().toISOString()
+    try{
+      const saved=await commit(latest=>({state:recordPurchase(latest,week,today,item.foodId,item.grams,id,at,item.needed,{grams,spent}),message:'実際の購入量・金額を登録しました。'}))
+      if(saved){form.reset();if(details.current)details.current.open=false}
+    }finally{running.current=false;setBusy(false)}
+  }
+  return <details ref={details}><summary>実際の購入量・金額を入力</summary>
+    <form className="stacked-form" onSubmit={event=>void save(event)}>
+      <fieldset disabled={busy}>
+        <label>購入した可食部の量（g）<input name="grams" type="number" min="0.25" max="1000000" step="0.25" required inputMode="decimal" defaultValue={item.grams}/></label>
+        <label>支払った商品代（税込円・任意）<input name="spent" type="number" min="0" max="1000000" step="1" inputMode="numeric"/></label>
+        <p className="muted">購入量だけ在庫に加えます。不足が残る場合は買い物リストに残ります。商品代が不明なら空欄にしてください。</p>
+        <button type="submit">{busy?'登録中…':'入力した購入量で登録'}</button>
+      </fieldset>
+    </form>
+  </details>
 }
 
 function LotForm({ initial, commit, done, cancel, dirty, onDirtyChange }: { initial?: Lot; commit: ScreenProps['commit']; done: () => void; cancel: () => void; dirty: boolean; onDirtyChange: (dirty:boolean)=>void }) {
