@@ -20,8 +20,9 @@ export function StockFinder({state,slot,today,choose}:{state:State;slot:Slot;tod
  const recognized=parsed.foods.length>0||parsed.maxMinutes!==null||parsed.minProtein!==null||parsed.highProtein||parsed.onlyStock||parsed.preferExpiry||parsed.preferTimed
  const effectiveFoods=[...new Set([...required,...(criteria?.foods??[])])]
  const effectiveStock=onlyStock||!!criteria?.onlyStock
+ const effectiveExpiry=preferExpiry||!!criteria?.preferExpiry
  const effectiveTimed=!effectiveStock&&(preferTimed||!!criteria?.preferTimed)
- const rows=show?stockRecipeCandidates(state,slot,today,effectiveFoods,effectiveStock,preferExpiry||!!criteria?.preferExpiry,allowAlternatives,effectiveTimed).filter(r=>recipeNameMatches(r.recipe,name)&&(!criteria||queryMatches(r.recipe,criteria))):[]
+ const rows=show?stockRecipeCandidates(state,slot,today,effectiveFoods,effectiveStock,effectiveExpiry,allowAlternatives,effectiveTimed).filter(r=>recipeNameMatches(r.recipe,name)&&(!criteria||queryMatches(r.recipe,criteria))):[]
  if(criteria?.highProtein)rows.sort((a,b)=>a.dailyMissing-b.dailyMissing||proteinRank(b.recipe)-proteinRank(a.recipe))
  const options=foodIds().filter(id=>!required.includes(id)&&foodNameMatches(id,query))
  const selected=(id:FoodId)=>{setRequired(old=>old.includes(id)?old:[...old,id]);setQuery('');setLimit(8)}
@@ -48,11 +49,12 @@ export function StockFinder({state,slot,today,choose}:{state:State;slot:Slot;tod
   <label className="check"><input type="checkbox" checked={allowAlternatives} onChange={e=>{setAllowAlternatives(e.currentTarget.checked);setLimit(8)}}/>似た食材を使う別の料理も探す</label>
   {allowAlternatives&&<p className="muted">鶏むね・もも、絹ごし・木綿豆腐、小松菜・冷凍ほうれん草、白米・玄米を対象に、既存の別レシピを検索します。同じ分量で置換できるという意味ではありません。アレルギーと除外設定は維持します。</p>}
   <label className="check"><input type="checkbox" checked={onlyStock} onChange={e=>{setOnlyStock(e.currentTarget.checked);if(e.currentTarget.checked)setPreferTimed(false);setLimit(8)}}/>登録済みの在庫だけで作れる料理</label>
-  <label className="check"><input type="checkbox" checked={preferTimed} disabled={onlyStock} onChange={e=>{setPreferTimed(e.currentTarget.checked);setLimit(8)}}/>期限付きの確認済み価格で買い足せる料理</label>
+  <label className="check"><input type="checkbox" checked={!effectiveStock&&preferTimed} disabled={effectiveStock} onChange={e=>{setPreferTimed(e.currentTarget.checked);setLimit(8)}}/>期限付きの確認済み価格で買い足せる料理</label>
+  {effectiveStock&&<p className="muted">在庫のみが適用中のため、期限付き販売価格での絞り込みは使いません。</p>}
   <p className="muted">「買い物」で登録した今日有効な販売価格を使います。有効期限だけでは特売とは断定しません。以前の同店・同量の確認済み価格がある場合だけ差額を表示します。購入日が後日なら価格を再確認してください。</p>
   <label className="check"><input type="checkbox" checked={preferExpiry} onChange={e=>{setPreferExpiry(e.currentTarget.checked);setLimit(8)}}/>期限が近い食材を優先</label>
   <button type="button" onClick={reset}>料理検索の条件をすべて解除</button>
-  <p>{rows.length}件の候補（栄養上限・既存の食事条件を確認し、未知の栄養量が少ない順。{preferExpiry?'対象日から2日後までの期限がある在庫の使用量を優先':'買い足し品目が少ない順'}）</p>
+  <p>{rows.length}件の候補（栄養上限・既存の食事条件を確認し、未知の栄養量が少ない順。{criteria?.highProtein?'たんぱく質が多い順、同じ場合は':''}{effectiveExpiry?'対象日から2日後までの期限がある在庫の使用量を優先':'買い足し品目が少ない順'}）</p>
   {!rows.length&&<p className="muted">候補がありません。食材指定や在庫条件を見直してください。アレルギー等の条件は自動で緩和しません。</p>}
   {rows.slice(0,limit).map(row=><article className="panel" key={row.recipe.id}><strong>{row.recipe.name}</strong><p>目安 {row.recipe.minutes}分 ／ 買い足し・量確認 {row.missing.length}品目</p>{row.urgentUsed>0&&<p>期限が近い在庫の使用見込み：{row.urgentUsed} g</p>}
     {row.substitutions.length>0&&<p>指定食材の代替候補：{row.substitutions.map(r=>foods[r.requested].name+' → '+foods[r.actual].name).join('／')}</p>}
