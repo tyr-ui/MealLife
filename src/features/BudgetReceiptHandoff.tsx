@@ -41,13 +41,16 @@ export function BudgetReceiptHandoff({state,records}:{state:State;records:Lot[]}
    <p>{draft.date} ／ {draft.store}</p><p>支払総額 {draft.receiptTotal.toLocaleString('ja-JP')}円 ／ 食費内訳 {draft.foodSubtotal.toLocaleString('ja-JP')}円 ／ その他・未分類 {draft.unallocated.toLocaleString('ja-JP')}円</p>
    <label className="check"><input type="checkbox" checked={confirmed} onChange={e=>{setReviewed(e.currentTarget.checked);setConfirmedSignature(signature);setCopied('')}}/>元のレシートで日付・店舗・税込支払総額・値引き後の食費内訳を確認した</label>
    {confirmed&&<>
-    {transfer&&<><label>一括連携用データ<textarea readOnly rows={4} value={transfer}/></label>
-    <button type="button" onClick={()=>void copy(transfer,'日付・店舗・支払総額・食費内訳')}>家計簿連携データを一括コピー</button>
-    <p className="muted">現在の家計簿のレシート欄でも日付・総額を読める形式です。店舗と食費内訳の一括取込には家計簿側の対応が必要です。</p></>}
+    {transfer&&<>
+    <button type="button" className="primary" onClick={()=>void copy(transfer,'日付・店舗・支払総額・食費内訳')}>家計簿連携データを一括コピー</button>
+    <p className="muted">共用家計簿のレシート欄に貼り付け、「アプリ連携データを確認」を選びます。既存のカード明細があればそちらを開いてから貼り付けてください。</p>
+    <details open={Boolean(issue)}><summary>連携用テキストを表示</summary><label>一括連携用データ<textarea readOnly rows={4} value={transfer}/></label></details></>}
+    <details open={!transfer||undefined}><summary>個別コピー・旧方式</summary>
     <label>家計簿のレシート文字認識欄用<textarea readOnly rows={2} value={draft.text}/></label>
     <button type="button" onClick={()=>void copy(draft.text,'日付・支払総額')}>日付・支払総額をコピー</button>
     <label>既存明細の内訳確認用メモ<textarea readOnly rows={3} value={draft.memo}/></label>
     <button type="button" onClick={()=>void copy(draft.memo,'食費内訳メモ')}>食費内訳メモをコピー</button>
+    </details>
    </>}
   </>}
   {copied&&<p role="status">{copied}</p>}{issue&&<p role="alert">{issue}</p>}
