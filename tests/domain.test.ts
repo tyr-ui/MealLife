@@ -658,3 +658,25 @@ it('買い物リストから実際の購入量・金額を登録し不足量を�
  for(const actual of [{grams:0,spent:null},{grams:0.1,spent:null},{grams:100,spent:-1},{grams:100,spent:1.5}])expect(()=>recordPurchase(original,monday,monday,'rice',item.grams,uuid(2),timestamp,item.needed,actual)).toThrow();
  expect(original.lots).toHaveLength(0);
 });
+
+it('別の料理の提案は比較可能な未提示候補を優先し、一巡後は既存評価へ戻る',()=>{
+ const state=defaultState()
+ state.settings.weekdayMinutes=60
+ const slot=getSlot(state,monday,'dinner')
+ const first=propose(state,slot,false,monday)!
+ expect(first).toBeDefined()
+ const second=propose(state,{...slot,recipeId:first.id},true,monday,[first.id])!
+ expect(second).toBeDefined()
+ expect(second.id).not.toBe(first.id)
+ const third=propose(state,{...slot,recipeId:second.id},true,monday,[first.id,second.id])!
+ expect(third).toBeDefined()
+ expect([first.id,second.id]).not.toContain(third.id)
+ expect(constraints(state,slot,third)).toEqual([])
+ const all=recipes.map(recipe=>recipe.id)
+ expect(propose(state,{...slot,recipeId:second.id},true,monday,all)).toEqual(propose(state,{...slot,recipeId:second.id},true,monday))
+ state.members[0]!.allergens=['魚','卵']
+ const restricted=propose(state,slot,false,monday,[first.id,second.id,third.id])
+ expect(restricted).toBeDefined()
+ expect(constraints(state,slot,restricted!)).toEqual([])
+ expect(propose({...state,settings:{...state.settings,weekdayMinutes:1,tools:[]}},slot,false,monday,all)).toBeUndefined()
+})

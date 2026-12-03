@@ -485,3 +485,21 @@ test('下部タブとホームの順序を変更・再読込・初期化でき�
  const reset=await page.locator('#main h1,#main h2').allTextContents()
  expect(reset.indexOf('今日の食卓')).toBeLessThan(reset.indexOf('今日の食事'))
 })
+
+test('別の料理を繰り返し提案すると未提示の料理を確認できる',async({page})=>{
+ await page.getByRole('button',{name:'献立を開く'}).click();
+ const primary=page.getByLabel('主菜・一皿料理');
+ const seen:string[]=[];
+ await page.getByRole('button',{name:'料理を提案',exact:true}).click();
+ await expect(primary).not.toHaveValue('');
+ seen.push(await primary.inputValue());
+ for(let index=0;index<2;index++){
+  await page.getByRole('button',{name:'別の料理を提案',exact:true}).click();
+  await expect(primary).not.toHaveValue(seen.at(-1)!);
+  const next=await primary.inputValue();
+  expect(seen).not.toContain(next);
+  seen.push(next);
+ }
+ await page.getByRole('button',{name:'料理を固定',exact:true}).click();
+ await expect(page.getByRole('button',{name:'別の料理を提案',exact:true})).toBeDisabled();
+});
