@@ -20,7 +20,7 @@ export function PurchaseHistory({ state, week, commit }: Pick<ScreenProps, 'stat
   const [drafts, setDrafts] = useState<Record<string, { amount: string; line?: number }>>({})
   const end = addDays(week, 6)
   function clearOcr() {
-    if ((ocrText.trim() || candidates.length || Object.keys(drafts).length) &&
+    if ((ocrText.trim() || analysedText || candidates.length || Object.keys(drafts).length) &&
         !window.confirm('認識内容と未保存の金額入力を消去しますか？')) return
     setOcrText(''); setAnalysedText(''); setCandidates([]); setOcrIssue(''); setDrafts({})
   }
@@ -38,6 +38,7 @@ export function PurchaseHistory({ state, week, commit }: Pick<ScreenProps, 'stat
       setCandidates(parsed)
       setDrafts({})
       setAnalysedText(ocrText)
+      setOcrText('')
     } catch (error) { setOcrIssue(error instanceof Error ? error.message : '認識テキストを確認してください。') }
   }
   const records = state.lots.filter((lot) => lot.source === 'purchase' && purchaseDate(lot) >= week && purchaseDate(lot) <= end)
@@ -70,6 +71,7 @@ export function PurchaseHistory({ state, week, commit }: Pick<ScreenProps, 'stat
       <ReceiptImageOcr onText={text => { setOcrText(text); setOcrIssue('') }} />
       <label>商品名と金額の認識テキスト<textarea rows={5} maxLength={20000} value={ocrText} onChange={e => setOcrText(e.currentTarget.value)} placeholder={'鶏むね肉 298\n豆腐 98円'} /></label>
       <button type="button" disabled={!ocrText.trim() || ocrText === analysedText} onClick={analyse}>金額候補を抽出</button>
+      {!ocrText && analysedText && <button type="button" onClick={()=>{setOcrText(analysedText);setOcrIssue('')}}>抽出した文字を修正</button>}
       {ocrText !== '' && ocrText === analysedText && <p className="muted">認識テキストを修正すると、もう一度抽出できます。</p>}
       <button type="button" onClick={clearOcr}>認識内容・未保存の金額入力を消去</button>
       {ocrIssue && <p role="alert">{ocrIssue}</p>}
