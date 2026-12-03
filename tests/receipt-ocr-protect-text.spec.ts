@@ -11,11 +11,19 @@ test('画像OCRを拒否した場合や読み取り中に変更したレシー�
       }),
       terminate:async()=>{},
     })})
+    // Mock only the OCR script's load event, not the application controls.
+    // WebKit can leave a routed script pending in this app's PWA context.
+    const append=Element.prototype.append
+    Element.prototype.append=function(this:Element,...nodes:(Node|string)[]){
+      if(this===document.head&&nodes.length===1&&nodes[0] instanceof HTMLScriptElement&&
+         new URL(nodes[0].src).pathname.endsWith('/ocr/tesseract.min.js')){
+        const script=nodes[0]
+        queueMicrotask(()=>script.dispatchEvent(new Event('load')))
+        return
+      }
+      append.apply(this,nodes)
+    }
   })
-  await page.route('**/ocr/tesseract.min.js',route=>route.fulfill({
-    contentType:'application/javascript',
-    body:'/* worker API already installed by the test */',
-  }))
   await page.goto('/')
   await page.getByRole('button',{name:'買い物',exact:true}).click()
   await page.getByText('レシートの認識テキストから金額を入力',{exact:true}).click()
