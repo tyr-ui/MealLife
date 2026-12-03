@@ -348,3 +348,16 @@ test('買い物リストで実際の購入量と金額を登録できる',async(
  await expect(row.getByRole('button',{name:'パックごはんを購入済みにする'})).toBeVisible();
  await expect(row.getByText(/不足 200 g/)).toBeVisible();
 });
+
+test('献立の主要操作を検索・週間提案・評価より先に表示する',async({page})=>{
+ await page.getByRole('button',{name:'献立を開く'}).click();
+ const before=async(a:import('@playwright/test').Locator,b:import('@playwright/test').Locator)=>{
+  const target=await b.elementHandle();
+  return a.evaluate((el,other)=>Boolean(other&&(el.compareDocumentPosition(other)&Node.DOCUMENT_POSITION_FOLLOWING)),target);
+ };
+ expect(await before(page.getByLabel('主菜・一皿料理'),page.getByText('冷蔵庫・食材から料理を探す',{exact:true}))).toBe(true);
+ expect(await before(page.getByLabel('主菜・一皿料理'),page.getByRole('button',{name:'週の空き枠を提案'}))).toBe(true);
+ await page.getByLabel('主菜・一皿料理').selectOption('natto-rice');
+ expect(await before(page.getByText('材料と作り方',{exact:true}),page.getByRole('checkbox',{name:'お気に入り'}))).toBe(true);
+ expect(await before(page.getByRole('button',{name:'調理完了・在庫を減らす'}),page.getByRole('checkbox',{name:'お気に入り'}))).toBe(true);
+});
