@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { foodIds, foods, locations } from '../domain/catalog'
 import { addDays, formatDay } from '../domain/dates'
 import { recordPurchase, shoppingList, shoppingListText, expiryForecast } from '../domain/inventory'
@@ -17,6 +17,15 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek }:
   const text = shoppingListText(items, week, today)
   const [copyResult, setCopyResult] = useState<{ text: string; message: string } | null>(null)
   const copyDetails = useRef<HTMLDetailsElement>(null)
+  const purchaseDrafts = useRef(new Set<string>())
+  const markPurchaseDraft = useCallback((key: string, dirty: boolean) => {
+    if(dirty)purchaseDrafts.current.add(key)
+    else purchaseDrafts.current.delete(key)
+  }, [])
+  function changeShoppingWeek(days: number) {
+    if(purchaseDrafts.current.size && !window.confirm('未保存の購入量・金額があります。破棄して別の週を表示しますか？'))return
+    shiftWeek(days)
+  }
   async function copyList() {
     try {
       await navigator.clipboard.writeText(text)
@@ -30,7 +39,7 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek }:
   return <>
     <header className="screen-title"><h1>買い物</h1><p>週の献立と在庫から、不足分を確認</p></header>
     <section className="panel">
-      <WeekNavigation week={week} shiftWeek={shiftWeek} />
+      <WeekNavigation week={week} shiftWeek={changeShoppingWeek} />
       <h2>買い物リスト</h2>
       <p className="muted">確定した今日以降の献立と追加購入予定が対象です。パック量は可食部換算の目安です。</p>
       {items.length === 0 && <p>この週の献立・追加予定に不足食材はありません。</p>}
@@ -48,7 +57,7 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek }:
           <p>不足 {item.needed} g{item.previous > 0 && `（前の週の不足 ${item.previous} g を含む）`} ／ {item.pack} g × {item.packs} パック</p>
           {item.unknown && <p className="notice">数量不明の在庫あり。購入前に確認してください。</p>}
         </div>
-        <ActualPurchase item={item} week={week} today={today} commit={commit}/>
+        <ActualPurchase key={week} item={item} week={week} today={today} commit={commit} onDraftChange={markPurchaseDraft}/>
       </li>)}</ul>
     </section>
     <PriceComparison state={state} commit={commit} week={week} today={today} needs={items} future={shoppingList(state, addDays(week, 7), today)} />
@@ -59,12 +68,18 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek }:
   </>
 }
 
-function ActualPurchase({item,week,today,commit}:{item:ReturnType<typeof shoppingList>[number];week:string;today:string;commit:ScreenProps['commit']}){
+function ActualPurchase({item,week,today,commit,onDraftChange}:{item:ReturnType<typeof shoppingList>[number];week:string;today:string;commit:ScreenProps['commit'];onDraftChange:(key:string,dirty:boolean)=>void}){
   const [busy,setBusy]=useState(false)
   const [open,setOpen]=useState(false)
   const [dirty,setDirty]=useState(false)
   const running=useRef(false)
   const details=useRef<HTMLDetailsElement>(null)
+  const draftKey=week+':'+item.foodId
+  useEffect(()=>()=>onDraftChange(draftKey,false),[draftKey,onDraftChange])
+  function changeDirty(value: boolean) {
+    setDirty(value)
+    onDraftChange(draftKey,value)
+  }
   async function save(grams?:number,spent?:number|null){
     if(running.current)return false
     running.current=true;setBusy(true)
@@ -78,7 +93,7 @@ function ActualPurchase({item,week,today,commit}:{item:ReturnType<typeof shoppin
   }
   function clear(form:HTMLFormElement){
     form.reset()
-    setDirty(false)
+    changeDirty(false)
     if(details.current)details.current.open=false
   }
   async function submit(event:FormEvent<HTMLFormElement>){
@@ -97,7 +112,7 @@ function ActualPurchase({item,week,today,commit}:{item:ReturnType<typeof shoppin
       <summary>実際の購入量・金額を入力{dirty&&!open?'（未保存）':''}</summary>
       <form className="stacked-form" onSubmit={event=>void submit(event)} onChange={event=>{
         const fields=new FormData(event.currentTarget)
-        setDirty(String(fields.get('grams')??'')!==String(item.grams)||String(fields.get('spent')??'')!=='')
+        changeDirty(String(fields.get('grams')??'')!==String(item.grams)||String(fields.get('spent')??'')!=='')
       }}>
         <fieldset disabled={busy}>
           <label>購入した可食部の量（g）<input name="grams" type="number" min="0.25" max="1000000" step="0.25" required inputMode="decimal" defaultValue={item.grams}/></label>
