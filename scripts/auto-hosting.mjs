@@ -86,7 +86,7 @@ function gate() {
   const fields=raw.split('\0')
   if(fields.some((field,i)=>i%2===1&&protectedPaths.includes(field)))return finish(false,base,'Protected production configuration changed; use manual release.')
   if(fields.some((field,i)=>i%2===1&&(field==='package-lock.json'||field==='package.json'))){
-    const blob=(ref,path)=>git(['rev-parse','--verify',ref+':'+path],true)?.trim()
+    const blob=(ref,path)=>git(['ls-tree','--format=%(objectname)',ref,'--',path]).trim()
     if(!reviewedDevDependencyPatch(blob(base,'package.json'),blob(base,'package-lock.json'),blob(head,'package.json'),blob(head,'package-lock.json')))return finish(false,base,'Dependency or package configuration changed; use manual release.')
   }
   const approved=git(['rev-parse','--verify','--quiet',releaseRef],true)?.trim()
