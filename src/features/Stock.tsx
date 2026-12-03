@@ -91,7 +91,7 @@ function ActualPurchase({item,week,today,commit}:{item:ReturnType<typeof shoppin
   </details>
 }
 
-function LotForm({ initial, packs, commit, done, cancel, dirty, onDirtyChange }: { initial?: Lot; packs: ScreenProps['state']['settings']['packs']; commit: ScreenProps['commit']; done: () => void; cancel: () => void; dirty: boolean; onDirtyChange: (dirty:boolean)=>void }) {
+function LotForm({ initial, packs, commit, done, cancel, dirty, onDirtyChange }: { initial?: Lot; packs: ScreenProps['state']['settings']['packs']; commit: ScreenProps['commit']; done: (lot:Lot) => void; cancel: () => void; dirty: boolean; onDirtyChange: (dirty:boolean)=>void }) {
   const [issue, setIssue] = useState('')
   const [foodId, setFood] = useState(initial?.foodId ?? 'rice')
   const [location, setLocation] = useState<string>(initial?.location ?? foods[foodId].location)
@@ -143,7 +143,7 @@ function LotForm({ initial, packs, commit, done, cancel, dirty, onDirtyChange }:
       const lots = initial ? latest.lots.map((item) => item.id === lot.data.id ? lot.data : item) : [...latest.lots, lot.data]
       return { state: { ...latest, lots } }
     })
-    if (saved) done()
+    if (saved) done(lot.data)
   }
 
   return <form className="stacked-form" onChangeCapture={()=>onDirtyChange(true)} onSubmit={(event) => void save(event)}>
@@ -200,12 +200,21 @@ export function Stock({ state, commit, today, dirty, onDirtyChange }: ScreenProp
   const [edit, setEdit] = useState<'new' | Lot | null>(null)
   const [showEmpty, setShowEmpty] = useState(false)
   const [search, setSearch] = useState('')
+  const [savedNotice,setSavedNotice]=useState('')
   function openEditor(next:'new'|Lot, place?:typeof locations[number]) {
     if(edit===next || (typeof edit==='object'&&edit&&typeof next==='object'&&edit.id===next.id))return
     if(dirty&&!window.confirm('未保存の在庫入力があります。破棄して編集対象を変更しますか？'))return
     onDirtyChange(false);if(place)setLocation(place);setEdit(next)
   }
   function closeEditor(){onDirtyChange(false);setEdit(null)}
+  function finishEditor(lot:Lot){
+    const query=stockSearchKey(search)
+    const hiddenByQuery=Boolean(query)&&!stockSearchKey(foods[lot.foodId].name).includes(query)
+    if(hiddenByQuery)setSearch('')
+    if(!query||hiddenByQuery)setLocation(lot.location)
+    setSavedNotice(`${foods[lot.foodId].name}を${lot.location}の在庫に保存しました。${lot.grams===0&&!showEmpty?'0 gのため通常の一覧には表示されません。':''}`)
+    closeEditor()
+  }
   function cancelEditor(){if(!dirty||window.confirm('未保存の在庫入力があります。破棄して閉じますか？'))closeEditor()}
   const editPanel=useRef<HTMLElement>(null)
   useEffect(()=>{if(edit){editPanel.current?.scrollIntoView({block:'start'});editPanel.current?.focus({preventScroll:true})}},[edit])
@@ -232,14 +241,15 @@ export function Stock({ state, commit, today, dirty, onDirtyChange }: ScreenProp
     <section className="panel">
       <div className="top-row">
         {!query && <div className="segmented" role="group" aria-label="保存場所">{locations.map((place) =>
-          <button type="button" key={place} aria-pressed={place === location} onClick={() => setLocation(place)}>{place}</button>)}</div>}
+          <button type="button" key={place} aria-pressed={place === location} onClick={() => {setLocation(place);setSavedNotice('')}}>{place}</button>)}</div>}
         <button type="button" className="primary" onClick={() => openEditor('new')}>＋ 在庫追加</button>
       </div>
+      {savedNotice&&<p role="status">{savedNotice}</p>}
       <label>在庫の食材名を検索<input type="search" value={search} placeholder="すべての保存場所から探す"
-        onChange={(event) => setSearch(event.currentTarget.value)} /></label>
+        onChange={(event) => {setSearch(event.currentTarget.value);setSavedNotice('')}} /></label>
       {query && <div className="button-row">
         <p role="status">すべての保存場所で {lots.length} 件</p>
-        <button type="button" onClick={() => setSearch('')}>在庫検索をクリア</button>
+        <button type="button" onClick={() => {setSearch('');setSavedNotice('')}}>在庫検索をクリア</button>
       </div>}
       <p className="muted">期限は商品表示と保存状態を確認してください。日付を過ぎた在庫は献立に割り当てません。</p>
       <label className="check"><input type="checkbox" checked={showEmpty} onChange={(event) => setShowEmpty(event.currentTarget.checked)} /> 0 gのロットを表示</label>
@@ -278,7 +288,7 @@ export function Stock({ state, commit, today, dirty, onDirtyChange }: ScreenProp
     {edit && <section className="panel" ref={editPanel} tabIndex={-1}>
       <h2>{edit === 'new' ? '在庫を追加' : '在庫を編集'}</h2>
       <LotForm key={edit === 'new' ? edit : edit.id} initial={edit === 'new' ? undefined : edit}
-        packs={state.settings.packs} commit={commit} dirty={dirty} onDirtyChange={onDirtyChange} done={closeEditor} cancel={cancelEditor} />
+        packs={state.settings.packs} commit={commit} dirty={dirty} onDirtyChange={onDirtyChange} done={finishEditor} cancel={cancelEditor} />
     </section>}
   </>
 }
