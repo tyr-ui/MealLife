@@ -63,7 +63,7 @@ export function RecipeLibrary({ state, commit }: Pick<ScreenProps, 'state' | 'co
         <button type="submit">参照先を保存</button>
         </fieldset>
         {saving && <p role="status">参照先を保存中…</p>}
-        {issue && <p role="alert">{issue}</p>
+        {issue && <p role="alert">{issue}</p>}
       </form>
     </details>
   </section>
