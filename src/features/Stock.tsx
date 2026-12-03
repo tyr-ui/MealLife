@@ -130,6 +130,8 @@ function ActualPurchase({item,week,today,commit,onDraftChange}:{item:ReturnType<
 function LotForm({ initial, packs, commit, done, cancel, dirty, onDirtyChange }: { initial?: Lot; packs: ScreenProps['state']['settings']['packs']; commit: ScreenProps['commit']; done: (lot:Lot) => void; cancel: () => void; dirty: boolean; onDirtyChange: (dirty:boolean)=>void }) {
   const [issue, setIssue] = useState('')
   const [foodId, setFood] = useState(initial?.foodId ?? 'rice')
+  const [foodSearch,setFoodSearch]=useState('')
+  const matchingFoods=foodIds().filter(id=>foodNameMatches(id,foodSearch))
   const [location, setLocation] = useState<string>(initial?.location ?? foods[foodId].location)
   const [unit, setUnit] = useState<StockUnit>('g')
   const quantityInput=useRef<HTMLInputElement>(null)
@@ -184,8 +186,13 @@ function LotForm({ initial, packs, commit, done, cancel, dirty, onDirtyChange }:
     if (saved) done(lot.data)
   }
 
-  return <form className="stacked-form" onChangeCapture={()=>onDirtyChange(true)} onSubmit={(event) => void save(event)}>
+  return <form className="stacked-form" onChangeCapture={event=>{if(!(event.target instanceof HTMLInputElement&&event.target.name==='foodSearch'))onDirtyChange(true)}} onSubmit={(event) => void save(event)}>
     {dirty&&<p className="muted" role="status">未保存の在庫入力があります。</p>}
+    {!initial&&<>
+      <label>追加する食材を検索<input type="search" name="foodSearch" value={foodSearch} placeholder="例：とうふ、たまご" onChange={event=>setFoodSearch(event.currentTarget.value)}/></label>
+      {foodSearch.trim()&&<p role="status">{matchingFoods.length}件一致。食材を選択してください。</p>}
+      {foodSearch.trim()&&<button type="button" onClick={()=>setFoodSearch('')}>食材検索をクリア</button>}
+    </>}
     <label>食材<select value={foodId} disabled={!!initial} onChange={(event) => {
       const next = foodIds().find((food) => food === event.currentTarget.value)
       if (next) {
@@ -195,7 +202,7 @@ function LotForm({ initial, packs, commit, done, cancel, dirty, onDirtyChange }:
         if(conversionInput.current)conversionInput.current.value=''
         setFood(next); setLocation(foods[next].location)
       }
-    }}>{foodIds().map((food) => <option key={food} value={food}>{foods[food].name}</option>)}</select></label>
+    }}>{!matchingFoods.includes(foodId)&&<option value={foodId}>{foods[foodId].name}（現在の選択）</option>}{matchingFoods.map((food) => <option key={food} value={food}>{foods[food].name}</option>)}</select></label>
     <p className="muted">{foods[foodId].basis}。数量が分からない場合は空欄にします。</p>
     <label>数量の単位<select value={unit} onChange={(event) => {
       const next = stockUnits.find((value) => value === event.currentTarget.value)
