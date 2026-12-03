@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { foodIds, foods, type FoodId } from '../domain/catalog'
 import { addDays } from '../domain/dates'
 import { compareAdvancePurchase, compareBaskets, isShelfStaple, offerSchema, pricesWithHistory, storeSchema, type Offer, type BasketPriority } from '../domain/pricing'
@@ -28,6 +28,22 @@ export function PriceComparison({ state, commit, week, today, needs, future }: S
   const stores = state.stores ?? []
   const offers = state.priceOffers ?? []
   const [editing, setEditing] = useState('')
+  const storePending = useRef(false)
+  const storeDirty = useRef(false)
+  const [storeSaving, setStoreSaving] = useState(false)
+  function changeStore(event: ChangeEvent<HTMLSelectElement>) {
+    const input = event.currentTarget
+    const next = input.value
+    if (next === editing) return
+    if (storePending.current || (storeDirty.current &&
+        !window.confirm('未保存の店舗条件があります。破棄して別の店舗に切り替えますか？'))) {
+      input.value = editing
+      return
+    }
+    storeDirty.current = false
+    setIssue('')
+    setEditing(next)
+  }
   const [feedStore, setFeedStore] = useState('')
   const [feedText, setFeedText] = useState('')
   const [feedPreview, setFeedPreview] = useState<Offer[]>([])
@@ -58,6 +74,7 @@ export function PriceComparison({ state, commit, week, today, needs, future }: S
 
   async function saveStore(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (storePending.current) return
     setIssue('')
     const form = event.currentTarget
     const fields = new FormData(form)
@@ -69,15 +86,26 @@ export function PriceComparison({ state, commit, week, today, needs, future }: S
       deliveryConfirmed: fields.has('deliveryConfirmed'), coupon,
     })
     if (!result.success) return setIssue('店舗名と各条件の範囲を確認してください。')
-    const saved = await commit((latest) => {
-      const current = latest.stores ?? []
-      if (store && JSON.stringify(current.find((item) => item.id === store.id)) !== JSON.stringify(store)) {
-        throw new Error('店舗の条件が更新されました。再選択してください。')
+    storePending.current = true
+    setStoreSaving(true)
+    try {
+      const saved = await commit((latest) => {
+        const current = latest.stores ?? []
+        if (store && JSON.stringify(current.find((item) => item.id === store.id)) !== JSON.stringify(store)) {
+          throw new Error('店舗の条件が更新されました。再選択してください。')
+        }
+        if (!store && current.length >= 10) throw new Error('店舗は10件まで登録できます。')
+        return { state: { ...latest, stores: [...current.filter((item) => item.id !== result.data.id), result.data] }, message: '店舗の条件を保存しました。' }
+      })
+      if (saved) {
+        form.reset()
+        storeDirty.current = false
+        setEditing('')
       }
-      if (!store && current.length >= 10) throw new Error('店舗は10件まで登録できます。')
-      return { state: { ...latest, stores: [...current.filter((item) => item.id !== result.data.id), result.data] }, message: '店舗の条件を保存しました。' }
-    })
-    if (saved) { setEditing(''); form.reset() }
+    } finally {
+      storePending.current = false
+      setStoreSaving(false)
+    }
   }
 
   async function saveOffer(event: FormEvent<HTMLFormElement>) {
@@ -201,11 +229,11 @@ export function PriceComparison({ state, commit, week, today, needs, future }: S
     </details>}
     <details>
       <summary>店舗・配送条件を管理</summary>
-      <label>編集する店舗<select value={editing} onChange={(event) => setEditing(event.currentTarget.value)}>
+      <label>編集する店舗<select value={editing} disabled={storeSaving} onChange={changeStore}>
         <option value="">新しい購入先</option>
         {stores.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
       </select></label>
-      <form className="stacked-form" key={JSON.stringify(store)} onSubmit={(event) => void saveStore(event)}>
+      <form className="stacked-form" key={JSON.stringify(store)} onChange={()=>{storeDirty.current=true}} onSubmit={(event) => void saveStore(event)}>
         <label>店舗・ネットスーパー名<input name="name" required maxLength={50} defaultValue={store?.name} /></label>
         <label>購入方法<select name="channel" defaultValue={store?.channel ?? 'store'}>
           <option value="store">実店舗</option><option value="delivery">配送</option>
@@ -220,7 +248,7 @@ export function PriceComparison({ state, commit, week, today, needs, future }: S
           <label>適用に必要な商品額（円）<input name="couponMinimum" type="number" min="0" max="1000000" defaultValue={store?.coupon?.minimum} /></label>
           <label>クーポンの期限<input name="couponUntil" type="date" defaultValue={store?.coupon?.until} /></label>
         </fieldset>
-        <button type="submit">店舗条件を保存</button>
+        <button type="submit" disabled={storeSaving}>店舗条件を保存</button>
       </form>
     </details>
     <details>
