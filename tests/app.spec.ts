@@ -295,4 +295,14 @@ test('1食の組み合わせ提案は料理を選択し固定中は実行でき�
  await expect(suggest).toBeDisabled();
  await page.getByRole('button',{name:'固定を解除',exact:true}).click();
  await expect(suggest).toBeEnabled();
+ const primary=page.getByLabel('主菜・一皿料理');
+ const previous=await primary.inputValue();
+ let prompted=false;
+ page.once('dialog',dialog=>{prompted=true;return dialog.dismiss()});
+ await suggest.click();
+ expect(prompted).toBe(true);
+ await expect(primary).toHaveValue(previous);
+ page.once('dialog',dialog=>dialog.accept());
+ await suggest.click();
+ await expect(primary).not.toHaveValue('');
 });

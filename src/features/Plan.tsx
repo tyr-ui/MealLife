@@ -266,11 +266,16 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
             if (!alternate) throw new Error('食事区分・器具・時間・食材の条件に合う別の料理がありません。')
             return { ...previous, recipeId: alternate.id }
           })}>{recipe ? '別の料理を提案' : '料理を提案'}</button>
-          <button type="button" disabled={!total || slot.fixed} onClick={()=>void changePlan((previous,latest)=>{
-            const next=proposeMenu(latest,previous,today)
-            if(!next)throw new Error('現在の条件に合う献立の組み合わせがありません。')
-            return next
-          })}>1食の組み合わせを提案</button>
+          <button type="button" disabled={!total || slot.fixed} onClick={()=>{
+            const currentMenu=JSON.stringify([slot.recipeId,slot.componentIds??[],slot.externalPlan??null])
+            if((slot.recipeId||slot.componentIds?.length)&&!window.confirm('現在の料理・副菜・主食などを置き換えます。続けますか？'))return
+            void changePlan((previous,latest)=>{
+              if(JSON.stringify([previous.recipeId,previous.componentIds??[],previous.externalPlan??null])!==currentMenu)throw new Error('別の端末で献立が変更されました。内容を確認してから再提案してください。')
+              const next=proposeMenu(latest,previous,today)
+              if(!next)throw new Error('現在の条件に合う献立の組み合わせがありません。')
+              return next
+            })
+          }}>1食の組み合わせを提案</button>
           <button type="button" disabled={!recipe} aria-pressed={slot.fixed}
             onClick={() => void changePlan((previous) => ({ ...previous, fixed: !previous.fixed && !!previous.recipeId }))}>
             {slot.fixed ? '固定を解除' : '料理を固定'}
