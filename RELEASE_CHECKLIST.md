@@ -4,16 +4,16 @@
 
 | アプリ | 公開済みPR | main公開コミット | main CI・Hosting公開成功 |
 | --- | --- | --- | --- |
-| MealLife | [#120](https://github.com/tyr-ui/MealLife/pull/120) | `e7d2a1bd0966a7b26c69e1e68e2ce87fb5a5b70f` | [47027484158](https://github.com/tyr-ui/MealLife/actions/runs/47027484158) |
-| 新生活ノート | [#36](https://github.com/tyr-ui/newlife-app/pull/36) | `7d8e9d560485d5aa60b1bfdd4ba6bee391b2e53d` | [47028921479](https://github.com/tyr-ui/newlife-app/actions/runs/47028921479) |
+| MealLife | [#123](https://github.com/tyr-ui/MealLife/pull/123) | `99e3cdaafad82793048468327d44b2f906f2b8e7` | [47052464022](https://github.com/tyr-ui/MealLife/actions/runs/47052464022) |
+| 新生活ノート | [#37](https://github.com/tyr-ui/newlife-app/pull/37) | `a5a05148394a1ad3176af90a6128f265dec6aead` | [47052455032](https://github.com/tyr-ui/newlife-app/actions/runs/47052455032) |
 | ふたりの家計簿 | [#27](https://github.com/tyr-ui/futari-kakeibo/pull/27) | `af7dd1d01c76982c94215ef6e661c50cb494d755` | [47024857197](https://github.com/tyr-ui/futari-kakeibo/actions/runs/47024857197) |
 
-3アプリでmain CI、公開判定、Deploy static Hosting onlyの成功を確認し、hosting-approved-baseとhosting-approved-releaseの一致を確認済み。この表は確認時点の証跡であり、その後のリリースはActionsと基準refを再確認する。端末のキャッシュ更新や実利用者の認証・データ閲覧は未検証。
+3アプリでmain CI、公開判定、Deploy static Hosting onlyの成功を確認し、公開成功後のhosting-approved-base更新を確認済み。この表は確認時点の証跡であり、その後のリリースはActionsと基準refを再確認する。端末のキャッシュ更新や実利用者の認証・データ閲覧は未検証。
 
-- 新生活ノート: OCR補助、購入候補比較、一覧短縮・未完了優先、分類の表示統合、固定費の確定/見込み別月額・年額集計と明細、消耗品自由追加、視覚整理を公開。旧分類の元レコードや金額は自動変更しない。
-- MealLife: レシート再解析の保護、買い物リストコピー、参照先保存保護、開発依存の重大警告修正を公開。1食の組み合わせ提案は[#121](https://github.com/tyr-ui/MealLife/pull/121)で検証中（この記録時点では未公開）。
+- 新生活ノート: OCR補助、購入候補比較、一覧短縮・未完了優先、分類の表示統合、固定費の確定/見込み別月額・年額集計と明細、消耗品自由追加、視覚整理を公開。旧分類の元レコードや金額は自動変更しない。全分類横断一覧とwebsocket-driver修正を公開。
+- MealLife: レシート再解析の保護、買い物リストコピー、参照先保存保護、開発依存の重大警告修正を公開。1食の組み合わせ提案（#121）とwebsocket-driver修正（#123）を公開。mainのWebKit共有試験は初回失敗・再試験成功。失敗原因は未特定。
 - 家計簿: 明細検索と絞り込み集計、入力競合防止、開発用gRPC修正を公開。
-- 3アプリに開発依存監査詳細を追加。残る監査警告は主に開発用Firebase CLI依存。新生活ノート・MealLifeの本番npm依存監査は0件。家計簿の実ブラウザ用CDN SDKはnpm監査対象外。別取得OCR資材も別途評価が必要。警告0件を全資材の安全性の保証にしない。強制依存更新は避ける。
+- 家計簿#28はPR CI成功・main統合済み、本番公開はこの記録時点で未確認。3アプリに開発依存監査詳細を追加。各15件（High 1、Moderate 14）の開発依存警告が残る。共通のtar 7系から8系への強制更新は親依存の互換性確認まで保留。残る監査警告は主に開発用Firebase CLI依存。新生活ノート・MealLifeの本番npm依存監査は0件。家計簿の実ブラウザ用CDN SDKはnpm監査対象外。別取得OCR資材も別途評価が必要。警告0件を全資材の安全性の保証にしない。強制依存更新は避ける。
 
 ## 公開先と運用
 
@@ -35,7 +35,7 @@
 
 ## 残課題・停止条件
 
-- 優先: #121 CI・公開確認、実機での受入、実利用に基づく献立品質検証、容量・通信実測、既存連携の実用性確認。
+- 優先: 実機での受入、実利用に基づく献立品質検証、容量・通信実測、既存連携の実用性確認。
 - 献立学習は評価ホールドアウトと学習ON/OFF週間比較が実装済み。実績がないまま重みを自動変更しない。同じ入力の推定比較と実際の食事満足度・費用・時間は区別する。
 - 長期保存は試験環境のみ。本人別承認、ページ型索引、分割バックアップ/復元、全月照合、試験繰越を実装済みだが、実利用者の復元・実測・本番Rules・自動繰越・容量回収は未達。保存容量警告80%を契機としてバックアップ・移行計画を検討。無人保守停止・自動削除・実データ移行は行わない。
 - 新生活ノートの実購入候補の再選定には本人の購入リスト・設置条件が必要。実データはリポジトリに保存しない。
