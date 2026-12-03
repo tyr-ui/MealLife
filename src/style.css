@@ -184,3 +184,5 @@ label:has(> input[type="checkbox"]) { min-height: 44px; }
 .actual-purchase[open] { border:1px solid var(--line); border-radius:10px; padding:.4rem .65rem; }
 .actual-purchase fieldset { border:0; padding:0; margin:0; display:grid; gap:.65rem; }
 .actual-purchase button[type="submit"] { width:100%; background:var(--green); color:#fff; border-color:var(--green); }
+
+.shopping-copy {width:100%;margin-block:.25rem;min-height:44px;}
