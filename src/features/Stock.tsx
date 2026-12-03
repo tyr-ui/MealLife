@@ -16,12 +16,14 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek }:
   const items = shoppingList(state, week, today)
   const text = shoppingListText(items, week, today)
   const [copyResult, setCopyResult] = useState<{ text: string; message: string } | null>(null)
+  const copyDetails = useRef<HTMLDetailsElement>(null)
   async function copyList() {
     try {
       await navigator.clipboard.writeText(text)
       setCopyResult({ text, message: '買い物リストをコピーしました。' })
     } catch {
       setCopyResult({ text, message: 'コピーできませんでした。下の欄から手動でコピーしてください。' })
+      if(copyDetails.current)copyDetails.current.open=true
     }
   }
 
@@ -32,13 +34,15 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek }:
       <h2>買い物リスト</h2>
       <p className="muted">確定した今日以降の献立と追加購入予定が対象です。パック量は可食部換算の目安です。</p>
       {items.length === 0 && <p>この週の献立・追加予定に不足食材はありません。</p>}
-      {items.length > 0 && <details>
-        <summary>買い物リストをまとめてコピー（{items.length}品目）</summary>
-        <label>コピー用買い物リスト<textarea readOnly rows={Math.min(10, items.length+4)} value={text}/></label>
-        <button type="button" onClick={()=>void copyList()}>買い物リストをコピー</button>
+      {items.length > 0 && <>
+        <button type="button" className="shopping-copy" onClick={()=>void copyList()}>買い物リストをコピー（{items.length}品目）</button>
         {copyResult?.text === text && <p role="status">{copyResult.message}</p>}
-        <p className="muted">コピー時点の内容です。購入済みの登録や他アプリへの自動送信は行いません。</p>
-      </details>}
+        <details ref={copyDetails}>
+          <summary>コピー用テキストを表示</summary>
+          <label>コピー用買い物リスト<textarea readOnly rows={Math.min(10, items.length+4)} value={text}/></label>
+          <p className="muted">コピー時点の内容です。購入済みの登録や他アプリへの自動送信は行いません。</p>
+        </details>
+      </>}
       <ul className="clean-list shopping-items">{items.map((item) => <li className="summary-row shopping-item" key={item.foodId}>
         <div><span className="eyebrow">{foods[item.foodId].aisle}</span><strong>{foods[item.foodId].name}</strong>
           <p>不足 {item.needed} g{item.previous > 0 && `（前の週の不足 ${item.previous} g を含む）`} ／ {item.pack} g × {item.packs} パック</p>
