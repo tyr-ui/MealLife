@@ -361,3 +361,23 @@ test('献立の主要操作を検索・週間提案・評価より先に表示�
  expect(await before(page.getByText('材料と作り方',{exact:true}),page.getByRole('checkbox',{name:'お気に入り'}))).toBe(true);
  expect(await before(page.getByRole('button',{name:'調理完了・在庫を減らす'}),page.getByRole('checkbox',{name:'お気に入り'}))).toBe(true);
 });
+
+test('買い物リストは1タップでコピーし失敗時だけ手動コピー欄を開く',async({page})=>{
+ await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async(text:string)=>{document.documentElement.dataset.copied=text}}}));
+ await page.getByRole('button',{name:'献立を開く'}).click();
+ await page.getByLabel('主菜・一皿料理').selectOption('natto-rice');
+ await page.getByRole('button',{name:'買い物',exact:true}).click();
+ const copy=page.getByRole('button',{name:/買い物リストをコピー（/});
+ const manual=page.getByLabel('コピー用買い物リスト');
+ await expect(manual).toBeHidden();
+ await copy.click();
+ await expect(page.getByText('買い物リストをコピーしました。',{exact:true})).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.dataset.copied)).toContain('パックごはん');
+ await expect(manual).toBeHidden();
+ await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw Error('denied')}}}));
+ await copy.click();
+ await expect(manual).toBeVisible();
+ await expect(page.getByText('コピーできませんでした。下の欄から手動でコピーしてください。',{exact:true})).toBeVisible();
+ await expect(manual).toHaveValue(/パックごはん/);
+ await expect(page.getByRole('button',{name:'パックごはんを購入済みにする'})).toBeVisible();
+});
