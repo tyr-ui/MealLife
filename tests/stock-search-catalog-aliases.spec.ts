@@ -1,0 +1,41 @@
+import { expect, test } from '@playwright/test'
+
+test('冷蔵庫は食材名の別名と半角カナで保存場所をまたいで検索できる', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: '冷蔵庫', exact: true }).click()
+  const add = page.getByRole('button', { name: '＋ 在庫追加', exact: true })
+  const food = page.getByRole('combobox', { name: '食材', exact: true })
+  const save = page.getByRole('button', { name: '在庫を保存', exact: true })
+  const quantity = page.getByLabel('正味の数量（g）')
+  const refrigerated = page.getByRole('button', { name: '絹ごし豆腐の在庫を編集' })
+  const frozen = page.getByRole('button', { name: '木綿豆腐の在庫を編集' })
+
+  await add.click()
+  await food.selectOption('tofu')
+  await quantity.fill('150')
+  await save.click()
+  await expect(refrigerated).toBeVisible()
+  await add.click()
+  await food.selectOption('firmTofu')
+  await page.getByRole('combobox', { name: '保存場所' }).selectOption('冷凍')
+  await quantity.fill('140')
+  await save.click()
+  await expect(frozen).toBeVisible()
+  await expect(refrigerated).toHaveCount(0)
+
+  const search = page.getByRole('searchbox', { name: '在庫の食材名を検索' })
+  for (const value of ['とうふ', 'ﾄｳﾌ']) {
+    await search.fill(value)
+    await expect(refrigerated).toBeVisible()
+    await expect(frozen).toBeVisible()
+  }
+  await refrigerated.click()
+  await quantity.fill('100')
+  await save.click()
+  await expect(search).toHaveValue('ﾄｳﾌ')
+  await expect(refrigerated).toBeVisible()
+  await expect(frozen).toBeVisible()
+  await page.getByRole('button', { name: '在庫検索をクリア' }).click()
+  await expect(frozen).toBeVisible()
+  await expect(refrigerated).toHaveCount(0)
+})
