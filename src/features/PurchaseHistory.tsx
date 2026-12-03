@@ -19,15 +19,23 @@ export function PurchaseHistory({ state, week, commit }: Pick<ScreenProps, 'stat
   const [drafts, setDrafts] = useState<Record<string, { amount: string; line?: number }>>({})
   const end = addDays(week, 6)
   function clearOcr() {
+    if ((ocrText.trim() || candidates.length || Object.keys(drafts).length) &&
+        !window.confirm('認識内容と未保存の金額入力を消去しますか？')) return
     setOcrText(''); setCandidates([]); setOcrIssue(''); setDrafts({})
   }
   function analyse() {
-    setCandidates([]); setDrafts({}); setOcrIssue('')
+    setOcrIssue('')
     try {
       const parsed = parseReceiptText(ocrText)
+      if (!parsed.length) {
+        setOcrIssue('商品名と金額が同じ行にある候補がありません。認識テキストと現在の候補・金額入力は保持しました。')
+        return
+      }
+      if ((candidates.length || Object.keys(drafts).length) &&
+          !window.confirm('現在の認識候補と未保存の金額入力を破棄し、新しい候補に置き換えますか？')) return
       setCandidates(parsed)
+      setDrafts({})
       setOcrText('')
-      if (!parsed.length) setOcrIssue('商品名と金額が同じ行にある候補がありません。手動で入力してください。')
     } catch (error) { setOcrIssue(error instanceof Error ? error.message : '認識テキストを確認してください。') }
   }
   const records = state.lots.filter((lot) => lot.source === 'purchase' && purchaseDate(lot) >= week && purchaseDate(lot) <= end)
