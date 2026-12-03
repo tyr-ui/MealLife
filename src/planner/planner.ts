@@ -37,7 +37,7 @@ function seededOrder(seed: string) {
   return result >>> 0
 }
 
-export function propose(state: State, slot: Slot, alternate = false, today = slot.date) {
+export function propose(state: State, slot: Slot, alternate = false, today = slot.date, previouslySuggested: readonly string[] = []) {
   const candidates = availableRecipes(state, slot)
     .filter((recipe) => !alternate || recipe.id !== slot.recipeId)
   const start = weekStarting(slot.date)
@@ -62,7 +62,9 @@ export function propose(state: State, slot: Slot, alternate = false, today = slo
       order: seededOrder(slot.date + slot.meal + recipe.id),
     }
   }).sort((a, b) => b.points - a.points || a.order - b.order)
-  return ranked[0]?.recipe
+  // Rotate only within the same safety-eligible and nutrition-comparable pool.
+  // With no session history, weekly generation and existing callers are unchanged.
+  return (ranked.find(({recipe})=>!previouslySuggested.includes(recipe.id))??ranked[0])?.recipe
 }
 
 function withComponents(state: State, slot: Slot, recipe: Recipe, today: string): Slot {
