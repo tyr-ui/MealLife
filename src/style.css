@@ -186,3 +186,7 @@ label:has(> input[type="checkbox"]) { min-height: 44px; }
 .actual-purchase button[type="submit"] { width:100%; background:var(--green); color:#fff; border-color:var(--green); }
 
 .shopping-copy {width:100%;margin-block:.25rem;min-height:44px;}
+
+.layout-order{list-style:none;padding:0;margin:.5rem 0 1rem;display:grid;gap:.4rem;}
+.layout-order li{display:grid;grid-template-columns:minmax(0,1fr) 44px 44px;align-items:center;gap:.4rem;}
+.layout-order li button{min-height:44px;padding:.35rem;}

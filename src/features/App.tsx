@@ -9,15 +9,8 @@ import { Shopping, Stock } from './Stock'
 import { Settings } from './Settings'
 import { Nutrition } from './Nutrition'
 
-const tabs = {
-  home: ['ホーム', '⌂'],
-  plan: ['献立', '▤'],
-  shopping: ['買い物', '◇'],
-  stock: ['冷蔵庫', '▥'],
-  nutrition: ['栄養', '◔'],
-} as const
-type Tab = keyof typeof tabs
-const tabIds = Object.keys(tabs) as Tab[]
+import {tabs,readLayout,writeLayout,type Layout,type Tab} from './layoutPreferences'
+import { LayoutSettings } from './LayoutSettings'
 
 interface AppOptions {
   controller: ReturnType<typeof useHousehold>
@@ -39,6 +32,11 @@ function LocalApp() {
 
 function AppInterface({ controller, cloudMember, cloudConnected, logout, returnToBeta, openArchiveHistory,dailyCutoff }: AppOptions) {
   const { saved, commit, busy, message, error } = controller
+  const layoutScope=cloudMember??'local'
+  const [layoutState,setLayoutState]=useState(()=>({scope:layoutScope,layout:readLayout(layoutScope)}))
+  const [layoutNotice,setLayoutNotice]=useState('')
+  const layout=layoutState.scope===layoutScope?layoutState.layout:readLayout(layoutScope)
+  function applyLayout(next:Layout){setLayoutState({scope:layoutScope,layout:next});setLayoutNotice(writeLayout(layoutScope,next)?'この端末の表示順を保存しました。':'端末に保存できないため、今回の表示だけ変更しました。')}
   const capacity=useMemo(()=>saved?storageCapacity(saved.state,cloudMember):null,[saved,cloudMember])
   const [screen, setScreen] = useState<Tab | 'settings'>(() => window.location.hash === '#health-import' ? 'nutrition' : 'home')
   const [today, setToday] = useState(todayJst)
@@ -135,8 +133,9 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
       </div>
       {capacity&&capacity.alerts.length>0&&screen!=='settings'&&<div className="notice"><p>保存上限に近い記録があります（{capacity.alerts.length}項目）。</p><button type="button" onClick={()=>navigate('settings')}>保存容量・バックアップを確認</button></div>}
       {!context && !error && <p role="status">端末内データを読み込んでいます…</p>}
+      {context&&screen==='settings'&&<LayoutSettings layout={layout} apply={applyLayout} notice={layoutNotice}/>}
       {context && <fieldset className="screen-content" disabled={busy || Boolean(cloudMember && (offline || !cloudConnected))}>
-        {screen === 'home' && <Home {...context} openPlan={openPlan} openStock={() => navigate('stock')} openShopping={() => {
+        {screen === 'home' && <Home {...context} order={layout.home} openPlan={openPlan} openStock={() => navigate('stock')} openShopping={() => {
           setDate(today)
           navigate('shopping',true)
         }} />}
@@ -149,7 +148,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
       </fieldset>}
     </main>
     <nav className="bottom-nav" aria-label="メインナビゲーション">
-      <div>{tabIds.map((tab) => <button key={tab} type="button" aria-current={screen === tab ? 'page' : undefined} onClick={() => navigate(tab)}>
+      <div>{layout.tabs.map((tab) => <button key={tab} type="button" aria-current={screen === tab ? 'page' : undefined} onClick={() => navigate(tab)}>
         <span aria-hidden="true">{tabs[tab][1]}</span>{tabs[tab][0]}
       </button>)}</div>
     </nav>
