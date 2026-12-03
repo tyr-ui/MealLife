@@ -8,7 +8,7 @@ import { addDays, weekStarting } from '../src/domain/dates'
 import { finishCooking, recordPurchase, shoppingList, shoppingListText, undoCooking } from '../src/domain/inventory'
 import { nutrientAmount, nutritionWeek, totalNutrient } from '../src/domain/nutrition'
 import { defaultState, getAttendance, getSlot, portions, saveSlot, stateSchema, type Lot, type State } from '../src/domain/state'
-import { availableRecipes, constraints, fillWeek, plannedRecipe, propose } from '../src/planner/planner'
+import { availableRecipes, constraints, fillWeek, plannedRecipe, propose, proposeMenu } from '../src/planner/planner'
 
 const monday = '2026-11-23'
 const timestamp = '2026-11-23T10:00:00.000Z'
@@ -627,3 +627,22 @@ it('コピー用買い物リストは売り場別で不足量・前週分・数�
   expect(text).toContain('【')
   expect(JSON.stringify(entries)).toBe(before)
 })
+
+
+it('1食の組み合わせ提案は週間提案と同じ制約を使い、元の予定・在庫を変更しない',()=>{
+ const state=defaultState(),today='2026-11-29';
+ state.settings.weekendMinutes=60;
+ state.members[0]!.allergens=['魚','卵'];
+ state.recipePreferences={'pork-ginger':{favorite:true,rating:5}};
+ const slot={...getSlot(state,today,'dinner'),recipeId:'salmon-shio',componentIds:['plain-rice']};
+ const before=JSON.stringify({state,slot});
+ const next=proposeMenu(state,slot,today)!;
+ expect(next.recipeId).toBe('pork-ginger');
+ expect(next.componentIds?.map(id=>findRecipe(id)?.category).sort()).toEqual(['side','soup','staple']);
+ expect(constraints(state,next,findRecipe(next.recipeId)!)).toEqual([]);
+ expect(proposeMenu(state,slot,today)).toEqual(next);
+ expect(proposeMenu(state,{...slot,fixed:true},today)).toBeUndefined();
+ expect(proposeMenu(state,slot,'2026-11-30')).toBeUndefined();
+ expect(proposeMenu(state,{...slot,people:{m1:{status:'out',servings:1},m2:{status:'out',servings:1}}},today)).toBeUndefined();
+ expect(JSON.stringify({state,slot})).toBe(before);
+});
