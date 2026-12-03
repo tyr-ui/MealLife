@@ -117,6 +117,8 @@ function LotForm({ initial, packs, commit, done, cancel, dirty, onDirtyChange }:
   const [location, setLocation] = useState<string>(initial?.location ?? foods[foodId].location)
   const [unit, setUnit] = useState<StockUnit>('g')
   const quantityInput=useRef<HTMLInputElement>(null)
+  const conversionInput=useRef<HTMLInputElement>(null)
+  const unitDrafts=useRef<Partial<Record<StockUnit,{quantity:string;conversion:string}>>>({})
   const measuredInput=useRef<HTMLInputElement>(null)
   const packPreset=useRef(false)
   const pack= packs[foodId] ?? foods[foodId].pack
@@ -171,17 +173,23 @@ function LotForm({ initial, packs, commit, done, cancel, dirty, onDirtyChange }:
     <label>食材<select value={foodId} disabled={!!initial} onChange={(event) => {
       const next = foodIds().find((food) => food === event.currentTarget.value)
       if (next) {
-        if(packPreset.current&&quantityInput.current){quantityInput.current.value='';packPreset.current=false}
+        if(unit==='g'&&packPreset.current&&quantityInput.current)quantityInput.current.value=''
+        packPreset.current=false
+        unitDrafts.current={}
+        if(conversionInput.current)conversionInput.current.value=''
         setFood(next); setLocation(foods[next].location)
       }
     }}>{foodIds().map((food) => <option key={food} value={food}>{foods[food].name}</option>)}</select></label>
     <p className="muted">{foods[foodId].basis}。数量が分からない場合は空欄にします。</p>
     <label>数量の単位<select value={unit} onChange={(event) => {
       const next = stockUnits.find((value) => value === event.currentTarget.value)
-      if (next) {packPreset.current=false;setUnit(next)}
+      if(next&&next!==unit){
+        unitDrafts.current[unit]={quantity:quantityInput.current?.value??'',conversion:conversionInput.current?.value??''}
+        setUnit(next)
+      }
     }}>{stockUnits.map((value) => <option key={value}>{value}</option>)}</select></label>
-    <label>正味の数量（{unit}）<input ref={quantityInput} onChange={()=>{packPreset.current=false}} key={unit} type="number" name="grams" min="0" max="1000000"
-      step={unit === 'g' ? '0.25' : 'any'} inputMode="decimal" defaultValue={unit === 'g' ? initial?.grams ?? '' : ''} /></label>
+    <label>正味の数量（{unit}）<input ref={quantityInput} onChange={()=>{if(unit==='g')packPreset.current=false}} key={unit} type="number" name="grams" min="0" max="1000000"
+      step={unit === 'g' ? '0.25' : 'any'} inputMode="decimal" defaultValue={unitDrafts.current[unit]?.quantity ?? (unit === 'g' ? initial?.grams ?? '' : '')} /></label>
     {!initial&&unit==='g'&&<button type="button" onClick={()=>{
       if(!quantityInput.current)return
       quantityInput.current.value=String(pack)
@@ -190,7 +198,7 @@ function LotForm({ initial, packs, commit, done, cancel, dirty, onDirtyChange }:
       onDirtyChange(true)
     }}>1パックの目安を入力（{pack} g）</button>}
     {unit === 'ml' && foodId === 'oil' ? <p className="muted">オリーブ油100 mlを91 gとして換算します（文部科学省成分表）。</p> :
-      unit !== 'g' && <label>1 {unit}当たりの可食部（g）<input type="number" name="gramsPerUnit" min="0.01" max="1000000" step="any" inputMode="decimal" /></label>}
+      unit !== 'g' && <label>1 {unit}当たりの可食部（g）<input ref={conversionInput} key={unit} type="number" name="gramsPerUnit" min="0.01" max="1000000" step="any" inputMode="decimal" defaultValue={unitDrafts.current[unit]?.conversion??''} /></label>}
     <label className="check"><input ref={measuredInput} type="checkbox" name="measured" defaultChecked={initial?.measured} /> 実測した量</label>
     <label>保存場所<select value={location} onChange={(event) => setLocation(event.currentTarget.value)}>
       {locations.map((place) => <option key={place}>{place}</option>)}
