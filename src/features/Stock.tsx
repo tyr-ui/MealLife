@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { foodIds, foods, locations } from '../domain/catalog'
+import { foodNameMatches } from '../domain/recipeQuery'
 import { addDays, formatDay } from '../domain/dates'
 import { recordPurchase, shoppingList, shoppingListText, expiryForecast } from '../domain/inventory'
 import { stockGrams, stockUnits, type StockUnit } from '../domain/units'
@@ -233,11 +234,6 @@ function LotForm({ initial, packs, commit, done, cancel, dirty, onDirtyChange }:
   </form>
 }
 
-function stockSearchKey(value: string) {
-  return value.normalize('NFKC').trim().toLowerCase()
-    .replace(/[ァ-ヶ]/g, (kana) => String.fromCharCode(kana.charCodeAt(0) - 0x60))
-}
-
 export function Stock({ state, commit, today, dirty, onDirtyChange }: ScreenProps & {dirty:boolean;onDirtyChange:(dirty:boolean)=>void}) {
   const [location, setLocation] = useState<typeof locations[number]>('冷蔵')
   const [edit, setEdit] = useState<'new' | Lot | null>(null)
@@ -251,8 +247,7 @@ export function Stock({ state, commit, today, dirty, onDirtyChange }: ScreenProp
   }
   function closeEditor(){onDirtyChange(false);setEdit(null)}
   function finishEditor(lot:Lot){
-    const query=stockSearchKey(search)
-    const hiddenByQuery=Boolean(query)&&!stockSearchKey(foods[lot.foodId].name).includes(query)
+    const hiddenByQuery=Boolean(query)&&!foodNameMatches(lot.foodId,query)
     if(hiddenByQuery)setSearch('')
     if(!query||hiddenByQuery)setLocation(lot.location)
     setSavedNotice(`${foods[lot.foodId].name}を${lot.location}の在庫に保存しました。${lot.grams===0&&!showEmpty?'0 gのため通常の一覧には表示されません。':''}`)
@@ -261,9 +256,9 @@ export function Stock({ state, commit, today, dirty, onDirtyChange }: ScreenProp
   function cancelEditor(){if(!dirty||window.confirm('未保存の在庫入力があります。破棄して閉じますか？'))closeEditor()}
   const editPanel=useRef<HTMLElement>(null)
   useEffect(()=>{if(edit){editPanel.current?.scrollIntoView({block:'start'});editPanel.current?.focus({preventScroll:true})}},[edit])
-  const query = stockSearchKey(search)
+  const query = search.normalize('NFKC').replace(/[\s・]/g, '')
   const lots = state.lots.filter((lot) => (showEmpty || lot.grams !== 0) &&
-    (query ? stockSearchKey(foods[lot.foodId].name).includes(query) : lot.location === location))
+    (query ? foodNameMatches(lot.foodId,query) : lot.location === location))
   const forecast=expiryForecast(state,today)
   const atRisk=forecast.filter(r=>!r.passed&&(r.left===null||r.left>0))
   return <>
