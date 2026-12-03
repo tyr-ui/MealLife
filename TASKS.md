@@ -319,3 +319,7 @@ main CI 47016992573のnpm ciで全依存の警告16件（中14、高1、重大1�
 
 ### cross-spawnの脆弱性対応（2026-12-03）
 GHSA-ghv9-86vm-4v8m（https://github.com/advisories/GHSA-ghv9-86vm-4v8m）の修正対象。開発用cross-spawn 7.0.6を、家計簿でCI成功済みの7.1.2と同一のlockfileメタデータ・integrityへ更新。全利用元の^7.0.x範囲、子依存の一致を確認。変更は当該lockエントリと本文書のみ。npm ci、監査、全回帰試験をCIで確認する。強制更新・本番データ・権限変更なし。CI未確認。
+
+
+### 開発依存修正のHosting限定公開判定
+cross-spawn修正前後のpackage.json・lockfileの4つのblob SHAを固定し、その組合せに限り依存変更ゲートを通過可能にする。完全一致の公開承認tree・mainのCI・baseline祖先確認・本番設定保護は維持。package.jsonの任意変更も拒否対象に追加。その他の依存更新やRules変更は拒否。公開後に基準が進めば例外は使われない。手動Rules公開・IAM変更なし。新ゲート単体試験と任意package/lock変更拒否の実git試験を追加。CI未確認。
