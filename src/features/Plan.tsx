@@ -1,3 +1,4 @@
+import {useRef} from 'react'
 import {homeSections,normalizeOrder,type HomeSection} from './layoutPreferences'
 import { categoryLabels, combineMenu, componentCategories, findRecipe, foodIds, foods, foodSafetyReference, menuParts, meals, mealLabels, recipes, safetyNotes, type Meal, type Recipe } from '../domain/catalog'
 import { addDays, formatDay, weekDates } from '../domain/dates'
@@ -88,6 +89,8 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
   const reasons = recipe && !slot.preparation ? constraints(state, slot, recipe) : []
   const members = slot.preparation ? state.members.filter((member) => slot.preparation?.people[member.id]) : membersOn(state, date)
   const slotLabel = mealLabels[meal]
+  const suggestionHistory=useRef<{key:string;last:string;seen:string[]}|null>(null)
+  const suggestionKey=JSON.stringify([date,meal,slot.componentIds??[],cloudMember??null])
 
   function changePlan(edit: (previous: Slot, latest: State) => Slot) {
     return commit((latest) => {
@@ -102,7 +105,25 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
     })
   }
 
+  async function suggestAnother(){
+    let accepted: {key:string;last:string;seen:string[]}|null=null
+    const saved=await changePlan((previous,latest)=>{
+      if(previous.fixed)throw Error('固定された献立です。')
+      if(previous.recipeId!==slot.recipeId||(previous.componentIds??[]).join()!==(slot.componentIds??[]).join())throw Error('献立が変更されました。再提案してください。')
+      const history=suggestionHistory.current
+      const seen=history?.key===suggestionKey&&history.last===previous.recipeId?[...history.seen]:[]
+      if(previous.recipeId&&!seen.includes(previous.recipeId))seen.push(previous.recipeId)
+      const alternate=propose(latest,previous,Boolean(previous.recipeId),today,seen)
+      if(!alternate)throw Error('食事区分・器具・時間・食材の条件に合う別の料理がありません。')
+      const nextSeen=seen.includes(alternate.id)?[...(previous.recipeId?[previous.recipeId]:[]),alternate.id]:[...seen,alternate.id]
+      accepted={key:suggestionKey,last:alternate.id,seen:nextSeen}
+      return {...previous,recipeId:alternate.id}
+    })
+    if(saved&&accepted)suggestionHistory.current=accepted
+  }
+
   function choose(id: string | null) {
+    suggestionHistory.current=null
     void changePlan((previous, latest) => {
       if (previous.fixed) throw new Error('固定を解除してから料理を変更してください。')
       if (id && !availableRecipes(latest, previous).some((recipe) => recipe.id === id)) {
@@ -243,12 +264,7 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
           })}
         </div>}
         <div className="button-row">
-          <button type="button" disabled={!total || slot.fixed} onClick={() => void changePlan((previous, latest) => {
-            if (previous.fixed) throw new Error('固定された献立です。')
-            const alternate = propose(latest, previous, Boolean(previous.recipeId), today)
-            if (!alternate) throw new Error('食事区分・器具・時間・食材の条件に合う別の料理がありません。')
-            return { ...previous, recipeId: alternate.id }
-          })}>{recipe ? '別の料理を提案' : '料理を提案'}</button>
+          <button type="button" disabled={!total || slot.fixed} onClick={()=>void suggestAnother()}>{recipe ? '別の料理を提案' : '料理を提案'}</button>
           <button type="button" disabled={!total || slot.fixed} onClick={()=>{
             const currentMenu=JSON.stringify([slot.recipeId,slot.componentIds??[],slot.externalPlan??null])
             if((slot.recipeId||slot.componentIds?.length)&&!window.confirm('現在の料理・副菜・主食などを置き換えます。続けますか？'))return
