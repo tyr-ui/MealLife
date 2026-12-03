@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { offerTextToJson } from '../domain/offerText'
 
-type Props = { storeId: string; today: string; onText: (text: string) => void }
+type Props = { storeId: string; today: string; onText: (text: string) => boolean }
 
 export function OfferTextImport({ storeId, today, onText }: Props) {
   const [raw, setRaw] = useState('')
@@ -19,8 +19,10 @@ export function OfferTextImport({ storeId, today, onText }: Props) {
     <label className="check"><input type="checkbox" checked={allowed} onChange={e => setAllowed(e.currentTarget.checked)} />利用許可・販売店・販売単位・販売条件を確認した</label>
     <button type="button" disabled={!storeId || !raw.trim() || !until || !source.trim() || !allowed} onClick={() => {
       try {
-        onText(offerTextToJson(raw, storeId, today, until, source))
-        setIssue('JSON入力欄へ反映しました。取込内容を確認してください。')
+        const text = offerTextToJson(raw, storeId, today, until, source)
+        setIssue(onText(text)
+          ? 'JSON入力欄へ反映しました。取込内容を確認してください。'
+          : '入力済みのJSONを残しました。変換結果は反映していません。')
       } catch (e) {
         setIssue(e instanceof Error ? e.message : '変換に失敗しました。')
       }
