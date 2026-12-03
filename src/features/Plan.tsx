@@ -123,14 +123,22 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
   }
 
   function choose(id: string | null) {
+    const clearing = id === null
+    const currentMenu = clearing ? JSON.stringify([slot.recipeId, slot.componentIds ?? [], slot.externalPlan ?? null]) : null
+    if (clearing && slot.componentIds?.length &&
+        !window.confirm('主菜を外すと、登録済みの副菜・汁物・主食も外れます。この食事の料理をすべて外しますか？')) return false
     suggestionHistory.current=null
     void changePlan((previous, latest) => {
       if (previous.fixed) throw new Error('固定を解除してから料理を変更してください。')
+      if(clearing && JSON.stringify([previous.recipeId, previous.componentIds ?? [], previous.externalPlan ?? null]) !== currentMenu) {
+        throw new Error('献立が更新されました。内容を確認してから料理を外してください。')
+      }
       if (id && !availableRecipes(latest, previous).some((recipe) => recipe.id === id)) {
         throw new Error('この料理は現在の食事条件に合いません。')
       }
       return { ...previous, recipeId: id, componentIds: id ? previous.componentIds : [] }
     })
+    return true
   }
 
   function changeComponent(category: typeof componentCategories[number], selected: string) {
@@ -245,7 +253,9 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
       <h2>料理</h2>
       {!slot.preparation && date >= today && <>
         <label>主菜・一皿料理
-          <select value={slot.recipeId ?? ''} onChange={(event) => choose(event.currentTarget.value || null)} disabled={slot.fixed || !total}>
+          <select value={slot.recipeId ?? ''} onChange={(event) => {
+            if (!choose(event.currentTarget.value || null)) event.currentTarget.value = slot.recipeId ?? ''
+          }} disabled={slot.fixed || !total}>
             <option value="">料理を選ぶ</option>
             {recipe && (slot.externalPlan||reasons.length>0) && <option value={recipe.id}>{recipe.name}{reasons.length>0?'（条件外）': '（外部レシピ）'}</option>}
             {candidates.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
