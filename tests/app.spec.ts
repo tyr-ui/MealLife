@@ -329,3 +329,17 @@ test('登録済み食材を直接指定し料理検索条件を一括解除で�
  await expect(page.getByRole('button',{name:name+' ×',exact:true})).toHaveCount(0);
  await expect(quick).toBeVisible();
 });
+
+test('買い物リストで実際の購入量と金額を登録できる',async({page})=>{
+ await page.getByRole('button',{name:'献立を開く'}).click();
+ await page.getByLabel('主菜・一皿料理').selectOption('natto-rice');
+ await page.getByRole('button',{name:'買い物',exact:true}).click();
+ const row=page.locator('li.summary-row').filter({has:page.getByRole('button',{name:'パックごはんを購入済みにする'})});
+ await row.getByText('実際の購入量・金額を入力',{exact:true}).click();
+ await row.getByLabel('購入した可食部の量（g）').fill('100');
+ await row.getByLabel('支払った商品代（税込円・任意）').fill('120');
+ await row.getByRole('button',{name:'入力した購入量で登録'}).click();
+ await expect(page.getByText(/入力済みの食材支出 120円/)).toBeVisible();
+ await expect(row.getByRole('button',{name:'パックごはんを購入済みにする'})).toBeVisible();
+ await expect(row.getByText(/不足 200 g/)).toBeVisible();
+});
