@@ -11,9 +11,13 @@ export function BudgetReceiptHandoff({state,records}:{state:State;records:Lot[]}
  const [issue,setIssue]=useState('')
  const [copied,setCopied]=useState('')
  const rows=records.filter(r=>r.purchase?.storeId&&r.purchase.spent!==null)
+ const selectedRows=rows.filter(row=>selected.includes(row.id))
+ const selectionMissing=selectedRows.length!==selected.length
+ const selectedSubtotal=selectedRows.reduce((sum,row)=>sum+(row.purchase?.spent??0),0)
  let draft:ReturnType<typeof budgetReceiptDraft>|undefined
  let problem=''
- if(selected.length&&total.trim()){
+ if(selectionMissing){problem='選択した購入記録が更新されました。選択を解除して、元のレシートから選び直してください。'}
+ else if(selected.length&&total.trim()){
   try{draft=budgetReceiptDraft(state,selected,Number(total))}
   catch(e){problem=e instanceof Error?e.message:'購入情報を確認してください。'}
  }
@@ -35,6 +39,7 @@ export function BudgetReceiptHandoff({state,records}:{state:State;records:Lot[]}
   {rows.length===0?<p>購入先・金額を登録済みの食材がありません。</p>:<fieldset><legend>レシートに対応する購入記録</legend>
    {rows.map(row=><label key={row.id} className="check"><input type="checkbox" checked={selected.includes(row.id)} onChange={e=>{const checked=e.currentTarget.checked;setSelected(old=>checked?[...old,row.id]:old.filter(id=>id!==row.id));setReviewed(false);setCopied('')}}/>{new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',month:'numeric',day:'numeric'}).format(new Date(row.at))} {state.stores?.find(s=>s.id===row.purchase?.storeId)?.name??'店舗不明'} ／ {foods[row.foodId].name} {row.purchase?.spent}円</label>)}
   </fieldset>}
+  {selected.length>0&&<div><p>選択中 {selectedRows.length}件 ／ 食費小計 {selectedSubtotal.toLocaleString('ja-JP')}円</p><button type="button" onClick={()=>{setSelected([]);setReviewed(false);setConfirmedSignature('');setCopied('');setIssue('')}}>購入記録の選択をすべて解除</button></div>}
   <label>元のレシートの支払総額（税込円）<input type="number" min={1} max={100000000} step={1} value={total} onChange={e=>{setTotal(e.currentTarget.value);setReviewed(false);setCopied('')}}/></label>
   {problem&&<p role="alert">{problem}</p>}
   {draft&&<>
