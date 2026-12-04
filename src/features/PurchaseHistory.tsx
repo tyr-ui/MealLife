@@ -24,7 +24,27 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
   const [ocrIssue, setOcrIssue] = useState('')
   const [drafts, setDrafts] = useState<Record<string, { amount: string; line?: number }>>({})
   const [editedForms,setEditedForms]=useState<string[]>([])
-  const markEdited=(id:string)=>setEditedForms(old=>old.includes(id)?old:[...old,id])
+  const [baselines,setBaselines]=useState<Record<string,Lot>>({})
+  function remember(lot:Lot){
+    setBaselines(old=>old[lot.id]?old:{...old,[lot.id]:lot})
+  }
+  function forget(id:string){
+    setBaselines(old=>{const next={...old};delete next[id];return next})
+  }
+  function markEdited(lot:Lot){
+    remember(lot)
+    setEditedForms(old=>old.includes(lot.id)?old:[...old,lot.id])
+  }
+  function clearAmountDrafts(){
+    setDrafts({})
+    setBaselines(old=>Object.fromEntries(Object.entries(old).filter(([id])=>editedForms.includes(id))))
+  }
+  function reloadPurchase(id:string){
+    if(!window.confirm('未保存の購入実績を破棄して最新の内容を読み込みますか？'))return
+    setEditedForms(old=>old.filter(value=>value!==id))
+    setDrafts(old=>{const next={...old};delete next[id];return next})
+    forget(id)
+  }
   const draftKey=week+':purchase-history'
   const dirty=Boolean(ocrText.trim()||candidates.length||Object.keys(drafts).length||editedForms.length)
   useEffect(()=>{onDraftChange(draftKey,dirty)},[draftKey,dirty,onDraftChange])
@@ -33,7 +53,7 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
   function clearOcr() {
     if ((ocrText.trim() || analysedText || candidates.length || Object.keys(drafts).length) &&
         !window.confirm('認識内容と未保存の金額入力を消去しますか？')) return
-    replaceOcrText(''); setAnalysedText(''); setCandidates([]); setOcrIssue(''); setDrafts({})
+    replaceOcrText(''); setAnalysedText(''); setCandidates([]); setOcrIssue(''); clearAmountDrafts()
   }
   function analyse() {
     if (!ocrText.trim() || ocrText === analysedText) return
@@ -47,7 +67,7 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
       if ((candidates.length || Object.keys(drafts).length) &&
           !window.confirm('現在の認識候補と未保存の金額入力を破棄し、新しい候補に置き換えますか？')) return
       setCandidates(parsed)
-      setDrafts({})
+      clearAmountDrafts()
       setAnalysedText(ocrText)
       replaceOcrText('')
     } catch (error) { setOcrIssue(error instanceof Error ? error.message : '認識テキストを確認してください。') }
@@ -58,6 +78,10 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
     id: lot.id, foodId: lot.foodId, missingAmount: lot.purchase?.spent == null,
   }))).filter(({ targetId, candidate }) => !drafts[targetId] && !Object.values(drafts).some(d => d.line === candidate.line))
   function fillSuggestions() {
+    for(const {targetId} of suggestions){
+      const lot=records.find(row=>row.id===targetId)
+      if(lot)remember(lot)
+    }
     setDrafts(old => {
       const next = { ...old }
       for (const { targetId, candidate } of suggestions) {
@@ -99,12 +123,18 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
     </details>
     <BudgetReceiptHandoff key={week} state={state} records={records} />
     {records.length === 0 && <p>この週の購入記録はありません。</p>}
-    {records.map((lot) => <details key={lot.id}>
+    {records.map((lot) => {
+      const original=baselines[lot.id]??lot
+      const changed=JSON.stringify(original.purchase)!==JSON.stringify(lot.purchase)
+      return <details key={lot.id}>
       <summary>{purchaseDate(lot)} {foods[lot.foodId].name}{lot.purchase?.spent != null ? ` ／ ${lot.purchase.spent}円` : ''}</summary>
-      <form key={JSON.stringify(lot.purchase)} className="stacked-form" onSubmit={(event) => void save(event, lot)}>
-        <label>購入時の正味量（g）<input type="number" name="grams" onChange={()=>markEdited(lot.id)} min="0.25" max="1000000" step=".25" required defaultValue={lot.purchase?.grams} /></label>
+      {changed&&<div role="alert"><p>共有データの購入実績が更新されました。未保存の入力を保持しています。現在の入力では保存できません。</p><button type="button" onClick={()=>reloadPurchase(lot.id)}>最新の購入実績を読み込む</button></div>}
+      <form key={JSON.stringify(original.purchase)} className="stacked-form" onSubmit={(event) => {if(changed){event.preventDefault();return}void save(event, original)}}>
+        <label>購入時の正味量（g）<input type="number" name="grams" onChange={()=>markEdited(lot)} min="0.25" max="1000000" step=".25" required defaultValue={original.purchase?.grams} /></label>
         {candidates.length > 0 && <label>認識した金額候補<select value={drafts[lot.id]?.line ?? ''} onChange={e => {
-          const c = candidates.find(item => item.line === Number(e.currentTarget.value))
+          const c = e.currentTarget.value===''?undefined:candidates.find(item => item.line === Number(e.currentTarget.value))
+          if(c)remember(lot)
+          else if(!editedForms.includes(lot.id))forget(lot.id)
           setDrafts(old => {
             if (c) return { ...old, [lot.id]: { amount: String(c.amount), line: c.line } }
             const next = { ...old }; delete next[lot.id]; return next
@@ -113,19 +143,20 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
           <option value="">選択しない</option>
           {candidates.map(c => <option key={c.line} value={c.line} disabled={Object.entries(drafts).some(([id, draft]) => id !== lot.id && draft.line === c.line)}>{c.name} ／ {c.amount}円{receiptFood(c.name) === lot.foodId ? '（食材一致候補）' : ''}</option>)}
         </select></label>}
-        <label>実際に支払った商品代（税込円）<input type="number" name="spent" min="0" max="1000000" step="1" value={drafts[lot.id]?.amount ?? lot.purchase?.spent ?? ''} onChange={e => {
+        <label>実際に支払った商品代（税込円）<input type="number" name="spent" min="0" max="1000000" step="1" value={drafts[lot.id]?.amount ?? original.purchase?.spent ?? ''} onChange={e => {
           const amount = e.currentTarget.value
+          remember(lot)
           setDrafts(old => ({ ...old, [lot.id]: { ...old[lot.id], amount } }))
         }} /></label>
         {drafts[lot.id]?.line !== undefined && <p className="muted">認識候補です。税込の実支払額を確認・修正してから保存してください。</p>}
-        <label>購入先<select name="store" onChange={()=>markEdited(lot.id)} defaultValue={lot.purchase?.storeId ?? ''}>
+        <label>購入先<select name="store" onChange={()=>markEdited(lot)} defaultValue={original.purchase?.storeId ?? ''}>
           <option value="">未記録</option>
           {stores.map(({ id, name }) => <option value={id} key={id}>{name}</option>)}
         </select></label>
         {lot.purchase?.spent != null && <p>購入実績 {(lot.purchase.spent * 100 / lot.purchase.grams).toLocaleString('ja-JP', { maximumFractionDigits: 1 })} 円／100 g</p>}
-        <button type="submit">購入実績を保存</button>
+        <button type="submit" disabled={changed}>購入実績を保存</button>
       </form>
-    </details>)}
+    </details>})}
   </section>
 
   async function save(event: FormEvent<HTMLFormElement>, original: Lot) {
@@ -146,6 +177,7 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
     })
     if (saved) {
       setEditedForms(old=>old.filter(id=>id!==original.id))
+      forget(original.id)
       const used = drafts[original.id]?.line
       if (used !== undefined) setCandidates(old => old.filter(c => c.line !== used))
       setDrafts(old => { const next = { ...old }; delete next[original.id]; return next })
