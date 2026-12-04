@@ -29,7 +29,9 @@ export function ExternalMeals({member,today,week,commit,onDraftChange}:{member:M
   if(hasDraft()&&!window.confirm('未保存の食事入力があります。破棄して閉じますか？'))return
   closeEditor()
  }
- const rows=(member.externalMeals??[]).filter(r=>r.date>=week&&r.date<=addDays(week,6)).sort((a,b)=>b.date.localeCompare(a.date))
+ const weekEnd=addDays(week,6)
+ const futureWeek=week>today
+ const rows=(member.externalMeals??[]).filter(r=>r.date>=week&&r.date<=weekEnd).sort((a,b)=>b.date.localeCompare(a.date))
  async function submit(e:FormEvent<HTMLFormElement>){
   e.preventDefault();if(busy||editing?.stockUse)return;setError('')
   const form=new FormData(e.currentTarget)
@@ -66,10 +68,11 @@ export function ExternalMeals({member,today,week,commit,onDraftChange}:{member:M
  return <section>
   <h3>外食・間食・コンビニ食（{rows.length}件）</h3>
   <p className="muted">自宅の食事記録とは別に、実際に食べたものを登録します。同じ食事を二重登録しないでください。共有モードでは本人だけが閲覧できます。栄養量が分からない項目は空欄にしてください。</p>
-  <button type="button" disabled={busy} onClick={()=>moveEditor(null)}>外食・間食を記録</button>
+  <button type="button" disabled={busy||futureWeek} onClick={()=>moveEditor(null)}>外食・間食を記録</button>
+  {futureWeek&&<p className="muted">過去または今週を表示してから記録してください。</p>}
   {error&&<p className="notice error" role="alert">{error}</p>}
   {show&&<form key={editing?.id??'new'} className="stacked-form" ref={rememberDraft} onChange={()=>onDraftChange(hasDraft())} onSubmit={submit}>
-   <label>食べた日<input type="date" name="date" defaultValue={editing?.date??today} max={today} required/></label>
+   <label>食べた日<input type="date" name="date" defaultValue={editing?.date??(today>=week&&today<=weekEnd?today:'')} max={today} required/></label>
    <label>食事名<input name="title" required maxLength={100} defaultValue={editing?.title??''}/></label>
    <label>種類<select name="kind" defaultValue={editing?.kind??'restaurant'}>{externalKinds.map(k=><option key={k} value={k}>{externalLabels[k]}</option>)}</select></label>
    <label>栄養量の出典<select name="accuracy" defaultValue={editing?.accuracy??'estimate'}><option value="estimate">概算・不明</option><option value="label">商品表示・公式栄養情報</option></select></label>
