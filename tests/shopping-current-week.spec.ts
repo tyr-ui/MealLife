@@ -1,0 +1,43 @@
+import { expect, test } from '@playwright/test'
+
+test('買い物の今週に戻る操作でも未保存の購入入力を保護する', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-11-24T10:00:00Z'))
+  await page.goto('/')
+  await page.getByRole('button', { name: '買い物', exact: true }).click()
+  const returnToWeek = page.getByRole('button', { name: '今週に戻る', exact: true })
+  await expect(returnToWeek).toHaveCount(0)
+  await page.getByText('補食・主食の追加購入予定', { exact: true }).click()
+  await page.getByLabel('追加する食材').selectOption('banana')
+  await page.getByRole('button', { name: '選択をすべて解除' }).click()
+  await page.getByRole('group', { name: '追加する日', exact: true }).getByRole('checkbox').first().check()
+  await page.getByLabel('繰り返し期間').selectOption('4')
+  page.once('dialog', dialog => dialog.accept())
+  await page.getByRole('button', { name: '追加購入予定を登録' }).click()
+  await expect(page.getByRole('button', { name: 'バナナの今後の予定を一括取消（4件）' })).toBeVisible()
+
+  const range = page.locator('.week-nav span')
+  const next = page.getByRole('button', { name: '次の週', exact: true })
+  await expect(range).toHaveText('11月23日 〜 11月29日')
+  for (let i = 0; i < 3; i++) await next.click()
+  await expect(range).toHaveText('12月14日 〜 12月20日')
+  const row = page.locator('li.shopping-item').filter({ has: page.getByRole('button', { name: 'バナナを購入済みにする' }) })
+  const detail = row.getByText('実際の購入量・金額を入力', { exact: true })
+  const price = row.getByLabel('支払った商品代（税込円・任意）')
+  await detail.click()
+  await price.fill('120')
+
+  page.once('dialog', async dialog => {
+    expect(dialog.message()).toContain('未保存の購入量・金額')
+    await dialog.dismiss()
+  })
+  await returnToWeek.click()
+  await expect(range).toHaveText('12月14日 〜 12月20日')
+  await expect(price).toHaveValue('120')
+
+  page.once('dialog', dialog => dialog.accept())
+  await returnToWeek.click()
+  await expect(range).toHaveText('11月23日 〜 11月29日')
+  await expect(returnToWeek).toHaveCount(0)
+  await detail.click()
+  await expect(price).toHaveValue('')
+})
