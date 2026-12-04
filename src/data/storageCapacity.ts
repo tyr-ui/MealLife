@@ -13,7 +13,9 @@ export function storageCapacity(state:State,me?:HouseholdMember){
  add('backup','JSONバックアップ（読込上限）',new TextEncoder().encode(backupJson(state)).length,maximumBackupBytes,'bytes')
  add('slots','献立・調理記録',state.slots.length,30000)
  add('lots','在庫・購入ロット',state.lots.length,20000)
+ add('stores','店舗の登録',state.stores?.length??0,10)
  add('offers','販売価格の登録',state.priceOffers?.length??0,600)
+ add('externalDrafts','外部レシピの材料メモ',state.externalRecipeDrafts?.length??0,50)
  add('roster','世帯構成の履歴',state.settings.roster?.length??0,7300)
  if(!me)add('links','レシピ参照先',state.recipeLinks?.length??0,30)
  let cloudIssue=false

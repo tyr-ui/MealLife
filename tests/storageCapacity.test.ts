@@ -34,6 +34,18 @@ describe('storage capacity',()=>{
   expect(capacityLevel({...row,used:291})).toBe('ok')
   expect(JSON.stringify(state)).toBe(before)
  })
+ it('includes store and external recipe draft count limits in both storage modes',()=>{
+  const state=defaultState()
+  // Only count rows here; this report does not validate record contents.
+  const populated={...state,stores:Array(8).fill({}),externalRecipeDrafts:Array(40).fill({})} as typeof state
+  for(const me of [undefined,'m1'] as const){
+   const report=storageCapacity(populated,me)
+   expect(report.alerts.find(r=>r.key==='stores')).toMatchObject({used:8,limit:10})
+   expect(report.alerts.find(r=>r.key==='externalDrafts')).toMatchObject({used:40,limit:50})
+  }
+  expect(storageCapacity(state).rows.find(r=>r.key==='stores')?.used).toBe(0)
+  expect(storageCapacity(state).rows.find(r=>r.key==='externalDrafts')?.used).toBe(0)
+ })
  it('measures compact backup bytes and keeps backup format compatible with previous exports',async()=>{
   const state=defaultState()
   state.members[0]!.name='テスト'
