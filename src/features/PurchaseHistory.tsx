@@ -1,16 +1,13 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { parseReceiptText, type ReceiptCandidate } from '../domain/receiptText'
 import { foods } from '../domain/catalog'
 import { receiptFood, uniqueReceiptMatches } from '../domain/receiptFoodMatch'
-import { addDays } from '../domain/dates'
+import { purchaseDate, weeklyPurchaseHistory } from '../domain/purchaseHistory'
 import { lotSchema, type Lot } from '../domain/state'
 import type { ScreenProps } from './context'
 import { ReceiptStockImport } from './ReceiptStockImport'
 import { ReceiptImageOcr } from './ReceiptImageOcr'
 import { BudgetReceiptHandoff } from './BudgetReceiptHandoff'
-
-const japaneseDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo', dateStyle: 'short' })
-const purchaseDate = (lot: Lot) => japaneseDate.format(new Date(lot.at))
 
 export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<ScreenProps, 'state' | 'week' | 'commit'> & {onDraftChange:(key:string,dirty:boolean)=>void}) {
   const [ocrText, setOcrText] = useState('')
@@ -49,7 +46,6 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
   const dirty=Boolean(ocrText.trim()||candidates.length||Object.keys(drafts).length||editedForms.length)
   useEffect(()=>{onDraftChange(draftKey,dirty)},[draftKey,dirty,onDraftChange])
   useEffect(()=>()=>onDraftChange(draftKey,false),[draftKey,onDraftChange])
-  const end = addDays(week, 6)
   function clearOcr() {
     if ((ocrText.trim() || analysedText || candidates.length || Object.keys(drafts).length) &&
         !window.confirm('認識内容と未保存の金額入力を消去しますか？')) return
@@ -72,8 +68,7 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
       replaceOcrText('')
     } catch (error) { setOcrIssue(error instanceof Error ? error.message : '認識テキストを確認してください。') }
   }
-  const records = state.lots.filter((lot) => lot.source === 'purchase' && purchaseDate(lot) >= week && purchaseDate(lot) <= end)
-    .sort((a, b) => b.at.localeCompare(a.at))
+  const { records, spent, missingAmountCount } = useMemo(() => weeklyPurchaseHistory(state.lots, week), [state.lots, week])
   const suggestions = uniqueReceiptMatches(candidates, records.map(lot => ({
     id: lot.id, foodId: lot.foodId, missingAmount: lot.purchase?.spent == null,
   }))).filter(({ targetId, candidate }) => !drafts[targetId] && !Object.values(drafts).some(d => d.line === candidate.line))
@@ -94,11 +89,9 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
   }
   const newCandidates = candidates.filter(c => !Object.values(drafts).some(d => d.line === c.line))
   const stores = state.stores ?? []
-  const recorded = records.filter((lot) => lot.purchase && lot.purchase.spent !== null)
-  const spent = recorded.reduce((total, item) => total + (item.purchase?.spent ?? 0), 0)
   return <section className="panel">
     <h2>週の購入履歴</h2>
-    <p>入力済みの食材支出 {spent.toLocaleString('ja-JP')}円 ／ 金額未入力 {records.length - recorded.length}件</p>
+    <p>入力済みの食材支出 {spent.toLocaleString('ja-JP')}円 ／ 金額未入力 {missingAmountCount}件</p>
     <details>
       <summary>レシートの認識テキストから金額を入力</summary>
       <p>iPhoneの写真・カメラのテキスト認識表示で、商品名と金額をコピーして貼り付けます。画像の直接認識も試験利用できます。写真・元テキストは保存・外部送信しません。</p>
