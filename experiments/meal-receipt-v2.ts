@@ -36,7 +36,7 @@ function sameSnapshot(a:Omit<ReceiptRecord,'receiptId'>,b:Omit<ReceiptRecord,'re
  return a.date===b.date&&a.store===b.store&&a.receiptTotal===b.receiptTotal&&a.foodSubtotal===b.foodSubtotal&&JSON.stringify([...a.lotIds].sort())===JSON.stringify([...b.lotIds].sort())
 }
 // Call only after explicit confirmation; a caller must persist atomically before exporting.
-export function confirmMealReceipt(state:State,records:ReceiptRecord[],ids:string[],total:number,createId=()=>crypto.randomUUID()){
+export function confirmMealReceipt(state:State,records:ReceiptRecord[],ids:string[],total:number,createId:()=>string=()=>crypto.randomUUID()){
  const saved=parseReceiptRecords(records),current=snapshot(state,ids,total)
  const overlap=saved.filter(r=>r.lotIds.some(id=>current.lotIds.includes(id)))
  if(overlap.length){
