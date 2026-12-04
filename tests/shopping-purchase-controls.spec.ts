@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 test('購入量・金額の入力中は概算登録で上書きしない', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-11-23T10:00:00Z'))
@@ -43,7 +43,7 @@ test('別タブの一部購入で不足量が変わっても古い購入入力�
   await page.getByRole('button',{name:'献立を開く'}).click()
   await page.getByLabel('主菜・一皿料理').selectOption('natto-rice')
   await page.getByRole('button',{name:'買い物',exact:true}).click()
-  const rowFor=p=>p.locator('li.shopping-item').filter({has:p.getByRole('button',{name:'パックごはんを購入済みにする'})})
+  const rowFor=(p:Page)=>p.locator('li.shopping-item').filter({has:p.getByRole('button',{name:'パックごはんを購入済みにする'})})
   const row=rowFor(page)
   await row.locator('summary').click()
   const grams=row.getByLabel('購入した可食部の量（g）'),spent=row.getByLabel('支払った商品代（税込円・任意）')
