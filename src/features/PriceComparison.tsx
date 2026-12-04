@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { foodIds, foods, type FoodId } from '../domain/catalog'
 import { addDays } from '../domain/dates'
 import { compareAdvancePurchase, compareBaskets, isShelfStaple, offerSchema, pricesWithHistory, storeSchema, type Offer, type BasketPriority } from '../domain/pricing'
@@ -24,12 +24,15 @@ const storeFields = {
 
 type Need = { foodId: FoodId; needed: number }
 
-export function PriceComparison({ state, commit, week, today, needs, future }: ScreenProps & { needs: Need[]; future: Need[] }) {
+export function PriceComparison({ state, commit, week, today, needs, future, onPricingDirtyChange }: ScreenProps & { needs: Need[]; future: Need[]; onPricingDirtyChange: (dirty: boolean) => void }) {
   const stores = state.stores ?? []
   const offers = state.priceOffers ?? []
   const [editing, setEditing] = useState('')
   const storePending = useRef(false)
   const storeDirty = useRef(false)
+  const [storeHasDraft,setStoreHasDraft]=useState(false)
+  const [offerHasDraft,setOfferHasDraft]=useState(false)
+  function markStoreDirty(dirty:boolean){storeDirty.current=dirty;setStoreHasDraft(dirty)}
   const [storeSaving, setStoreSaving] = useState(false)
   const offerPending = useRef(false)
   const [offerSaving, setOfferSaving] = useState(false)
@@ -42,13 +45,15 @@ export function PriceComparison({ state, commit, week, today, needs, future }: S
       input.value = editing
       return
     }
-    storeDirty.current = false
+    markStoreDirty(false)
     setIssue('')
     setEditing(next)
   }
   const [feedStore, setFeedStore] = useState('')
   const [feedText, setFeedText] = useState('')
   const currentFeedText = useRef('')
+  const hasDraft=storeHasDraft||offerHasDraft||Boolean(feedText.trim())
+  useEffect(()=>{onPricingDirtyChange(hasDraft)},[hasDraft,onPricingDirtyChange])
   const [feedPreview, setFeedPreview] = useState<Offer[]>([])
   const [feedReviewed, setFeedReviewed] = useState(false)
   const [feedConfirmed, setFeedConfirmed] = useState(false)
@@ -102,7 +107,7 @@ export function PriceComparison({ state, commit, week, today, needs, future }: S
       })
       if (saved) {
         form.reset()
-        storeDirty.current = false
+        markStoreDirty(false)
         setEditing('')
       }
     } finally {
@@ -143,7 +148,7 @@ export function PriceComparison({ state, commit, week, today, needs, future }: S
         if (history.length >= 600) throw new Error('価格履歴が上限に達しています。')
         return { state: { ...latest, priceOffers: [...history, item.data] }, message: '販売価格を保存しました。' }
       })
-      if (saved) form.reset()
+      if (saved) {form.reset();setOfferHasDraft(false)}
     } finally {
       offerPending.current = false
       setOfferSaving(false)
@@ -270,7 +275,7 @@ export function PriceComparison({ state, commit, week, today, needs, future }: S
         <option value="">新しい購入先</option>
         {stores.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
       </select></label>
-      <form className="stacked-form" key={JSON.stringify(store)} onChange={()=>{storeDirty.current=true}} onSubmit={(event) => void saveStore(event)}>
+      <form className="stacked-form" key={JSON.stringify(store)} onChange={()=>markStoreDirty(true)} onSubmit={(event) => void saveStore(event)}>
         <label>店舗・ネットスーパー名<input name="name" required maxLength={50} defaultValue={store?.name} /></label>
         <label>購入方法<select name="channel" defaultValue={store?.channel ?? 'store'}>
           <option value="store">実店舗</option><option value="delivery">配送</option>
@@ -291,7 +296,7 @@ export function PriceComparison({ state, commit, week, today, needs, future }: S
     <details>
       <summary>販売価格を登録</summary>
       {!stores.length ? <p>先に店舗または配送先を追加してください。</p> :
-        <form className="stacked-form" onSubmit={(event) => void saveOffer(event)}>
+        <form className="stacked-form" onChange={()=>setOfferHasDraft(true)} onSubmit={(event) => void saveOffer(event)}>
           <label>販売店<select name="storeId" required>{stores.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}</select></label>
           <label>対象食材<select name="food">{foodIds().map((food) => <option key={food} value={food}>{foods[food].name}</option>)}</select></label>
           <div className="two-columns">

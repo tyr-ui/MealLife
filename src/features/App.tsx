@@ -47,7 +47,8 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
   const [workerFailed, setWorkerFailed] = useState(false)
   const [stockDirty,setStockDirty]=useState(false)
   const [shoppingDirty,setShoppingDirty]=useState(false)
-  const dirtyMessage=stockDirty?'未保存の在庫入力があります。':shoppingDirty?'未保存の購入量・金額があります。':''
+  const [pricingDirty,setPricingDirty]=useState(false)
+  const dirtyMessage=stockDirty?'未保存の在庫入力があります。':shoppingDirty?'未保存の購入量・金額があります。':pricingDirty?'未保存の店舗条件・販売価格・特売JSONがあります。':''
   const allowLeavingDraft=()=>!dirtyMessage||window.confirm(dirtyMessage+'破棄して移動しますか？')
   const scrollPositions=useRef<Partial<Record<Tab|'settings',number>>>({})
   const pendingScroll=useRef<number|null>(null)
@@ -74,7 +75,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
     const handleShortcut=()=>{
       if(window.location.hash!=='#health-import')return
       if(dirtyMessage&&!window.confirm(dirtyMessage+'破棄して移動しますか？'))return
-      setStockDirty(false);setShoppingDirty(false);setScreen('nutrition')
+      setStockDirty(false);setShoppingDirty(false);setPricingDirty(false);setScreen('nutrition')
     }
     const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue=''}
     window.addEventListener('hashchange',handleShortcut)
@@ -95,7 +96,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
 
   function navigate(next: Tab | 'settings', reset=false) {
     if(next!==screen&&!allowLeavingDraft())return
-    if(next!==screen){setStockDirty(false);setShoppingDirty(false)}
+    if(next!==screen){setStockDirty(false);setShoppingDirty(false);setPricingDirty(false)}
     setJump(null)
     if(next===screen){if(reset)window.scrollTo(0,0);return}
     scrollPositions.current[screen]=window.scrollY
@@ -142,7 +143,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
           navigate('shopping',true)
         }} />}
         {screen === 'plan' && <Plan {...context} date={date} meal={meal} selectDate={setDate} selectMeal={setMeal} shiftWeek={shiftWeek} openShopping={()=>navigate('shopping')} />}
-        {screen === 'shopping' && <Shopping {...context} shiftWeek={shiftWeek} onPurchaseDirtyChange={setShoppingDirty} />}
+        {screen === 'shopping' && <Shopping {...context} shiftWeek={shiftWeek} onPurchaseDirtyChange={setShoppingDirty} onPricingDirtyChange={setPricingDirty} />}
         {screen === 'stock' && <Stock {...context} dirty={stockDirty} onDirtyChange={setStockDirty} />}
         {screen === 'nutrition' && <Nutrition {...context} shiftWeek={shiftWeek} />}
         {screen==='settings'&&openArchiveHistory&&<button type="button" onClick={openArchiveHistory}>月別履歴（試験版）を開く</button>}
