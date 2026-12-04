@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { doc, getDocFromServer, onSnapshot } from 'firebase/firestore'
 import { cloudReferences, updateCloudHousehold, updateCloudDocuments, type CloudSession } from './cloud'
 import { decodePersonal, decodeShared, joinShared, sharedDocumentSchema } from './sharedState'
@@ -33,6 +33,7 @@ export function useCloudHousehold(session: CloudSession,daily?:DailyRoute) {
   const [snapshot, setSnapshot] = useState<Remote>()
   const [errors, setErrors] = useState('')
   const [message, setMessage] = useState('')
+  const dismissSavedMessage = useCallback(() => setMessage(current => current === '世帯に保存しました。' ? '' : current), [])
   const [busy, setBusy] = useState(false)
   const running = useRef(false)
   useEffect(() => {
@@ -142,7 +143,7 @@ export function useCloudHousehold(session: CloudSession,daily?:DailyRoute) {
   }
 
   return {
-    saved, commit, busy, message, error: invalid || errors,
+    saved, commit, busy, message, dismissSavedMessage, error: invalid || errors,
     connected: snapshot?.connected === true,
     initialized: Boolean(snapshot?.shared),
     loaded: Boolean(snapshot),
