@@ -125,9 +125,29 @@ test('HostingとGoogle認証のエミュレーターで2ブラウザが共有し
         await expect(page.getByText(other,{exact:false})).toHaveCount(0)
         await page.getByText('正規化履歴の準備・容量比較（試験版）',{exact:true}).click()
         await page.getByRole('button',{name:'確定世代を取得'}).click()
-        await expect(page.getByLabel('対象世代')).toHaveValue('browser-history')
+        const generationInput=page.getByLabel('対象世代')
+        await expect(generationInput).toHaveValue('browser-history')
         await page.getByRole('button',{name:'選択世代の正規化候補を準備'}).click()
-        await expect(page.getByText('共有・本人の正規化候補を照合しました。元履歴は変更していません。')).toBeVisible({timeout:15_000})
+        const normalized=page.getByText('共有・本人の正規化候補を照合しました。元履歴は変更していません。',{exact:true})
+        try {
+          await expect(normalized.or(error).first()).toBeVisible({timeout:15_000})
+          if(!await normalized.isVisible()||await error.isVisible())throw new Error('正規化候補の照合が成功しませんでした。')
+        } catch(cause) {
+          const [success,alertVisible,busy,selected,alerts]=await Promise.all([
+            normalized.isVisible(),error.isVisible(),readPanel.getByText('履歴を取得中…',{exact:true}).isVisible(),
+            generationInput.inputValue({timeout:1_000}).catch(()=>null),error.allTextContents(),
+          ])
+          // Emit fixed categories only, never raw alert text, document IDs or record contents.
+          const alertCategory=alerts.includes('このアカウントは、まだ世帯への参加を承認されていません。')?'permission':
+            alerts.includes('サーバーに接続できません。オンラインで再試行してください。')?'connection':
+            alerts.includes('共有サービスの接続または設定を確認してください。')?'service':
+            alerts.some(text=>['元の履歴が変更されました。','履歴世代が変更されました。'].includes(text))?'source-changed':
+            alerts.some(text=>['既存の正規化履歴が一致しません。','正規化履歴の索引が一致しません。','正規化履歴の本文が一致しません。'].includes(text))?'candidate-mismatch':
+            alertVisible?'other':'none'
+          const details={browserOrdinal:page===ownerPage?1:2,phase:alertVisible?'terminal-alert':success?'success':busy?'still-busy':'no-terminal-state',
+            generation:selected===null?'unavailable':selected==='browser-history'?'expected-test-generation':'unexpected',alertCategory}
+          throw new Error('正規化候補の照合試験失敗: '+JSON.stringify(details),{cause})
+        }
         await page.getByRole('button',{name:'選択世代の容量を照合'}).click()
         await expect(page.getByText('論理JSONのみの比較で、実際の保存容量や課金量ではありません。削除不可。')).toBeVisible({timeout:15_000})
         await page.getByRole('button',{name:'月別索引を作成して照合'}).click()
