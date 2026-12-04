@@ -246,8 +246,14 @@ function LotForm({ initial, packs, commit, done, cancel, dirty, stale, onDirtyCh
     </>}
     <label>食材<select value={foodId} disabled={!!initial} onChange={(event) => {
       const next = foodIds().find((food) => food === event.currentTarget.value)
-      if (next) {
-        if(unit==='g'&&packPreset.current&&quantityInput.current)quantityInput.current.value=''
+      if (next && next!==foodId) {
+        const enteredQuantity=Boolean(quantityInput.current?.value)&&!(unit==='g'&&packPreset.current)
+        if((enteredQuantity||measuredInput.current?.checked)&&!window.confirm('食材を変更すると、現在の数量と実測の印を消去します。食材を変更しますか？')){
+          event.currentTarget.value=foodId
+          return
+        }
+        if(quantityInput.current)quantityInput.current.value=''
+        if(measuredInput.current)measuredInput.current.checked=false
         packPreset.current=false
         unitDrafts.current={}
         if(conversionInput.current)conversionInput.current.value=''
