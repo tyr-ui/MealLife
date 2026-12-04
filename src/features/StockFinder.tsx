@@ -30,7 +30,7 @@ export function StockFinder({state,slot,today,choose}:{state:State;slot:Slot;tod
  const reset=()=>{setRequired([]);setQuery('');setName('');setPhrase('');setCriteria(undefined);setOnlyStock(false);setPreferExpiry(false);setAllowAlternatives(false);setPreferTimed(false);setLimit(8)}
  return <details onToggle={e=>setShow(e.currentTarget.open)}>
   <summary>冷蔵庫・食材から料理を探す</summary>
-  <p className="muted">登録済みの在庫と、選択した食材を使う主菜・一皿料理を表示します。対象日時より前の未調理献立への割当を差し引き、期限切れや量が不明な在庫は充足として数えません。調味料も対象です。</p>
+  <p className="muted">登録済みの在庫と、選択した食材を使う主菜・一皿料理を表示します。対象日時より前の未調理献立・前日までの補食や追加購入予定への割当を差し引き、期限切れや量が不明な在庫は充足として数えません。同日の補食予定は献立の後に割り当てます。調味料も対象です。</p>
   <label>内蔵料理の名前<input value={name} maxLength={80} onChange={e=>{setName(e.currentTarget.value);setLimit(8)}} placeholder="例：しょうが焼き、肉じゃが"/></label>
   <p className="muted">料理名の部分一致と一部の別名に対応します。食材・時間・栄養条件とのAND検索です。外部の材料メモは別の登録欄から選択してください。</p>
   <fieldset><legend>文章から条件を指定</legend>

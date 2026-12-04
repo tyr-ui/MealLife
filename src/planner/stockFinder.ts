@@ -1,4 +1,5 @@
 import {allocate,inventoryPool} from '../domain/allocation'
+import {collectDemands} from '../domain/plannedDemands'
 import {foodIds,meals,type FoodId} from '../domain/catalog'
 import {portions,recipeAmounts,type Slot,type State} from '../domain/state'
 import {availableRecipes,plannedRecipe} from './planner'
@@ -10,13 +11,15 @@ import {timedPurchaseOptions,timedRecipeOffers} from '../domain/timedPrices'
 export function stockRecipeCandidates(state:State,slot:Slot,today:string,required:FoodId[]=[],onlyStock=false,preferExpiry=false,allowAlternatives=false,preferTimed=false){
  if(slot.date<today||slot.fixed||slot.preparation||slot.guests||!portions(state,slot).total)return []
  const selection={...slot,componentIds:[]}
- const before=state.slots.filter(s=>s.date>=today&&!s.preparation&&(s.date<slot.date||(s.date===slot.date&&meals.indexOf(s.meal)<meals.indexOf(slot.meal)))).sort((a,b)=>a.date.localeCompare(b.date)||meals.indexOf(a.meal)-meals.indexOf(b.meal))
- const pool=inventoryPool(state.lots)
- for(const prior of before){
+ const before=state.slots.filter(s=>s.date>=today&&!s.preparation&&(s.date<slot.date||(s.date===slot.date&&meals.indexOf(s.meal)<meals.indexOf(slot.meal)))).flatMap(prior=>{
   const recipe=plannedRecipe(state,prior)
-  if(!recipe)continue
-  const amounts=recipeAmounts(recipe.grams,portions(state,prior).total)
-  for(const food of foodIds())if(amounts[food])allocate(pool,food,amounts[food]!,prior.date)
+  return recipe?[{slot:prior,recipe}]:[]
+ })
+ const pool=inventoryPool(state.lots)
+ // Same demand order as shopping: meals first, supplemental plans last within each day.
+ for(const {date,amounts,order} of collectDemands(state,before,today,slot.date,today)){
+  if(date===slot.date&&order>=meals.indexOf(slot.meal))continue
+  for(const food of foodIds())if(amounts[food])allocate(pool,food,amounts[food]!,date)
  }
  const start=weekStarting(slot.date),end=addDays(start,6)
  const planned=state.slots.filter(s=>s.date>=start&&s.date<=end&&(s.date!==slot.date||s.meal!==slot.meal)).flatMap(s=>{const recipe=plannedRecipe(state,s);return recipe?[{slot:s,recipe}]:[]})

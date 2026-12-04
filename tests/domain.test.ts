@@ -467,6 +467,7 @@ it('追加の日常料理を検索・組み合わせ・食材量・栄養計算�
 });
 
 import {stockRecipeCandidates} from '../src/planner/stockFinder'
+import {addSnackPlans} from '../src/domain/snackPlans'
 it('在庫候補は前の献立・期限切れ・量不明・除外食材を考慮する',()=>{
  let state=defaultState()
  const slot=getSlot(state,monday,'dinner')
@@ -481,6 +482,23 @@ it('在庫候補は前の献立・期限切れ・量不明・除外食材を考�
  expect(stockRecipeCandidates(state,{...slot,fixed:true},monday)).toEqual([])
  expect(stockRecipeCandidates(state,{...slot,guests:1},monday)).toEqual([])
 });
+
+it('在庫料理検索は前日までの補食予定を予約し、同日の後順位予定は二重に差し引かない',()=>{
+ const tomorrow=addDays(monday,1)
+ let state=stock(stock(stock(stock(defaultState(),'rice',300,217,tomorrow),'natto',80,218,tomorrow),'tomato',200,219,tomorrow),'soy',8,220,tomorrow)
+ const slot=getSlot(state,tomorrow,'dinner')
+ const find=(s:State,onlyStock=false)=>stockRecipeCandidates(s,slot,monday,['natto'],onlyStock).find(r=>r.recipe.id==='natto-rice')
+ expect(find(state,true)?.missing).toEqual([])
+ const sameDay=addSnackPlans(state,'m1','rice',100,[tomorrow],monday)
+ expect(find(sameDay,true)?.missing).toEqual([])
+ state=addSnackPlans(state,'m1','rice',100,[monday],monday)
+ const original=JSON.stringify(state)
+ expect(find(state,true)).toBeUndefined()
+ expect(find(state)?.missing.find(r=>r.food==='rice')).toMatchObject({missing:100,unknown:false})
+ expect(JSON.stringify(state)).toBe(original)
+ const excluded={...state,members:state.members.map(m=>m.id==='m1'?{...m,excludedFoods:['rice' as const]}:m)}
+ expect(stockRecipeCandidates(excluded,slot,monday,['natto'])).toEqual([])
+})
 
 import {expiryForecast} from '../src/domain/inventory'
 it('期限予測は期限前の予定割当だけを数え、実在庫を更新しない',()=>{
