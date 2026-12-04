@@ -22,3 +22,44 @@ test('料理検索で食材名のかな表記を吸収して登録食材を選�
  await expect(page.getByText('追加できる食材が見つかりません。食材名を変えてください。',{exact:true})).toBeVisible()
  await expect(choose.locator('option')).toHaveCount(1)
 })
+
+test('冷蔵庫で候補を確認する間に別操作で取り消した献立を上書きしない',async({page})=>{
+ await page.goto('/')
+ await page.getByRole('button',{name:'献立を開く'}).click()
+ const main=page.getByLabel('主菜・一皿料理')
+ await main.selectOption('natto-rice')
+ await expect(main).toHaveValue('natto-rice')
+ await page.getByText('冷蔵庫・食材から料理を探す',{exact:true}).click()
+ const selectCandidate=page.getByRole('button',{name:'この料理を選択',exact:true}).first()
+ await expect(selectCandidate).toBeVisible()
+ // Simulate a second writer committing during confirmation. Its IDB transaction
+ // is queued first without refreshing the tab that still shows the old plan.
+ await page.evaluate(async()=>{
+  const db=await new Promise<IDBDatabase>((resolve,reject)=>{
+   const request=indexedDB.open('meallife-local',1)
+   request.onsuccess=()=>resolve(request.result)
+   request.onerror=()=>reject(request.error)
+  })
+  window.confirm=()=>{
+   const tx=db.transaction('household','readwrite')
+   tx.oncomplete=()=>db.close()
+   const store=tx.objectStore('household')
+   const request=store.get('state')
+   request.onsuccess=()=>{
+    const saved=request.result
+    const slot=saved?.state.slots.find((item:{recipeId:string|null})=>item.recipeId==='natto-rice')
+    if(!slot){tx.abort();return}
+    slot.recipeId=null
+    slot.componentIds=[]
+    saved.revision++
+    store.put(saved,'state')
+   }
+   return true
+  }
+ })
+ await selectCandidate.click()
+ await expect(page.getByText('献立が更新されました。内容を確認してから候補を選び直してください。',{exact:true})).toBeVisible()
+ await page.reload()
+ await page.getByRole('button',{name:'献立を開く'}).click()
+ await expect(page.getByLabel('主菜・一皿料理')).toHaveValue('')
+})
