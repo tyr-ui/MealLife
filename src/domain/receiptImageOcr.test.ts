@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { checkReceiptImage, maxOcrBytes } from './receiptImageOcr'
+import { checkReceiptImage, maxOcrBytes, receiptImageType, recognizeReceiptImage } from './receiptImageOcr'
 
 describe('receipt image OCR input', () => {
   it('accepts supported, nonempty images within the limit', () => {
-    for (const type of ['image/jpeg', 'image/png', 'image/webp']) {
+    for (const type of ['image/jpeg', 'image/png', 'image/webp', '', 'application/octet-stream']) {
       expect(() => checkReceiptImage({ type, size: maxOcrBytes })).not.toThrow()
     }
   })
