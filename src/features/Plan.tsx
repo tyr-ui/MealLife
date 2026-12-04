@@ -299,14 +299,18 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
             return {...previous,recipeId:id,componentIds:[]}
           })
         }}/>}
-        {!slot.fixed&&!slot.guests&&total>0&&<ExternalPlanPicker key={'external:'+date+meal} state={state} meal={meal} apply={(snapshot)=>void changePlan((previous,latest)=>{
-          if(previous.fixed||previous.guests)throw Error('献立の固定・来客設定を確認してください。')
-          if(JSON.stringify(latest.externalRecipeDrafts?.find(d=>d.id===snapshot.draft.id))!==JSON.stringify(snapshot.draft))throw Error('材料メモが変更されました。再確認してください。')
-          const updated={...previous,recipeId:snapshot.id,externalPlan:snapshot,componentIds:[]}
-          const primary=resolveSlotRecipe(updated)
-          if(!primary||constraints(latest,updated,primary).length)throw Error('アレルギー・除外食材・人数・時間・器具の条件を確認してください。')
-          return updated
-        })}/>}
+        {!slot.fixed&&!slot.guests&&total>0&&<ExternalPlanPicker key={'external:'+date+meal} state={state} meal={meal} apply={(snapshot)=>{
+          const confirmedMenu=JSON.stringify([slot.recipeId,slot.componentIds??[],slot.externalPlan??null])
+          void changePlan((previous,latest)=>{
+            if(JSON.stringify([previous.recipeId,previous.componentIds??[],previous.externalPlan??null])!==confirmedMenu)throw Error('献立が更新されました。内容を確認してから外部レシピを選び直してください。')
+            if(previous.fixed||previous.guests)throw Error('献立の固定・来客設定を確認してください。')
+            if(JSON.stringify(latest.externalRecipeDrafts?.find(d=>d.id===snapshot.draft.id))!==JSON.stringify(snapshot.draft))throw Error('材料メモが変更されました。再確認してください。')
+            const updated={...previous,recipeId:snapshot.id,externalPlan:snapshot,componentIds:[]}
+            const primary=resolveSlotRecipe(updated)
+            if(!primary||constraints(latest,updated,primary).length)throw Error('アレルギー・除外食材・人数・時間・器具の条件を確認してください。')
+            return updated
+          })
+        }}/>}
         {total > 0 && !candidates.length && <p className="notice">食事区分・器具・時間・食材の条件に合うサンプルがありません。</p>}
         {reasons.length > 0 && <p className="notice" role="status">{reasons.join('。')}。この料理は買い物と栄養の集計から外れます。</p>}
       </>}
