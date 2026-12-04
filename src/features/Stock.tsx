@@ -56,7 +56,12 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, o
       setCopyResult({ text, message: '買い物リストをコピーしました。' })
     } catch {
       setCopyResult({ text, message: 'コピーできませんでした。下の欄から手動でコピーしてください。' })
-      if(copyDetails.current)copyDetails.current.open=true
+      if(copyDetails.current){
+        copyDetails.current.open=true
+        const field=copyDetails.current.querySelector('textarea')
+        field?.focus({preventScroll:true})
+        field?.scrollIntoView({block:'center'})
+      }
     }
   }
 
@@ -65,7 +70,11 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, o
     <section className="panel shopping-panel">
       <WeekNavigation week={week} shiftWeek={changeShoppingWeek} />
       {week !== currentWeek && <button type="button" onClick={returnToCurrentWeek}>今週に戻る</button>}
-      <h2>買い物リスト（{items.length}品目）</h2>
+      <div className="shopping-list-heading">
+        <h2>買い物リスト（{items.length}品目）</h2>
+        {items.length > 0 && <button type="button" className="shopping-copy" onClick={()=>void copyList()}>買い物リストをコピー（{items.length}品目）</button>}
+      </div>
+      {copyResult?.text === text && items.length>0 && <p role="status">{copyResult.message}</p>}
       <p className="muted shopping-help">購入済みで目安量を在庫に追加。</p>
       {items.length === 0 && <p>この週の献立・追加予定に不足食材はありません。</p>}
       <ul className="clean-list shopping-items">{displayedItems.map((item) => {const missing=missingItems.some(row=>row.foodId===item.foodId);return <li className="summary-row shopping-item" key={item.foodId}>
@@ -76,8 +85,6 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, o
         <ActualPurchase key={week} item={item} missing={missing} week={week} today={today} commit={commit} onDraftChange={markPurchaseDraft} onRetain={retainActualDraft}/>
       </li>})}</ul>
       {items.length > 0 && <>
-        <button type="button" className="shopping-copy" onClick={()=>void copyList()}>買い物リストをコピー（{items.length}品目）</button>
-        {copyResult?.text === text && <p role="status">{copyResult.message}</p>}
         <details ref={copyDetails}>
           <summary>コピー用テキストを表示</summary>
           <label>コピー用買い物リスト<textarea readOnly rows={Math.min(10, items.length+4)} value={text}/></label>
