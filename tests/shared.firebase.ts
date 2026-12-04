@@ -127,33 +127,38 @@ test('HostingとGoogle認証のエミュレーターで2ブラウザが共有し
         await page.getByRole('button',{name:'確定世代を取得'}).click()
         const generationInput=page.getByLabel('対象世代')
         await expect(generationInput).toHaveValue('browser-history')
-        await page.getByRole('button',{name:'選択世代の正規化候補を準備'}).click()
-        const normalized=page.getByText('共有・本人の正規化候補を照合しました。元履歴は変更していません。',{exact:true})
-        try {
-          await expect(normalized.or(error).first()).toBeVisible({timeout:15_000})
-          if(!await normalized.isVisible()||await error.isVisible())throw new Error('正規化候補の照合が成功しませんでした。')
-        } catch(cause) {
-          const [success,alertVisible,busy,selected,alerts]=await Promise.all([
-            normalized.isVisible(),error.isVisible(),readPanel.getByText('履歴を取得中…',{exact:true}).isVisible(),
-            generationInput.inputValue({timeout:1_000}).catch(()=>null),error.allTextContents(),
-          ])
-          // Emit fixed categories only, never raw alert text, document IDs or record contents.
-          const alertCategory=alerts.includes('このアカウントは、まだ世帯への参加を承認されていません。')?'permission':
-            alerts.includes('サーバーに接続できません。オンラインで再試行してください。')?'connection':
-            alerts.includes('共有サービスの接続または設定を確認してください。')?'service':
-            alerts.some(text=>['元の履歴が変更されました。','履歴世代が変更されました。'].includes(text))?'source-changed':
-            alerts.some(text=>['既存の正規化履歴が一致しません。','正規化履歴の索引が一致しません。','正規化履歴の本文が一致しません。'].includes(text))?'candidate-mismatch':
-            alertVisible?'other':'none'
-          const details={browserOrdinal:page===ownerPage?1:2,phase:alertVisible?'terminal-alert':success?'success':busy?'still-busy':'no-terminal-state',
-            generation:selected===null?'unavailable':selected==='browser-history'?'expected-test-generation':'unexpected',alertCategory}
-          throw new Error('正規化候補の照合試験失敗: '+JSON.stringify(details),{cause})
+        async function assertArchiveStep(step:'normalize'|'certify-index'|'read-index',buttonName:string,successText:string){
+          const action=page.getByRole('button',{name:buttonName,exact:true})
+          const result=page.getByText(successText,{exact:true})
+          let started=false
+          try {
+            await action.click()
+            started=true // Playwright dispatched the click; busy is observed separately.
+            await expect(result.or(error).first()).toBeVisible({timeout:15_000})
+            if(!await result.isVisible()||await error.isVisible())throw new Error('月別履歴の試験操作が成功しませんでした。')
+          } catch(cause) {
+            const [disabled,success,alertVisible,busy,monthMatch,alerts]=await Promise.all([
+              action.isDisabled({timeout:1_000}).catch(()=>null),result.isVisible(),error.isVisible(),
+              readPanel.getByText('履歴を取得中…',{exact:true}).isVisible(),
+              monthInput.inputValue({timeout:1_000}).then(value=>value==='2026-05').catch(()=>false),error.allTextContents(),
+            ])
+            // Emit only fixed categories and state flags, never alert text, month, IDs or records.
+            const alertCategory=alerts.includes('このアカウントは、まだ世帯への参加を承認されていません。')?'permission':
+              alerts.includes('サーバーに接続できません。オンラインで再試行してください。')?'connection':
+              alerts.includes('共有サービスの接続または設定を確認してください。')?'service':
+              alerts.some(text=>['元の履歴が変更されました。','履歴世代が変更されました。','最新文書が変更されました。月別索引を再照合してください。','現行の保存世代が変更されたか、本人文書がありません。'].includes(text))?'source-changed':
+              alerts.some(text=>['既存の正規化履歴が一致しません。','正規化履歴の索引が一致しません。','正規化履歴の本文が一致しません。','月別索引が変更されました。','月別索引の履歴が検証元と一致しません。'].includes(text))?'candidate-mismatch':
+              alertVisible?'other':'none'
+            const details={step,browserOrdinal:page===ownerPage?1:2,started,disabled,busy,success,
+              phase:alertVisible?'terminal-alert':success?'success':busy?'still-busy':'no-terminal-state',monthMatch,alertCategory}
+            throw new Error('月別履歴の終端確認失敗: '+JSON.stringify(details),{cause})
+          }
         }
+        await assertArchiveStep('normalize','選択世代の正規化候補を準備','共有・本人の正規化候補を照合しました。元履歴は変更していません。')
         await page.getByRole('button',{name:'選択世代の容量を照合'}).click()
         await expect(page.getByText('論理JSONのみの比較で、実際の保存容量や課金量ではありません。削除不可。')).toBeVisible({timeout:15_000})
-        await page.getByRole('button',{name:'月別索引を作成して照合'}).click()
-        await expect(page.getByText('月別索引を保存し、従来方式との全内容一致を確認しました。')).toBeVisible({timeout:15_000})
-        await page.getByRole('button',{name:'月別索引から直接取得'}).click()
-        await expect(page.getByText('月別索引から履歴を取得しました。旧manifestの再取得はありません。')).toBeVisible({timeout:15_000})
+        await assertArchiveStep('certify-index','月別索引を作成して照合','月別索引を保存し、従来方式との全内容一致を確認しました。')
+        await assertArchiveStep('read-index','月別索引から直接取得','月別索引から履歴を取得しました。旧manifestの再取得はありません。')
         await expect(page.getByText(own,{exact:false})).toBeVisible()
         await expect(page.getByText(other,{exact:false})).toHaveCount(0)
         await page.getByRole('button',{name:'通常画面に戻る'}).click()
