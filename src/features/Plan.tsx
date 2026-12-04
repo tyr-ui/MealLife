@@ -31,7 +31,7 @@ export function WeekNavigation({ week, shiftWeek }: { week: string; shiftWeek: (
 }
 
 export function Home({ state, today, openPlan, openShopping, openStock, order }: Pick<ScreenProps, 'state' | 'today'> & {
-  openPlan: (meal?: Meal, target?: 'recipe-instructions' | 'meal-record') => void
+  openPlan: (meal?: Meal, target?: 'recipe-instructions' | 'meal-record' | 'daily-plan') => void
   openShopping: () => void
   openStock: () => void
   order?: HomeSection[]
@@ -54,7 +54,7 @@ export function Home({ state, today, openPlan, openShopping, openStock, order }:
       <ul className="clean-list">{todayMeals.map((slot) => {
         const { total, reserve } = portions(state, slot)
         const recipe = plannedRecipe(state,slot)
-        const target = slot.preparation ? 'meal-record' : recipe ? 'recipe-instructions' : undefined
+        const target = slot.preparation ? 'meal-record' : recipe ? 'recipe-instructions' : 'daily-plan'
         return <li key={slot.meal} className="summary-row">
           <div>
             <strong>{mealLabels[slot.meal]}</strong>
