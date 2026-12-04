@@ -19,6 +19,16 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, o
   const [copyResult, setCopyResult] = useState<{ text: string; message: string } | null>(null)
   const copyDetails = useRef<HTMLDetailsElement>(null)
   const purchaseDrafts = useRef(new Set<string>())
+  const [retained,setRetained]=useState<Record<string,ReturnType<typeof shoppingList>[number]>>({})
+  const retainActualDraft=useCallback((key:string,item:ReturnType<typeof shoppingList>[number]|null)=>{
+    setRetained(old=>{
+      if(item){if(old[key])return old;return {...old,[key]:item}}
+      if(!old[key])return old
+      const next={...old};delete next[key];return next
+    })
+  },[])
+  const missingItems=Object.entries(retained).filter(([key,item])=>key===week+':'+item.foodId&&!items.some(row=>row.foodId===item.foodId)).map(([,item])=>item)
+  const displayedItems=[...items,...missingItems]
   const markPurchaseDraft = useCallback((key: string, dirty: boolean) => {
     if(dirty)purchaseDrafts.current.add(key)
     else purchaseDrafts.current.delete(key)
@@ -55,13 +65,13 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, o
           <p className="muted">コピー時点の内容です。購入済みの登録や他アプリへの自動送信は行いません。</p>
         </details>
       </>}
-      <ul className="clean-list shopping-items">{items.map((item) => <li className="summary-row shopping-item" key={item.foodId}>
+      <ul className="clean-list shopping-items">{displayedItems.map((item) => {const missing=missingItems.some(row=>row.foodId===item.foodId);return <li className="summary-row shopping-item" key={item.foodId}>
         <div><span className="eyebrow">{foods[item.foodId].aisle}</span><strong>{foods[item.foodId].name}</strong>
-          <p>不足 {item.needed} g{item.previous > 0 && `（前の週の不足 ${item.previous} g を含む）`} ／ {item.pack} g × {item.packs} パック</p>
+          {missing?<p className="notice">現在の買い物リストにありません。未保存入力だけを表示しています。</p>:<p>不足 {item.needed} g{item.previous > 0 && `（前の週の不足 ${item.previous} g を含む）`} ／ {item.pack} g × {item.packs} パック</p>}
           {item.unknown && <p className="notice">数量不明の在庫あり。購入前に確認してください。</p>}
         </div>
-        <ActualPurchase key={week} item={item} week={week} today={today} commit={commit} onDraftChange={markPurchaseDraft}/>
-      </li>)}</ul>
+        <ActualPurchase key={week} item={item} missing={missing} week={week} today={today} commit={commit} onDraftChange={markPurchaseDraft} onRetain={retainActualDraft}/>
+      </li>})}</ul>
     </section>
     <PriceComparison state={state} commit={commit} week={week} today={today} needs={items} future={shoppingList(state, addDays(week, 7), today)} onPricingDirtyChange={onPricingDirtyChange} />
     <PackUseUpPlanner state={state} today={today} week={week} commit={commit}/>
@@ -71,22 +81,23 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, o
   </>
 }
 
-function ActualPurchase({item,week,today,commit,onDraftChange}:{item:ReturnType<typeof shoppingList>[number];week:string;today:string;commit:ScreenProps['commit'];onDraftChange:(key:string,dirty:boolean)=>void}){
+function ActualPurchase({item,missing,week,today,commit,onDraftChange,onRetain}:{item:ReturnType<typeof shoppingList>[number];missing:boolean;week:string;today:string;commit:ScreenProps['commit'];onDraftChange:(key:string,dirty:boolean)=>void;onRetain:(key:string,item:ReturnType<typeof shoppingList>[number]|null)=>void}){
   const [busy,setBusy]=useState(false)
   const [open,setOpen]=useState(false)
   const [dirty,setDirty]=useState(false)
   const [draft,setDraft]=useState<{expectedGrams:number;expectedNeeded:number;grams:string;spent:string}|null>(null)
-  const stale=Boolean(draft&&(draft.expectedGrams!==item.grams||draft.expectedNeeded!==item.needed))
+  const stale=missing||Boolean(draft&&(draft.expectedGrams!==item.grams||draft.expectedNeeded!==item.needed))
   const running=useRef(false)
   const details=useRef<HTMLDetailsElement>(null)
   const draftKey=week+':'+item.foodId
-  useEffect(()=>()=>onDraftChange(draftKey,false),[draftKey,onDraftChange])
+  useEffect(()=>()=>{onDraftChange(draftKey,false);onRetain(draftKey,null)},[draftKey,onDraftChange,onRetain])
   function changeDirty(value: boolean) {
     setDirty(value)
     onDraftChange(draftKey,value)
+    onRetain(draftKey,value?item:null)
   }
   async function save(grams?:number,spent?:number|null){
-    if(running.current||(grams!==undefined&&(!draft||stale)))return false
+    if(running.current||missing||(grams!==undefined&&(!draft||stale)))return false
     const expected=grams===undefined?{expectedGrams:item.grams,expectedNeeded:item.needed}:draft!
     running.current=true;setBusy(true)
     const id=crypto.randomUUID(),at=new Date().toISOString()
@@ -120,8 +131,8 @@ function ActualPurchase({item,week,today,commit,onDraftChange}:{item:ReturnType<
   }
   return <>
     <button type="button" aria-label={foods[item.foodId].name + 'を購入済みにする'}
-      disabled={busy||open||dirty} onClick={()=>{
-        if(details.current?.open||dirty)return
+      disabled={busy||open||dirty||missing} onClick={()=>{
+        if(details.current?.open||dirty||missing)return
         void save()
       }}>購入済み</button>
     <details className="actual-purchase" ref={details} onToggle={event=>toggle(event.currentTarget.open)}>
