@@ -5,7 +5,7 @@ import {addDays,formatDay} from '../domain/dates'
 import type {Member} from '../domain/state'
 import type {Commit} from '../data/useHousehold'
 const draftSignature=(form:HTMLFormElement)=>JSON.stringify(Array.from(new FormData(form).entries()))
-export function ExternalMeals({member,today,week,commit}:{member:Member;today:string;week:string;commit:Commit}){
+export function ExternalMeals({member,today,week,commit,onDraftChange}:{member:Member;today:string;week:string;commit:Commit;onDraftChange:(dirty:boolean)=>void}){
  const [editing,setEditing]=useState<ExternalMeal|null>(null)
  const [show,setShow]=useState(false)
  const [error,setError]=useState('')
@@ -15,7 +15,8 @@ export function ExternalMeals({member,today,week,commit}:{member:Member;today:st
  const rememberDraft=useCallback((form:HTMLFormElement|null)=>{
   draftForm.current=form
   draftBaseline.current=form?draftSignature(form):''
- },[])
+  onDraftChange(false)
+ },[onDraftChange])
  const hasDraft=()=>Boolean(draftForm.current&&draftSignature(draftForm.current)!==draftBaseline.current)
  function closeEditor(){setShow(false);setEditing(null);setError('')}
  function moveEditor(next:ExternalMeal|null){
@@ -67,7 +68,7 @@ export function ExternalMeals({member,today,week,commit}:{member:Member;today:st
   <p className="muted">自宅の食事記録とは別に、実際に食べたものを登録します。同じ食事を二重登録しないでください。共有モードでは本人だけが閲覧できます。栄養量が分からない項目は空欄にしてください。</p>
   <button type="button" disabled={busy} onClick={()=>moveEditor(null)}>外食・間食を記録</button>
   {error&&<p className="notice error" role="alert">{error}</p>}
-  {show&&<form key={editing?.id??'new'} className="stacked-form" ref={rememberDraft} onSubmit={submit}>
+  {show&&<form key={editing?.id??'new'} className="stacked-form" ref={rememberDraft} onChange={()=>onDraftChange(hasDraft())} onSubmit={submit}>
    <label>食べた日<input type="date" name="date" defaultValue={editing?.date??today} max={today} required/></label>
    <label>食事名<input name="title" required maxLength={100} defaultValue={editing?.title??''}/></label>
    <label>種類<select name="kind" defaultValue={editing?.kind??'restaurant'}>{externalKinds.map(k=><option key={k} value={k}>{externalLabels[k]}</option>)}</select></label>
