@@ -35,6 +35,20 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium webkit
       - run: npm run test:e2e
+      # Save only synthetic UI evidence before the beta test clears Playwright output.
+      - name: Save shopping UI review images
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-shopping-ui-review
+          path: |
+            test-results/ui-review/shopping-chromium-initial.png
+            test-results/ui-review/shopping-chromium-actual.png
+            test-results/ui-review/shopping-webkit-initial.png
+            test-results/ui-review/shopping-webkit-actual.png
+          if-no-files-found: ignore
+          retention-days: 3
+          compression-level: 0
       # npm run build has already prepared the pinned OCR assets in this job.
       - run: npm run test:beta:prepared
 
