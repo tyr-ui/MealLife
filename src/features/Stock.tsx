@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { foodIds, foods, locations } from '../domain/catalog'
 import { foodNameMatches } from '../domain/recipeQuery'
-import { addDays, formatDay } from '../domain/dates'
+import { addDays, formatDay, weekStarting } from '../domain/dates'
 import { recordPurchase, shoppingList, shoppingListText, expiryForecast } from '../domain/inventory'
 import { stockGrams, stockUnits, type StockUnit } from '../domain/units'
 import { lotSchema, type Lot } from '../domain/state'
@@ -14,6 +14,7 @@ import { PackUseUpPlanner } from './PackUseUpPlanner'
 import { WeeklySnackPlans } from './WeeklySnackPlans'
 
 export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, onPurchaseDirtyChange, onPricingDirtyChange }: ScreenProps & { shiftWeek: (days: number) => void; onPurchaseDirtyChange: (dirty: boolean) => void; onPricingDirtyChange: (dirty: boolean) => void }) {
+  const currentWeek = weekStarting(today)
   const items = shoppingList(state, week, today)
   const text = shoppingListText(items, week, today)
   const [copyResult, setCopyResult] = useState<{ text: string; message: string } | null>(null)
@@ -39,6 +40,10 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, o
     if(purchaseDrafts.current.size && !window.confirm((handoff?'未完了の家計簿連携入力があります。':'未保存の購入量・金額があります。')+'破棄して別の週を表示しますか？'))return
     shiftWeek(days)
   }
+  function returnToCurrentWeek() {
+    const days = (Date.parse(currentWeek) - Date.parse(week)) / 86_400_000
+    changeShoppingWeek(days)
+  }
   async function copyList() {
     try {
       await navigator.clipboard.writeText(text)
@@ -53,6 +58,7 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, o
     <header className="screen-title"><h1>買い物</h1><p>週の献立と在庫から、不足分を確認</p></header>
     <section className="panel">
       <WeekNavigation week={week} shiftWeek={changeShoppingWeek} />
+      {week !== currentWeek && <button type="button" onClick={returnToCurrentWeek}>今週に戻る</button>}
       <h2>買い物リスト</h2>
       <p className="muted">確定した今日以降の献立と追加購入予定が対象です。パック量は可食部換算の目安です。</p>
       {items.length === 0 && <p>この週の献立・追加予定に不足食材はありません。</p>}
