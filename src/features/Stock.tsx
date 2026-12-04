@@ -61,13 +61,20 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, o
   }
 
   return <>
-    <header className="screen-title"><h1>買い物</h1><p>週の献立と在庫から、不足分を確認</p></header>
-    <section className="panel">
+    <header className="screen-title shopping-title"><h1>買い物</h1></header>
+    <section className="panel shopping-panel">
       <WeekNavigation week={week} shiftWeek={changeShoppingWeek} />
       {week !== currentWeek && <button type="button" onClick={returnToCurrentWeek}>今週に戻る</button>}
-      <h2>買い物リスト</h2>
-      <p className="muted">今日以降の確定献立・追加購入予定から計算。購入済みボタンは表示の目安量を在庫に追加します。</p>
+      <h2>買い物リスト（{items.length}品目）</h2>
+      <p className="muted shopping-help">購入済みで目安量を在庫に追加。</p>
       {items.length === 0 && <p>この週の献立・追加予定に不足食材はありません。</p>}
+      <ul className="clean-list shopping-items">{displayedItems.map((item) => {const missing=missingItems.some(row=>row.foodId===item.foodId);return <li className="summary-row shopping-item" key={item.foodId}>
+        <div><span className="eyebrow">{foods[item.foodId].aisle}</span><strong>{foods[item.foodId].name}</strong>
+          {missing?<p className="notice">現在の買い物リストにありません。未保存入力だけを表示しています。</p>:<p>不足 {item.needed} g{item.previous > 0 && `（前の週の不足 ${item.previous} g を含む）`} ／ {item.pack} g × {item.packs} パック</p>}
+          {item.unknown && <p className="notice">数量不明の在庫あり。購入前に確認してください。</p>}
+        </div>
+        <ActualPurchase key={week} item={item} missing={missing} week={week} today={today} commit={commit} onDraftChange={markPurchaseDraft} onRetain={retainActualDraft}/>
+      </li>})}</ul>
       {items.length > 0 && <>
         <button type="button" className="shopping-copy" onClick={()=>void copyList()}>買い物リストをコピー（{items.length}品目）</button>
         {copyResult?.text === text && <p role="status">{copyResult.message}</p>}
@@ -77,13 +84,6 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, o
           <p className="muted">コピー時点の内容です。購入済みの登録や他アプリへの自動送信は行いません。</p>
         </details>
       </>}
-      <ul className="clean-list shopping-items">{displayedItems.map((item) => {const missing=missingItems.some(row=>row.foodId===item.foodId);return <li className="summary-row shopping-item" key={item.foodId}>
-        <div><span className="eyebrow">{foods[item.foodId].aisle}</span><strong>{foods[item.foodId].name}</strong>
-          {missing?<p className="notice">現在の買い物リストにありません。未保存入力だけを表示しています。</p>:<p>不足 {item.needed} g{item.previous > 0 && `（前の週の不足 ${item.previous} g を含む）`} ／ {item.pack} g × {item.packs} パック</p>}
-          {item.unknown && <p className="notice">数量不明の在庫あり。購入前に確認してください。</p>}
-        </div>
-        <ActualPurchase key={week} item={item} missing={missing} week={week} today={today} commit={commit} onDraftChange={markPurchaseDraft} onRetain={retainActualDraft}/>
-      </li>})}</ul>
     </section>
     <PriceComparison state={state} commit={commit} week={week} today={today} needs={items} future={future} onPricingDirtyChange={onPricingDirtyChange} />
     <PackUseUpPlanner state={state} today={today} week={week} commit={commit}/>
