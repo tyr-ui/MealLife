@@ -7,7 +7,7 @@ import { collectDemands } from '../domain/plannedDemands'
 import { foodIds, foods, type Recipe } from '../domain/catalog'
 import { totalNutrient } from '../domain/composition'
 import { combinedTotal, externalTotal } from '../domain/externalMeals'
-import { addDays, weekDates } from '../domain/dates'
+import { addDays, groupByDate, weekDates } from '../domain/dates'
 import { pricesWithHistory } from '../domain/pricing'
 import { portions, type Slot, type State } from '../domain/state'
 import { targetDeviation, targetNutrients } from '../domain/targets'
@@ -18,6 +18,7 @@ export type WeekEntry = { slot: Slot; recipe: Recipe }
 
 export function evaluateWeek(state: State, entries: WeekEntry[], start: string, today: string) {
   const end = addDays(start, 6)
+  const dates = weekDates(start)
   const pool = inventoryPool(state.lots)
   const demand: Record<string, number> = {}
   const missing: Record<string, number> = {}
@@ -70,8 +71,11 @@ export function evaluateWeek(state: State, entries: WeekEntry[], start: string, 
     const outside = (member.externalMeals ?? []).filter(row => row.date >= start && row.date <= end && row.date <= today)
     const snacks = eligibleSnackPlans(state,member,start,end,today)
     if (!meals.length && !outside.length && !snacks.length) continue
+    const mealDays = groupByDate(meals)
+    const externalDays = groupByDate(outside)
+    const snackDays = groupByDate(snacks)
     for (const key of targetNutrients) {
-      const target = periodTarget(member,key,weekDates(start))
+      const target = periodTarget(member,key,dates)
       if (!target) continue
       const total = combinedTotal(combinedTotal(totalNutrient(meals, key), externalTotal(outside,key)),snackPlanTotal(snacks,key))
       if (total.value !== null && !total.missing) {
@@ -81,8 +85,8 @@ export function evaluateWeek(state: State, entries: WeekEntry[], start: string, 
         unknownMeasurements++
       }
       if (!('max' in target)) continue
-      for (const date of weekDates(start)) {
-        const amount = combinedTotal(combinedTotal(totalNutrient(meals.filter((meal) => meal.date === date), key),externalTotal(outside.filter(row=>row.date===date),key)),snackPlanTotal(snacks.filter(row=>row.date===date),key))
+      for (const date of dates) {
+        const amount = combinedTotal(combinedTotal(totalNutrient(mealDays.get(date)??[], key),externalTotal(externalDays.get(date)??[],key)),snackPlanTotal(snackDays.get(date)??[],key))
         // Even the known subtotal may already exceed the upper bound.
         const dayTarget=activityTarget(member,key,date)
         if(!dayTarget||!('max' in dayTarget))continue
