@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { foodIds, foods, locations } from '../domain/catalog'
 import { foodNameMatches } from '../domain/recipeQuery'
 import { addDays, formatDay, weekStarting } from '../domain/dates'
@@ -25,6 +25,8 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, o
   }, [state, week, today])
   const [copyResult, setCopyResult] = useState<{ text: string; message: string } | null>(null)
   const copyDetails = useRef<HTMLDetailsElement>(null)
+  const copyAttempt = useRef<symbol|null>(null)
+  useLayoutEffect(() => () => { copyAttempt.current = null }, [text])
   const purchaseDrafts = useRef(new Set<string>())
   const [retained,setRetained]=useState<Record<string,ReturnType<typeof shoppingList>[number]>>({})
   const retainActualDraft=useCallback((key:string,item:ReturnType<typeof shoppingList>[number]|null)=>{
@@ -52,10 +54,14 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, o
     changeShoppingWeek(days)
   }
   async function copyList() {
+    const attempt = Symbol()
+    copyAttempt.current = attempt
     try {
       await navigator.clipboard.writeText(text)
+      if (copyAttempt.current !== attempt) return
       setCopyResult({ text, message: '買い物リストをコピーしました。' })
     } catch {
+      if (copyAttempt.current !== attempt) return
       setCopyResult({ text, message: 'コピーできませんでした。下の欄から手動でコピーしてください。' })
       if(copyDetails.current){
         copyDetails.current.open=true
