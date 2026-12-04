@@ -60,13 +60,18 @@ export function shoppingList(state: State, start: string, today: string) {
   }).sort((a, b) => foods[a.foodId].aisle.localeCompare(foods[b.foodId].aisle, 'ja'))
 }
 
+/** Earlier shortage can span several weeks, not only the immediately preceding week. */
+export function earlierShoppingShortfall(grams: number) {
+  return `表示週より前の不足 ${grams} g を含む`
+}
+
 /** A read-only snapshot for copying into a phone's notes or messages. */
 export function shoppingListText(items: ReturnType<typeof shoppingList>, week: string, today: string) {
   const groups = new Map<string, string[]>()
   for (const item of items) {
     const food = foods[item.foodId]
     const lines = groups.get(food.aisle) ?? []
-    lines.push(`□ ${food.name}：${item.pack} g × ${item.packs}（不足 ${item.needed} g${item.previous > 0 ? '、前週分 '+item.previous+' gを含む' : ''}）${item.unknown ? ' ※数量不明の在庫あり・購入前に確認' : ''}`)
+    lines.push(`□ ${food.name}：${item.pack} g × ${item.packs}（不足 ${item.needed} g${item.previous > 0 ? '、'+earlierShoppingShortfall(item.previous) : ''}）${item.unknown ? ' ※数量不明の在庫あり・購入前に確認' : ''}`)
     groups.set(food.aisle, lines)
   }
   return [`買い物リスト（${week}〜${addDays(week, 6)}／作成日 ${today}）`,
