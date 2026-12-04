@@ -46,6 +46,10 @@ jobs:
             test-results/ui-review/shopping-chromium-actual.png
             test-results/ui-review/shopping-webkit-initial.png
             test-results/ui-review/shopping-webkit-actual.png
+            test-results/ui-review/home-chromium-initial.png
+            test-results/ui-review/home-webkit-initial.png
+            test-results/ui-review/plan-chromium-initial.png
+            test-results/ui-review/plan-webkit-initial.png
           if-no-files-found: ignore
           retention-days: 3
           compression-level: 0
