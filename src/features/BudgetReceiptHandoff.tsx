@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { budgetReceiptDraft } from '../domain/budgetReceiptDraft'
 import { formatLedgerTransfer } from '../domain/ledgerTransfer'
 import { foods } from '../domain/catalog'
 import type { Lot, State } from '../domain/state'
 
-export function BudgetReceiptHandoff({state,records}:{state:State;records:Lot[]}){
+export function BudgetReceiptHandoff({state,records,week,onDraftChange}:{state:State;records:Lot[];week:string;onDraftChange:(key:string,dirty:boolean)=>void}){
  const [selected,setSelected]=useState<string[]>([])
  const [total,setTotal]=useState('')
  const [reviewed,setReviewed]=useState(false)
@@ -27,9 +27,16 @@ export function BudgetReceiptHandoff({state,records}:{state:State;records:Lot[]}
  const signature=draft?JSON.stringify([selected,draft]):''
  const [confirmedSignature,setConfirmedSignature]=useState('')
  const confirmed=reviewed&&signature!==''&&confirmedSignature===signature
- async function copy(value:string,label:string){
+ const [copiedSignature,setCopiedSignature]=useState('')
+ const dirty=Boolean(selected.length||total.trim())&&!(confirmed&&copiedSignature===signature)
+ const draftKey='receipt-handoff:'+week
+ useEffect(()=>{onDraftChange(draftKey,dirty)},[draftKey,dirty,onDraftChange])
+ useEffect(()=>()=>onDraftChange(draftKey,false),[draftKey,onDraftChange])
+ function invalidateCopy(){setReviewed(false);setCopied('');setCopiedSignature('');setIssue('')}
+ function clear(){setSelected([]);setTotal('');setConfirmedSignature('');invalidateCopy()}
+ async function copy(value:string,label:string,complete=false){
   setIssue('');setCopied('')
-  try{await navigator.clipboard.writeText(value);setCopied(label+'をコピーしました。')}
+  try{await navigator.clipboard.writeText(value);setCopied(label+'をコピーしました。');if(complete)setCopiedSignature(signature)}
   catch{setIssue('コピーできませんでした。表示欄を長押しして手動でコピーしてください。')}
  }
  return <details>
@@ -37,17 +44,18 @@ export function BudgetReceiptHandoff({state,records}:{state:State;records:Lot[]}
   <p>元のレシート1枚に対応する、税込の実支払額を登録済みの食材だけを選択します。購入日・店舗が同じでも別の会計は混ぜないでください。</p>
   <p className="muted">先に家計簿でカード通知・既存明細を確認してください。同じ支出があれば新規登録せず、食費内訳だけを修正します。通知が未着なら確定明細と照合してから登録してください。</p>
   {rows.length===0?<p>購入先・金額を登録済みの食材がありません。</p>:<fieldset><legend>レシートに対応する購入記録</legend>
-   {rows.map(row=><label key={row.id} className="check"><input type="checkbox" checked={selected.includes(row.id)} onChange={e=>{const checked=e.currentTarget.checked;setSelected(old=>checked?[...old,row.id]:old.filter(id=>id!==row.id));setReviewed(false);setCopied('')}}/>{new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',month:'numeric',day:'numeric'}).format(new Date(row.at))} {state.stores?.find(s=>s.id===row.purchase?.storeId)?.name??'店舗不明'} ／ {foods[row.foodId].name} {row.purchase?.spent}円</label>)}
+   {rows.map(row=><label key={row.id} className="check"><input type="checkbox" checked={selected.includes(row.id)} onChange={e=>{const checked=e.currentTarget.checked;setSelected(old=>checked?[...old,row.id]:old.filter(id=>id!==row.id));invalidateCopy()}}/>{new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',month:'numeric',day:'numeric'}).format(new Date(row.at))} {state.stores?.find(s=>s.id===row.purchase?.storeId)?.name??'店舗不明'} ／ {foods[row.foodId].name} {row.purchase?.spent}円</label>)}
   </fieldset>}
-  {selected.length>0&&<div><p>選択中 {selectedRows.length}件 ／ 食費小計 {selectedSubtotal.toLocaleString('ja-JP')}円</p><button type="button" onClick={()=>{setSelected([]);setReviewed(false);setConfirmedSignature('');setCopied('');setIssue('')}}>購入記録の選択をすべて解除</button></div>}
-  <label>元のレシートの支払総額（税込円）<input type="number" min={1} max={100000000} step={1} value={total} onChange={e=>{setTotal(e.currentTarget.value);setReviewed(false);setCopied('')}}/></label>
+  {selected.length>0&&<div><p>選択中 {selectedRows.length}件 ／ 食費小計 {selectedSubtotal.toLocaleString('ja-JP')}円</p><button type="button" onClick={()=>{setSelected([]);setConfirmedSignature('');invalidateCopy()}}>購入記録の選択をすべて解除</button></div>}
+  <label>元のレシートの支払総額（税込円）<input type="number" min={1} max={100000000} step={1} value={total} onChange={e=>{setTotal(e.currentTarget.value);invalidateCopy()}}/></label>
+  {(selected.length>0||total.trim())&&<button type="button" onClick={clear}>連携入力を取り消す</button>}
   {problem&&<p role="alert">{problem}</p>}
   {draft&&<>
    <p>{draft.date} ／ {draft.store}</p><p>支払総額 {draft.receiptTotal.toLocaleString('ja-JP')}円 ／ 食費内訳 {draft.foodSubtotal.toLocaleString('ja-JP')}円 ／ その他・未分類 {draft.unallocated.toLocaleString('ja-JP')}円</p>
-   <label className="check"><input type="checkbox" checked={confirmed} onChange={e=>{setReviewed(e.currentTarget.checked);setConfirmedSignature(signature);setCopied('')}}/>元のレシートで日付・店舗・税込支払総額・値引き後の食費内訳を確認した</label>
+   <label className="check"><input type="checkbox" checked={confirmed} onChange={e=>{setReviewed(e.currentTarget.checked);setConfirmedSignature(signature);setCopied('');setCopiedSignature('')}}/>元のレシートで日付・店舗・税込支払総額・値引き後の食費内訳を確認した</label>
    {confirmed&&<>
     {transfer&&<>
-    <button type="button" className="primary" onClick={()=>void copy(transfer,'日付・店舗・支払総額・食費内訳')}>家計簿連携データを一括コピー</button>
+    <button type="button" className="primary" onClick={()=>void copy(transfer,'日付・店舗・支払総額・食費内訳',true)}>家計簿連携データを一括コピー</button>
     <p className="muted">共用家計簿のレシート欄に貼り付け、「アプリ連携データを確認」を選びます。既存のカード明細があればそちらを開いてから貼り付けてください。</p>
     <details open={Boolean(issue)}><summary>連携用テキストを表示</summary><label>一括連携用データ<textarea readOnly rows={4} value={transfer}/></label></details></>}
     <details open={!transfer||undefined}><summary>個別コピー・旧方式</summary>

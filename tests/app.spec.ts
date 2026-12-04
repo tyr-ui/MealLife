@@ -237,7 +237,14 @@ test('販売条件と実売価格を入力し、購入候補と購入実績を�
   await expect(selectedSummary).toHaveCount(0)
   await handoff.getByRole('checkbox').check()
   await expect(selectedSummary).toBeVisible()
-  await page.getByLabel('元のレシートの支払総額（税込円）').fill('200')
+  const receiptTotal=page.getByLabel('元のレシートの支払総額（税込円）')
+  await receiptTotal.fill('200')
+  for(const name of ['設定','次の週']){
+    page.once('dialog',async dialog=>{expect(dialog.message()).toContain('家計簿連携入力');await dialog.dismiss()})
+    await page.getByRole('button',{name,exact:true}).click()
+    await expect(receiptTotal).toHaveValue('200')
+    await expect(handoff.getByRole('checkbox')).toBeChecked()
+  }
   await page.getByRole('checkbox',{name:'元のレシートで日付・店舗・税込支払総額・値引き後の食費内訳を確認した'}).check()
   const copy=page.getByRole('button',{name:'家計簿連携データを一括コピー'})
   await expect(copy).toBeVisible()
@@ -249,6 +256,19 @@ test('販売条件と実売価格を入力し、購入候補と購入実績を�
   await expect(page.getByLabel('一括連携用データ')).toHaveValue(/合計 200円/)
   await page.getByText('個別コピー・旧方式',{exact:true}).click()
   await expect(page.getByRole('button',{name:'日付・支払総額をコピー',exact:true})).toBeVisible()
+  page.once('dialog',async dialog=>{expect(dialog.message()).toContain('家計簿連携入力');await dialog.dismiss()})
+  await page.getByRole('button',{name:'設定',exact:true}).click()
+  await expect(receiptTotal).toHaveValue('200')
+  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{}}}))
+  await copy.click()
+  await expect(page.getByText('日付・店舗・支払総額・食費内訳をコピーしました。')).toBeVisible()
+  const prompts:string[]=[]
+  const capture=async(dialog:import('@playwright/test').Dialog)=>{prompts.push(dialog.message());await dialog.dismiss()}
+  page.on('dialog',capture)
+  await page.getByRole('button',{name:'設定',exact:true}).click()
+  await expect(page.getByRole('heading',{name:'買い物',exact:true})).toHaveCount(0)
+  expect(prompts).toEqual([])
+  page.off('dialog',capture)
 
 })
 

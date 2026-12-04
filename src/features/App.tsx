@@ -48,7 +48,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
   const [stockDirty,setStockDirty]=useState(false)
   const [shoppingDirty,setShoppingDirty]=useState(false)
   const [pricingDirty,setPricingDirty]=useState(false)
-  const dirtyMessage=stockDirty?'未保存の在庫入力があります。':shoppingDirty?'未保存の購入量・金額があります。':pricingDirty?'未保存の店舗条件・販売価格・特売JSONがあります。':''
+  const dirtyMessage=stockDirty?'未保存の在庫入力があります。':shoppingDirty?'未保存の購入量・金額または家計簿連携入力があります。':pricingDirty?'未保存の店舗条件・販売価格・特売JSONがあります。':''
   const allowLeavingDraft=()=>!dirtyMessage||window.confirm(dirtyMessage+'破棄して移動しますか？')
   const scrollPositions=useRef<Partial<Record<Tab|'settings',number>>>({})
   const pendingScroll=useRef<number|null>(null)

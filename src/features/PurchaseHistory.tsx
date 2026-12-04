@@ -121,7 +121,7 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
         {newCandidates.length > 0 && <ReceiptStockImport key={newCandidates.map(c => c.line + ':' + c.name + ':' + c.amount).join('|')} state={state} commit={commit} candidates={newCandidates} onSaved={lines => setCandidates(old => old.filter(c => !lines.includes(c.line)))} />}
       </>}
     </details>
-    <BudgetReceiptHandoff key={week} state={state} records={records} />
+    <BudgetReceiptHandoff key={week} state={state} records={records} week={week} onDraftChange={onDraftChange} />
     {records.length === 0 && <p>この週の購入記録はありません。</p>}
     {records.map((lot) => {
       const original=baselines[lot.id]??lot
