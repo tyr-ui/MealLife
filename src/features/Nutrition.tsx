@@ -45,7 +45,11 @@ export function Nutrition({ state, week, today, cloudMember, commit, shiftWeek, 
   return <>
     <header className="screen-title"><h1>栄養</h1><p>メンバーごとの週間記録</p></header>
     <section className="panel">
-      <WeekNavigation week={week} shiftWeek={shiftWeek} />
+      <WeekNavigation week={week} shiftWeek={delta=>{
+        if(dirtyDrafts.current.external&&!window.confirm('未保存の外食・間食入力があります。破棄して週を切り替えますか？'))return
+        markExternalDraft(false)
+        shiftWeek(delta)
+      }} />
       <label>メンバー<select aria-label="メンバー" value={member.id} onChange={(event) => {const next=event.currentTarget.value;if(next===member.id)return;if(externalDirty&&!window.confirm('未保存の食事入力があります。破棄してメンバーを切り替えますか？')){event.currentTarget.value=member.id;return}dirtyDrafts.current={external:false,snack:false};onExternalDirtyChange(false);setPerson(next)}}>
         {members.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label>
@@ -69,7 +73,7 @@ export function Nutrition({ state, week, today, cloudMember, commit, shiftWeek, 
       </table></div>
       <p className="muted">「一部」は欠損や微量値を除いて算出した合計です。記録合計には記録した自宅の料理と外食・間食が含まれます。外食・間食の記録件数は上の食事カバー率とは別に表示します。未入力は0ではありません。</p>
       <StockSnack key={'stock-snack-'+member.id} state={state} member={member} today={today} commit={commit} onDraftChange={markSnackDraft} />
-      <ExternalMeals key={member.id} member={member} today={today} week={week} commit={commit} onDraftChange={markExternalDraft} />
+      <ExternalMeals key={member.id+':'+week} member={member} today={today} week={week} commit={commit} onDraftChange={markExternalDraft} />
       <Activity key={'activity-'+member.id} member={member} today={today} week={week} commit={commit}/>
       <WellnessSettings key={'wellness-'+member.id} member={member} today={today} commit={commit}/>
       <NutritionTrendReview state={state} member={member} today={today} />
