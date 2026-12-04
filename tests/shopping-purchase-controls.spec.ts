@@ -5,7 +5,10 @@ test('購入量・金額の入力中は概算登録で上書きしない', async
   await page.goto('/')
   await page.getByRole('button',{name:'献立を開く'}).click()
   await page.getByLabel('主菜・一皿料理').selectOption('natto-rice')
+  const savedNotice=page.locator('.feedback').getByText('保存しました。',{exact:true})
+  await expect(savedNotice).toBeVisible()
   await page.getByRole('button',{name:'買い物',exact:true}).click()
+  await expect(savedNotice).toHaveCount(0)
 
   const quick=page.getByRole('button',{name:'パックごはんを購入済みにする'})
   const row=page.locator('li.shopping-item').filter({has:quick})
