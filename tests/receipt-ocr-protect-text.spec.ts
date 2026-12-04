@@ -60,3 +60,61 @@ test('画像OCRを拒否した場合や読み取り中に変更したレシー�
   await expect(raw).toHaveValue('豆腐 298円')
   await expect(read).toBeDisabled()
 })
+
+test('空のレシートOCRだけ同じ画像で別配置を一度試し、入力文字は確認対象のまま',async({page})=>{
+ await page.addInitScript(()=>{
+  let workers=0
+  const passes:Array<[number,string]>=[]
+  Reflect.set(window,'receiptPasses',passes)
+  Reflect.set(window,'Tesseract',{createWorker:async()=>{
+   const id=++workers
+   let mode='default'
+   return {
+    setParameters:async(p:Record<string,string>)=>{mode=p.tessedit_pageseg_mode!},
+    recognize:async()=>{
+     passes.push([id,mode])
+     return {data:{text:id===1&&mode==='default'?' ':id===3?'':'豆腐 298円'}}
+    },
+    terminate:async()=>{},
+   }
+  }})
+  const append=Element.prototype.append
+  Element.prototype.append=function(this:Element,...nodes:(Node|string)[]){
+   if(this===document.head&&nodes.length===1&&nodes[0] instanceof HTMLScriptElement&&
+      new URL(nodes[0].src).pathname.endsWith('/ocr/tesseract.min.js')){
+    const script=nodes[0]
+    queueMicrotask(()=>script.dispatchEvent(new Event('load')))
+    return
+   }
+   append.apply(this,nodes)
+  }
+ })
+ await page.goto('/')
+ await page.getByRole('button',{name:'買い物',exact:true}).click()
+ await page.getByText('レシートの認識テキストから金額を入力',{exact:true}).click()
+ await page.getByText('レシート画像を端末内で読み取る（試験機能）',{exact:true}).click()
+ const raw=page.getByLabel('商品名と金額の認識テキスト')
+ const read=page.getByRole('button',{name:'画像の文字を読み取る',exact:true})
+ const image=page.getByLabel('レシート画像',{exact:true})
+ const fake={name:'sample.png',mimeType:'image/png',buffer:Buffer.from([137,80,78,71])}
+ const passes=()=>page.evaluate(()=>Reflect.get(window,'receiptPasses'))
+ await image.setInputFiles(fake)
+ await read.click()
+ await expect(raw).toHaveValue('豆腐 298円')
+ await expect(read).toBeDisabled()
+ expect(await passes()).toEqual([[1,'default'],[1,'11']])
+ await raw.fill('')
+ await image.setInputFiles(fake)
+ await read.click()
+ await expect(raw).toHaveValue('豆腐 298円')
+ await expect(read).toBeDisabled()
+ expect(await passes()).toEqual([[1,'default'],[1,'11'],[2,'default']])
+ await raw.fill('')
+ await image.setInputFiles(fake)
+ await read.click()
+ await expect(page.getByRole('alert')).toContainText('文字が認識できませんでした。')
+ await expect(raw).toHaveValue('')
+ await expect(read).toBeEnabled()
+ expect(await image.evaluate(el=>(el as HTMLInputElement).files?.length)).toBe(1)
+ expect(await passes()).toEqual([[1,'default'],[1,'11'],[2,'default'],[3,'default'],[3,'11']])
+})

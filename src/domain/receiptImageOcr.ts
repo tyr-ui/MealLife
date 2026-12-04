@@ -1,4 +1,4 @@
-type OcrWorker = { recognize: (image: Blob) => Promise<{ data: { text: string } }>; terminate: () => Promise<unknown> }
+type OcrWorker = { recognize: (image: Blob) => Promise<{ data: { text: string } }>; setParameters?: (parameters: Record<string, string>) => Promise<unknown>; terminate: () => Promise<unknown> }
 type OcrApi = { createWorker: (lang: string, mode: number, options: Record<string, unknown>) => Promise<OcrWorker> }
 type OcrWindow = Window & { Tesseract?: OcrApi }
 
@@ -56,7 +56,18 @@ export async function recognizeReceiptImage(file: File, signal: AbortSignal): Pr
     worker = await bounded(initialization, signal, 60000)
     if (signal.aborted) throw Error('読み取りを中止しました。')
     const result = await bounded(worker.recognize(file), signal, 90000)
-    const text = result.data.text.trim()
+    let text = result.data.text.trim()
+    // Retry empty recognition only, using the same worker and image.
+    if (!text && typeof worker.setParameters === 'function') {
+      try {
+        await bounded(worker.setParameters({tessedit_pageseg_mode:'11'}), signal, 5000)
+        const retry = await bounded(worker.recognize(file), signal, 35000)
+        text = retry.data.text.trim()
+      } catch (error) {
+        if (signal.aborted) throw error
+      }
+    }
+    if (signal.aborted) throw Error('読み取りを中止しました。')
     if (!text) throw Error('文字が認識できませんでした。')
     if (text.length > 20000) throw Error('認識結果が長すぎます。画像を分けてください。')
     return text
