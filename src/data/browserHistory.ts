@@ -20,25 +20,32 @@ import {validateNormalizedHeader,encodeNormalizedHeader,encodeNormalizedGenerati
 export function archiveBrowserEnabled(){
  return import.meta.env.VITE_MEALLIFE_EMULATORS==='1'&&import.meta.env.VITE_FIREBASE_PROJECT_ID==='demo-meallife'&&['127.0.0.1','localhost'].includes(location.hostname)
 }
-export async function readBrowserHistory(session:CloudSession,month:string,cache:ArchiveReadCache=createArchiveReadCache()){
- try{return await readBrowserHistoryInternal(session,month,cache)}catch(error){cache.clear();throw error}
+export type ArchiveReadPhase='lock'|'catalog'|'read-mode'|'normalized-index'|'normalized-source'|'normalized-recheck'|'archive-periods'|'current-transaction'|'current-transaction-documents'|'current-transaction-finish'|'lock-recheck'|'merge'
+export async function readBrowserHistory(session:CloudSession,month:string,cache:ArchiveReadCache=createArchiveReadCache(),onPhase:(phase:ArchiveReadPhase)=>void=()=>{}){
+ try{return await readBrowserHistoryInternal(session,month,cache,onPhase)}catch(error){cache.clear();throw error}
 }
-async function readBrowserHistoryInternal(session:CloudSession,month:string,cache:ArchiveReadCache){
+async function readBrowserHistoryInternal(session:CloudSession,month:string,cache:ArchiveReadCache,onPhase:(phase:ArchiveReadPhase)=>void){
  if(!archiveBrowserEnabled()||session.db.app.options.projectId!=='demo-meallife')throw Error('履歴閲覧は試験環境専用です。')
  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))throw Error('年月を指定してください。')
  const {db,household,uid,member}=session
  const lockRef=doc(db,'households',household,'migrationControl','lock')
+ onPhase('lock')
  const before=(await getDocFromServer(lockRef)).data()
  if(!before)throw Error('試験用の分割履歴が準備されていません。')
+ onPhase('catalog')
  const chain=(await readActiveCatalog(session,before)).generations
  const latest=chain.at(-1)!
+ onPhase('read-mode')
  const mode=await getNormalizedReadMode(session,latest.id)
  if(mode){
   cache.clear()
+  onPhase('normalized-index')
   const direct=await readCertifiedNormalizedMonth(session,latest.id,month)
   // Inherited approvals are not a full-chain audit. Compare an uncertified
   // month against its legacy source rather than trusting it blindly.
+  onPhase('normalized-source')
   const normalized=direct?undefined:mode.previous?await compareNormalizedMonth(session,month):await readStandaloneStoredMonth(session,month)
+  onPhase('normalized-recheck')
   if(JSON.stringify((await getDocFromServer(lockRef)).data())!==JSON.stringify(before))throw Error('履歴世代が変更されました。')
   if(direct)return {...direct.history,archiveReads:{serverReads:direct.partReads+direct.indexReads,hits:0}}
   if(!normalized)throw Error('履歴の取得に失敗しました。')
@@ -53,6 +60,7 @@ async function readBrowserHistoryInternal(session:CloudSession,month:string,cach
    return data.json
   })
  }
+ onPhase('archive-periods')
  const periods=await readArchiveBatches(chain,async generation=>{
   const sharedRef=doc(db,'households',household,'archiveTrials',generation.id)
   const personalRef=doc(db,'households',household,'private',uid,'archiveTrials',generation.id)
@@ -60,14 +68,20 @@ async function readBrowserHistoryInternal(session:CloudSession,month:string,cach
   if(shared.cutoff!==generation.cutoff)throw Error('履歴世代の基準日が一致しません。')
   return readArchivePeriod(shared,personal,member,month,key=>json(doc(sharedRef,'parts',key)),key=>json(doc(personalRef,'parts',key)))
  })
+ onPhase('current-transaction')
  const current=await runTransaction(db,async tx=>{
+  onPhase('current-transaction-documents')
   const [lock,a,b]=await Promise.all([tx.get(lockRef),tx.get(doc(db,'households',household,'dailyTrials',latest.id)),tx.get(doc(db,'households',household,'private',uid,'dailyTrials',latest.id))])
   if(JSON.stringify(lock.data())!==JSON.stringify(before))throw Error('履歴世代が変更されました。')
   if(!a.exists()||!b.exists())throw Error('本人の試験保存が準備されていません。')
-  return {shared:decodeShared(a.data()),personal:decodePersonal(b.data().json)}
+  const decoded={shared:decodeShared(a.data()),personal:decodePersonal(b.data().json)}
+  onPhase('current-transaction-finish')
+  return decoded
  },{maxAttempts:3})
+ onPhase('lock-recheck')
  const after=(await getDocFromServer(lockRef)).data()
  if(JSON.stringify(before)!==JSON.stringify(after))throw Error('履歴世代が変更されました。')
+ onPhase('merge')
  return {...mergeGenerationMonth(chain,periods,current,member,month),archiveReads:reader.stats()}
 }
 
