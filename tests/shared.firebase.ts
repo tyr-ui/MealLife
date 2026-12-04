@@ -98,9 +98,29 @@ test('HostingとGoogle認証のエミュレーターで2ブラウザが共有し
         await expect(page.getByText(/分割保存（試験版）：/)).toBeVisible()
         await page.getByRole('button',{name:'設定',exact:true}).click()
         await page.getByRole('button',{name:'月別履歴（試験版）を開く'}).click()
-        await page.getByLabel('履歴の年月').fill('2026-05')
-        await page.getByRole('button',{name:'履歴を読み込む'}).click()
-        await expect(page.getByText('納豆ごはんとトマト')).toBeVisible()
+        const monthInput=page.getByLabel('履歴の年月')
+        await monthInput.fill('2026-05')
+        await monthInput.blur()
+        await expect(monthInput).toHaveValue('2026-05')
+        const readPanel=page.locator('section.panel').filter({has:page.getByRole('heading',{name:'月別履歴（分割保存・試験版）',exact:true})})
+        const error=readPanel.getByRole('alert')
+        const result=page.getByRole('heading',{name:'2026-05の献立・調理履歴',exact:true})
+        await page.getByRole('button',{name:'履歴を読み込む',exact:true}).click()
+        // The read uses multiple server requests. Wait for an explicit terminal
+        // state, with the same 15s budget as other archive operations.
+        try {
+          await expect(result.or(error)).toBeVisible({timeout:15_000})
+          await expect(error).toHaveCount(0)
+          await expect(result).toBeVisible()
+          await expect(page.getByText('納豆ごはんとトマト')).toBeVisible()
+        } catch (cause) {
+          // Only fabricated fixture UI; never include account IDs or documents.
+          const details={month:await monthInput.inputValue().catch(()=>'<unavailable>'),
+            loading:await readPanel.getByText('履歴を取得中…',{exact:true}).isVisible(),
+            alerts:await error.allTextContents(),
+            resultVisible:await result.isVisible()}
+          throw new Error('月別履歴の取得試験失敗: '+JSON.stringify(details),{cause})
+        }
         await expect(page.getByText(own,{exact:false})).toBeVisible()
         await expect(page.getByText(other,{exact:false})).toHaveCount(0)
         await page.getByText('正規化履歴の準備・容量比較（試験版）',{exact:true}).click()
