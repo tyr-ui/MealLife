@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-test('購入量・金額の入力中は概算登録で上書きしない', async ({ page }) => {
+test('購入量・金額の入力中は概算登録で上書きしない', async ({ page }, testInfo) => {
   await page.clock.setFixedTime(new Date('2026-11-23T10:00:00Z'))
   await page.goto('/')
   await page.getByRole('button',{name:'献立を開く'}).click()
@@ -18,8 +18,14 @@ test('購入量・金額の入力中は概算登録で上書きしない', async
   const box=await quick.boundingBox()
   expect(box?.height).toBeGreaterThanOrEqual(44)
   expect(await row.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+  // Synthetic local-mode data only; capture the initial viewport without scrolling.
+  const viewport=page.viewportSize()
+  console.log('SHOPPING_UI_EVIDENCE '+JSON.stringify({browser:testInfo.project.name,viewport,quick:box}))
+  await page.screenshot({path:'test-results/ui-review/shopping-'+testInfo.project.name+'-initial.png',animations:'disabled'})
   await summary.click()
   await expect(quick).toBeDisabled()
+  await expect(grams).toBeVisible()
+  await page.screenshot({path:'test-results/ui-review/shopping-'+testInfo.project.name+'-actual.png',animations:'disabled'})
   await grams.fill('100')
   await spent.fill('120')
   await summary.click()
