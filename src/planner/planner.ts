@@ -1,7 +1,7 @@
 import { allergenFoods, combineMenu, componentCategories, foodIds, meals, primaryRecipe, recipes, type FoodId, type Recipe } from '../domain/catalog'
 import { evaluateWeek, improvesWeek } from './weekly'
 import { resolveSlotRecipe } from '../domain/externalPlan'
-import { comparisonTolerance, scoreContext, scoreKeys, scoreRecipe, scoreWeights } from './score'
+import { comparisonTolerance, componentPoints, scoreContext, scoreKeys, scoreRecipe, scoreWeights } from './score'
 import { addDays, weekDates, weekStarting } from '../domain/dates'
 import { getSlot, portions, saveSlot, type Slot, type State } from '../domain/state'
 
@@ -87,9 +87,12 @@ function withComponents(state: State, slot: Slot, recipe: Recipe, today: string)
       if (constraints(state, candidate, recipe).length) return []
       const stats = scoreRecipe(state, candidate, recipe, context)
       if (stats.dailyExcess > comparisonTolerance || stats.dailyMissing > dailyMissing) return []
-      return [{ candidate, points: stats.nutrition * 2 + stats.stock + stats.time / 2 }]
-    }).sort((first, second) => second.points - first.points)
-    if (options[0]) selected = options[0].candidate
+      return [{ candidate, stats }]
+    })
+    const points = componentPoints(options.map(option => option.stats), state.settings.plannerWeights?.price ?? scoreWeights.price)
+    const ranked = options.map((option, index) => ({ ...option, points: points[index]! }))
+      .sort((first, second) => second.points - first.points)
+    if (ranked[0]) selected = ranked[0].candidate
   }
   return selected
 }

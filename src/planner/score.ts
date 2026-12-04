@@ -132,3 +132,13 @@ export function scoreRecipe(state: State, slot: Slot, recipe: Recipe, context: R
     dailyMissing,
   }
 }
+
+// Preserve the original component priorities; add comparable estimated purchase
+// costs only when every eligible option has a known cost. Scale price by the
+// existing stock weight (15 points = 1 component point).
+export function componentPoints(options: readonly Pick<ReturnType<typeof scoreRecipe>, 'nutrition'|'stock'|'time'|'cost'>[], priceWeight: number) {
+  const comparable = options.every(option => option.cost !== null)
+  const maxCost = Math.max(1, ...options.map(option => option.cost ?? 0))
+  return options.map(option => option.nutrition * 2 + option.stock + option.time / 2 +
+    (comparable && priceWeight > 0 ? priceWeight / scoreWeights.stock * (1 - (option.cost ?? 0) / maxCost) : 0))
+}

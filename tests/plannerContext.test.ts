@@ -3,7 +3,7 @@ import { findRecipe } from '../src/domain/catalog'
 import { totalNutrient } from '../src/domain/composition'
 import { addSnackPlans } from '../src/domain/snackPlans'
 import { defaultState, getSlot } from '../src/domain/state'
-import { scoreContext, scoreRecipe } from '../src/planner/score'
+import { componentPoints, scoreContext, scoreRecipe } from '../src/planner/score'
 
 const today='2026-12-01'
 describe('reused planner context',()=>{
@@ -46,5 +46,20 @@ describe('reused planner context',()=>{
   const ctx=scoreContext(state,slot,[],today)
   expect(ctx.nutrition).toEqual([])
   expect(scoreRecipe(state,slot,findRecipe('natto-rice')!,ctx).nutrition).toBe(0.5)
+ })
+})
+
+describe('component price weighting',()=>{
+ const options=[{nutrition:0.6,stock:0.5,time:0.6,cost:300},{nutrition:0.6,stock:0.5,time:0.4,cost:100}]
+ const baseline=options.map(option=>option.nutrition*2+option.stock+option.time/2)
+ it('prefers a cheaper eligible combination when price weighting is enabled',()=>{
+  const points=componentPoints(options,20)
+  expect(points[1]).toBeGreaterThan(points[0]!)
+  expect(componentPoints(options,0)).toEqual(baseline)
+ })
+ it('does not treat unknown price as free or penalize it selectively',()=>{
+  expect(componentPoints([options[0]!,{...options[1]!,cost:null}],100)).toEqual(baseline)
+  expect(componentPoints(options.map(option=>({...option,cost:0})),20)[0]).toBeGreaterThan(componentPoints(options.map(option=>({...option,cost:0})),20)[1]!)
+  expect(componentPoints([],20)).toEqual([])
  })
 })
