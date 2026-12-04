@@ -147,6 +147,16 @@ describe('栄養', () => {
 })
 
 describe('初期版の回帰テスト', () => {
+  it('2週先の買い物リストは直前の週が空でも、表示週より前の不足を明示する', () => {
+    const following = '2026-11-30'
+    const target = '2026-12-07'
+    const original = dinner()
+    const planned = saveSlot(original, { ...getSlot(original, target, 'dinner'), recipeId: 'natto-rice' })
+    expect(shoppingList(planned, following, monday)).toEqual([])
+    const items = shoppingList(planned, target, monday)
+    expect(items.find(item => item.foodId === 'rice')).toMatchObject({ needed: 600, previous: 300, packs: 4 })
+    expect(shoppingListText(items, target, monday)).toContain('不足 600 g、表示週より前の不足 300 g を含む')
+  })
   it('週をまたぐ在庫割当と同じパック数の古い見積を区別する', () => {
     const following = '2026-11-30'
     const original = dinner()
@@ -644,7 +654,7 @@ it('外部検索は固定HTTPS検索先に入力語だけをエンコードし�
 });
 
 
-it('コピー用買い物リストは売り場別で不足量・前週分・数量不明を明示する', () => {
+it('コピー用買い物リストは売り場別で不足量・表示週より前の不足・数量不明を明示する', () => {
   const entries = [
     {foodId:'rice' as const, needed:200,previous:50,pack:150,packs:2,grams:300,unknown:false},
     {foodId:'natto' as const, needed:40,previous:0,pack:45,packs:1,grams:45,unknown:true},
@@ -652,7 +662,7 @@ it('コピー用買い物リストは売り場別で不足量・前週分・数�
   const before = JSON.stringify(entries)
   const text = shoppingListText(entries,'2026-11-23','2026-11-23')
   expect(text).toContain('2026-11-23〜2026-11-29')
-  expect(text).toContain('150 g × 2（不足 200 g、前週分 50 gを含む）')
+  expect(text).toContain('150 g × 2（不足 200 g、表示週より前の不足 50 g を含む）')
   expect(text).toContain('45 g × 1（不足 40 g） ※数量不明の在庫あり・購入前に確認')
   expect(text).toContain('【')
   expect(JSON.stringify(entries)).toBe(before)

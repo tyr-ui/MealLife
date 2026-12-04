@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { foodIds, foods, locations } from '../domain/catalog'
 import { foodNameMatches } from '../domain/recipeQuery'
 import { addDays, formatDay, weekStarting } from '../domain/dates'
-import { recordPurchase, shoppingList, shoppingListText, expiryForecast } from '../domain/inventory'
+import { recordPurchase, shoppingList, shoppingListText, earlierShoppingShortfall, expiryForecast } from '../domain/inventory'
 import { stockGrams, stockUnits, type StockUnit } from '../domain/units'
 import { lotSchema, type Lot } from '../domain/state'
 import type { ScreenProps } from './context'
@@ -79,7 +79,7 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, o
       {items.length === 0 && <p>この週の献立・追加予定に不足食材はありません。</p>}
       <ul className="clean-list shopping-items">{displayedItems.map((item) => {const missing=missingItems.some(row=>row.foodId===item.foodId);return <li className="summary-row shopping-item" key={item.foodId}>
         <div><span className="eyebrow">{foods[item.foodId].aisle}</span><strong>{foods[item.foodId].name}</strong>
-          {missing?<p className="notice">現在の買い物リストにありません。未保存入力だけを表示しています。</p>:<p>不足 {item.needed} g{item.previous > 0 && `（前の週の不足 ${item.previous} g を含む）`} ／ {item.pack} g × {item.packs} パック</p>}
+          {missing?<p className="notice">現在の買い物リストにありません。未保存入力だけを表示しています。</p>:<p>不足 {item.needed} g{item.previous > 0 && `（${earlierShoppingShortfall(item.previous)}）`} ／ {item.pack} g × {item.packs} パック</p>}
           {item.unknown && <p className="notice">数量不明の在庫あり。購入前に確認してください。</p>}
         </div>
         <ActualPurchase key={week} item={item} missing={missing} week={week} today={today} commit={commit} onDraftChange={markPurchaseDraft} onRetain={retainActualDraft}/>
