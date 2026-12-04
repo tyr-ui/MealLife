@@ -3,9 +3,26 @@ type OcrApi = { createWorker: (lang: string, mode: number, options: Record<strin
 type OcrWindow = Window & { Tesseract?: OcrApi }
 
 export const maxOcrBytes = 12 * 1024 * 1024
+export const receiptImageAccept = 'image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp'
+const supportedImageTypes = new Set(['image/jpeg','image/png','image/webp'])
+const imageFormatError = () => Error('JPEG・PNG・WebP画像を選んでください。HEICはテキスト認識表示をご利用ください。')
 export function checkReceiptImage(file: Pick<File, 'size' | 'type'>) {
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) throw Error('JPEG・PNG・WebP画像を選んでください。HEICはテキスト認識表示をご利用ください。')
+  if (!supportedImageTypes.has(file.type) && file.type !== '' && file.type !== 'application/octet-stream') throw imageFormatError()
   if (file.size <= 0 || file.size > maxOcrBytes) throw Error('画像は12MB以下にしてください。')
+}
+export function receiptImageType(header: Uint8Array): string {
+  const matches = (bytes: number[], start=0) => bytes.every((byte,i)=>header[start+i]===byte)
+  if(matches([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]))return 'image/png'
+  if(matches([0xff,0xd8,0xff]))return 'image/jpeg'
+  if(matches([0x52,0x49,0x46,0x46])&&matches([0x57,0x45,0x42,0x50],8))return 'image/webp'
+  return ''
+}
+async function imageWithKnownType(file: File, signal: AbortSignal): Promise<Blob> {
+  checkReceiptImage(file)
+  const header=new Uint8Array(await bounded(file.slice(0,12).arrayBuffer(),signal,5000))
+  const type=receiptImageType(header)
+  if(!type)throw imageFormatError()
+  return file.type===type?file:file.slice(0,file.size,type)
 }
 
 function bounded<T>(promise: Promise<T>, signal: AbortSignal, ms: number): Promise<T> {
@@ -39,7 +56,8 @@ function loadApi(base: URL): Promise<OcrApi> {
 }
 
 export async function recognizeReceiptImage(file: File, signal: AbortSignal): Promise<string> {
-  checkReceiptImage(file)
+  const image=await imageWithKnownType(file,signal)
+  if(signal.aborted)throw Error('読み取りを中止しました。')
   const base = new URL('ocr/', document.baseURI)
   if (base.origin !== window.location.origin) throw Error('同一配信元のOCR資材だけを使用します。')
   const api = await bounded(loadApi(base), signal, 25000)
@@ -55,13 +73,13 @@ export async function recognizeReceiptImage(file: File, signal: AbortSignal): Pr
   try {
     worker = await bounded(initialization, signal, 60000)
     if (signal.aborted) throw Error('読み取りを中止しました。')
-    const result = await bounded(worker.recognize(file), signal, 90000)
+    const result = await bounded(worker.recognize(image), signal, 90000)
     let text = result.data.text.trim()
     // Retry empty recognition only, using the same worker and image.
     if (!text && typeof worker.setParameters === 'function') {
       try {
         await bounded(worker.setParameters({tessedit_pageseg_mode:'11'}), signal, 5000)
-        const retry = await bounded(worker.recognize(file), signal, 35000)
+        const retry = await bounded(worker.recognize(image), signal, 35000)
         text = retry.data.text.trim()
       } catch (error) {
         if (signal.aborted) throw error

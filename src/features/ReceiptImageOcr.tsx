@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { checkReceiptImage, recognizeReceiptImage } from '../domain/receiptImageOcr'
+import { checkReceiptImage, receiptImageAccept, recognizeReceiptImage } from '../domain/receiptImageOcr'
 
 export function ReceiptImageOcr({ getCurrentText, onText }: { getCurrentText: () => string; onText: (text: string) => void }) {
   const [file, setFile] = useState<File | null>(null)
@@ -40,7 +40,7 @@ export function ReceiptImageOcr({ getCurrentText, onText }: { getCurrentText: ()
   return <details>
     <summary>レシート画像を端末内で読み取る（試験機能）</summary>
     <p>JPEG・PNG・WebP、12MB以下。日本語の文字認識を端末内で行います。初回は同じ配信元からOCR資材を取得するため通信が必要です。画像・認識原文を外部サービスへ送信しません。</p>
-    <label>レシート画像<input ref={input} type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={e => {
+    <label>レシート画像<input ref={input} type="file" accept={receiptImageAccept} disabled={busy} onChange={e => {
       setIssue(''); setFile(null)
       const selected = e.currentTarget.files?.[0]
       if (!selected) return
