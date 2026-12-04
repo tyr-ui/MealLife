@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { foodIds, foods, type FoodId } from '../domain/catalog'
 import { addDays } from '../domain/dates'
-import { compareAdvancePurchase, compareBaskets, isShelfStaple, offerSchema, pricesWithHistory, storeSchema, type Offer, type BasketPriority } from '../domain/pricing'
+import { compareAdvancePurchase, compareBaskets, isShelfStaple, offerSchema, pricesWithHistory, storeSchema, type Offer, type Store, type BasketPriority } from '../domain/pricing'
 import type { ScreenProps } from './context'
 import { appendOfferFeed, parseOfferFeed } from '../domain/offerFeed'
 import { OfferFeedUrl } from './OfferFeedUrl'
@@ -32,7 +32,12 @@ export function PriceComparison({ state, commit, week, today, needs, future, onP
   const storeDirty = useRef(false)
   const [storeHasDraft,setStoreHasDraft]=useState(false)
   const [offerHasDraft,setOfferHasDraft]=useState(false)
-  function markStoreDirty(dirty:boolean){storeDirty.current=dirty;setStoreHasDraft(dirty)}
+  const [storeBaseline,setStoreBaseline]=useState<Store|undefined>()
+  function markStoreDirty(dirty:boolean){
+    if(dirty&&!storeDirty.current)setStoreBaseline(store)
+    if(!dirty)setStoreBaseline(undefined)
+    storeDirty.current=dirty;setStoreHasDraft(dirty)
+  }
   const [storeSaving, setStoreSaving] = useState(false)
   const offerPending = useRef(false)
   const [offerSaving, setOfferSaving] = useState(false)
@@ -66,7 +71,14 @@ export function PriceComparison({ state, commit, week, today, needs, future, onP
   const [staple, setStaple] = useState('')
   const [capacity, setCapacity] = useState(0)
   const [expiry, setExpiry] = useState('')
-  const store = stores.find(({ id }) => id === editing)
+  const latestStore = stores.find(({ id }) => id === editing)
+  const store = storeHasDraft ? storeBaseline : latestStore
+  const storeChanged=storeHasDraft&&Boolean(editing)&&JSON.stringify(store)!==JSON.stringify(latestStore)
+  function reloadStore(){
+    if(storePending.current||!window.confirm('未保存の店舗条件を破棄し、最新の条件を読み込みますか？'))return
+    markStoreDirty(false);setIssue('')
+    if(!latestStore)setEditing('')
+  }
   const quotes = useMemo(() => pricesWithHistory(offers, state.lots, today), [offers, state.lots, today])
   const selectedStores=useMemo(()=>stores.filter(s=>!excluded.includes(s.id)&&(channel==='all'||s.channel===channel)),[stores,excluded,channel])
   const choices = useMemo(() => show ? compareBaskets(needs, selectedStores, quotes, today,priority,confirmedOnly) : null, [needs, selectedStores, quotes, today, show,priority,confirmedOnly])
@@ -83,6 +95,7 @@ export function PriceComparison({ state, commit, week, today, needs, future, onP
   async function saveStore(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (storePending.current) return
+    if(storeChanged||(editing&&!store))return setIssue('店舗の条件が更新されました。入力内容を確認して、最新の条件を読み込んでください。')
     setIssue('')
     const form = event.currentTarget
     const fields = new FormData(form)
@@ -273,8 +286,10 @@ export function PriceComparison({ state, commit, week, today, needs, future, onP
       <summary>店舗・配送条件を管理</summary>
       <label>編集する店舗<select value={editing} disabled={storeSaving} onChange={changeStore}>
         <option value="">新しい購入先</option>
+        {editing&&!latestStore&&<option value={editing}>削除された店舗</option>}
         {stores.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
       </select></label>
+      {storeChanged&&<div role="alert"><p>共有データの店舗条件が更新されました。未保存の入力を保持しています。現在の入力では保存できません。</p><button type="button" disabled={storeSaving} onClick={reloadStore}>最新の店舗条件を読み込む</button></div>}
       <form className="stacked-form" key={JSON.stringify(store)} onChange={()=>markStoreDirty(true)} onSubmit={(event) => void saveStore(event)}>
         <label>店舗・ネットスーパー名<input name="name" required maxLength={50} defaultValue={store?.name} /></label>
         <label>購入方法<select name="channel" defaultValue={store?.channel ?? 'store'}>
@@ -290,7 +305,7 @@ export function PriceComparison({ state, commit, week, today, needs, future, onP
           <label>適用に必要な商品額（円）<input name="couponMinimum" type="number" min="0" max="1000000" defaultValue={store?.coupon?.minimum} /></label>
           <label>クーポンの期限<input name="couponUntil" type="date" defaultValue={store?.coupon?.until} /></label>
         </fieldset>
-        <button type="submit" disabled={storeSaving}>店舗条件を保存</button>
+        <button type="submit" disabled={storeSaving||storeChanged||Boolean(editing&&!store)}>店舗条件を保存</button>
       </form>
     </details>
     <details>
