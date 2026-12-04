@@ -57,6 +57,7 @@ export function BudgetReceiptHandoff({state,records,week,onDraftChange}:{state:S
     {transfer&&<>
     <button type="button" className="primary" onClick={()=>void copy(transfer,'日付・店舗・支払総額・食費内訳',true)}>家計簿連携データを一括コピー</button>
     <p className="muted">共用家計簿のレシート欄に貼り付け、「アプリ連携データを確認」を選びます。既存のカード明細があればそちらを開いてから貼り付けてください。</p>
+    <p><a href="https://futarikakeibo-f281b.web.app/" target="_blank" rel="noopener noreferrer">共用家計簿を開く（別画面）</a></p>
     <details open={Boolean(issue)}><summary>連携用テキストを表示</summary><label>一括連携用データ<textarea readOnly rows={4} value={transfer}/></label></details></>}
     <details open={!transfer||undefined}><summary>個別コピー・旧方式</summary>
     <label>家計簿のレシート文字認識欄用<textarea readOnly rows={2} value={draft.text}/></label>
