@@ -24,6 +24,7 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
   const [ocrIssue, setOcrIssue] = useState('')
   const [drafts, setDrafts] = useState<Record<string, { amount: string; line?: number }>>({})
   const [editedForms,setEditedForms]=useState<string[]>([])
+  const markEdited=(id:string)=>setEditedForms(old=>old.includes(id)?old:[...old,id])
   const draftKey=week+':purchase-history'
   const dirty=Boolean(ocrText.trim()||candidates.length||Object.keys(drafts).length||editedForms.length)
   useEffect(()=>{onDraftChange(draftKey,dirty)},[draftKey,dirty,onDraftChange])
@@ -100,8 +101,8 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
     {records.length === 0 && <p>この週の購入記録はありません。</p>}
     {records.map((lot) => <details key={lot.id}>
       <summary>{purchaseDate(lot)} {foods[lot.foodId].name}{lot.purchase?.spent != null ? ` ／ ${lot.purchase.spent}円` : ''}</summary>
-      <form key={JSON.stringify(lot.purchase)} className="stacked-form" onSubmit={(event) => void save(event, lot)} onChange={event=>{const name=(event.target as HTMLInputElement|HTMLSelectElement).name;if(name==='grams'||name==='store')setEditedForms(old=>old.includes(lot.id)?old:[...old,lot.id])}}>
-        <label>購入時の正味量（g）<input type="number" name="grams" min="0.25" max="1000000" step=".25" required defaultValue={lot.purchase?.grams} /></label>
+      <form key={JSON.stringify(lot.purchase)} className="stacked-form" onSubmit={(event) => void save(event, lot)}>
+        <label>購入時の正味量（g）<input type="number" name="grams" onChange={()=>markEdited(lot.id)} min="0.25" max="1000000" step=".25" required defaultValue={lot.purchase?.grams} /></label>
         {candidates.length > 0 && <label>認識した金額候補<select value={drafts[lot.id]?.line ?? ''} onChange={e => {
           const c = candidates.find(item => item.line === Number(e.currentTarget.value))
           setDrafts(old => {
@@ -117,7 +118,7 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
           setDrafts(old => ({ ...old, [lot.id]: { ...old[lot.id], amount } }))
         }} /></label>
         {drafts[lot.id]?.line !== undefined && <p className="muted">認識候補です。税込の実支払額を確認・修正してから保存してください。</p>}
-        <label>購入先<select name="store" defaultValue={lot.purchase?.storeId ?? ''}>
+        <label>購入先<select name="store" onChange={()=>markEdited(lot.id)} defaultValue={lot.purchase?.storeId ?? ''}>
           <option value="">未記録</option>
           {stores.map(({ id, name }) => <option value={id} key={id}>{name}</option>)}
         </select></label>
