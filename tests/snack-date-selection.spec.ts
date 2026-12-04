@@ -27,7 +27,7 @@ test('補食の予定日をまとめて解除し、必要な1日だけ登録で�
   const amount=page.getByLabel('1日当たりの可食部（g）')
   const member=page.getByLabel('対象者', { exact: true })
   await amount.fill('120')
-  const dismiss=async (name: RegExp, action: () => Promise<void>) => {
+  const dismiss=async (name: RegExp, action: () => Promise<unknown>) => {
     const handled=page.waitForEvent('dialog').then(async dialog=>{
       expect(dialog.message()).toMatch(name)
       await dialog.dismiss()
