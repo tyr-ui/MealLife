@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-test('ホームの今日の献立から材料・買い物・食事記録に直接移動できる',async({page})=>{
+test('ホームの今日の献立から材料・買い物・食事記録に直接移動できる',async({page,browserName})=>{
  await page.clock.setFixedTime(new Date('2026-11-23T10:00:00Z'))
  await page.goto('/')
  const nav=page.getByRole('navigation',{name:'メインナビゲーション'})
@@ -28,8 +28,19 @@ test('ホームの今日の献立から材料・買い物・食事記録に直�
  await nav.getByRole('button',{name:'ホーム',exact:true}).click()
  await page.getByRole('button',{name:'夕食の材料・手順を確認'}).click()
  await expect(page.locator('#recipe-instructions')).toHaveAttribute('open','')
- await page.getByRole('button',{name:'調理完了・在庫を減らす'}).click()
- await expect(page.locator('#meal-record')).toBeVisible()
+ const complete=page.getByRole('button',{name:'調理完了・在庫を減らす'})
+ const duration=page.getByLabel('実際の調理時間（任意・分）')
+ if(browserName==='chromium'){
+  await duration.press('-')
+  await expect(duration).toHaveValue('')
+  await expect(page.getByText('1〜480分の整数で入力してください。',{exact:true})).toBeVisible()
+  await expect(complete).toBeDisabled()
+  await expect(page.locator('#meal-record')).toHaveCount(0)
+ }
+ await duration.fill('12')
+ await expect(complete).toBeEnabled()
+ await complete.click()
+ await expect(page.locator('#meal-record')).toContainText('実際の調理時間 12分')
  await nav.getByRole('button',{name:'ホーム',exact:true}).click()
  await page.getByRole('button',{name:'夕食の予定を開く'}).click()
  await expect(page.locator('#meal-record')).toBeFocused()
