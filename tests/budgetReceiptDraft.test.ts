@@ -27,3 +27,30 @@ describe('household ledger receipt handoff',()=>{
   for(const total of [0,499,500.5,NaN,Infinity,100000001])expect(()=>budgetReceiptDraft(state,ids(0,1),total)).toThrow()
  })
 })
+
+import {confirmMealReceipt,copyConfirmedMealReceipt,parseReceiptRecords} from '../experiments/meal-receipt-v2'
+const receiptId='12345678-1234-4123-8123-123456789abc'
+describe('experimental meal receipt identity',()=>{
+ it('reuses a confirmed identity regardless of selection order and excludes lot IDs from transfer',()=>{
+  let calls=0
+  const generate=()=>{calls++;return receiptId}
+  const first=confirmMealReceipt(state,[],ids(0,1),800,generate)
+  const restored=parseReceiptRecords(JSON.parse(JSON.stringify(first.records)))
+  const again=confirmMealReceipt(state,restored,ids(1,0),800,generate)
+  expect(calls).toBe(1)
+  expect(again.receipt.receiptId).toBe(receiptId)
+  const text=copyConfirmedMealReceipt(state,restored,receiptId)
+  expect(text).toBe('2026-12-01\n合計 800円\nMealLife receipt v2 {"version":2,"currency":"JPY","date":"2026-12-01","store":"架空スーパー","receiptTotal":800,"foodSubtotal":500,"receiptId":"'+receiptId+'"}')
+  for(const id of ids(0,1))expect(text).not.toContain(id)
+ })
+ it('blocks overlapping or changed receipts and invalid saved records',()=>{
+  const {records}=confirmMealReceipt(state,[],ids(0,1),800,()=>receiptId)
+  const fail=()=>{throw Error('must not generate')}
+  expect(()=>confirmMealReceipt(state,records,ids(0),800,fail)).toThrow(/重複/)
+  expect(()=>confirmMealReceipt(state,records,ids(0,1),900,fail)).toThrow(/変更/)
+  expect(()=>copyConfirmedMealReceipt({...state,lots:state.lots.filter(l=>l.id!==lots[0]!.id)},records,receiptId)).toThrow()
+  expect(()=>copyConfirmedMealReceipt({...state,lots:state.lots.map(l=>l.id===lots[0]!.id?{...l,purchase:{...l.purchase!,spent:301}}:l)},records,receiptId)).toThrow()
+  expect(()=>parseReceiptRecords([...records,...records])).toThrow()
+  expect(()=>parseReceiptRecords([{...records[0],receiptId:'bad'}])).toThrow()
+ })
+})
