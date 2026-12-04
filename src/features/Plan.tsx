@@ -357,10 +357,15 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
               })
             }} />来客全員に食事制限を確認し、この料理の材料・調理条件を確認した</label>}
         {!slot.preparation && date === today && !reasons.length && (!slot.guests || slot.guestsApprovedFor === recipe.id) && <CookingCompletion key={date+meal+recipe.id+(slot.componentIds??[]).join(',')+total}
-          onComplete={minutes => void commit((latest) => ({
-            state: finishCooking(latest, getSlot(latest, date, meal), recipe.id, total, today, crypto.randomUUID(), new Date().toISOString(), people, slot.componentIds, minutes),
-            message: '調理済みとして記録しました。',
-          }))}/>} 
+          onComplete={minutes => void commit((latest) => {
+            const current = getSlot(latest, date, meal)
+            return current.preparation
+              ? { state: latest, message: 'この食事はすでに調理済みです。在庫は変更していません。' }
+              : {
+                  state: finishCooking(latest, current, recipe.id, total, today, crypto.randomUUID(), new Date().toISOString(), people, slot.componentIds, minutes),
+                  message: '調理済みとして記録しました。',
+                }
+          })}/>}
         {slot.preparation && (() => {
           const preparation = slot.preparation
           return <>
@@ -393,10 +398,15 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
             </fieldset>}
             <p className="muted">{preparation.locked ? '共有の調理記録は確定済みです。在庫量は冷蔵庫から補正できます。' :
               '調理を誤って記録し、使用分が手元にある場合に取り消せます。'}</p>
-            <button type="button" disabled={preparation.locked} onClick={() => void commit((latest) => ({
-              state: undoCooking(latest, getSlot(latest, date, meal), preparation.id),
-              message: '調理を取り消し、使用分を在庫へ戻しました。',
-            }))}>調理を取り消す</button>
+            <button type="button" disabled={preparation.locked} onClick={() => void commit((latest) => {
+              const current = getSlot(latest, date, meal)
+              return current.preparation
+                ? {
+                    state: undoCooking(latest, current, preparation.id),
+                    message: '調理を取り消し、使用分を在庫へ戻しました。',
+                  }
+                : { state: latest, message: 'この調理はすでに取り消されています。在庫は変更していません。' }
+            })}>調理を取り消す</button>
           </>
         })()}
         {!slot.externalPlan&&<><label className="check"><input type="checkbox" checked={state.recipePreferences?.[recipe.id]?.favorite ?? false}
