@@ -65,7 +65,7 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, o
     <PriceComparison state={state} commit={commit} week={week} today={today} needs={items} future={shoppingList(state, addDays(week, 7), today)} onPricingDirtyChange={onPricingDirtyChange} />
     <PackUseUpPlanner state={state} today={today} week={week} commit={commit}/>
     <WeeklySnackPlans state={state} commit={commit} week={week} today={today} cloudMember={cloudMember}/>
-    <PurchaseHistory state={state} commit={commit} week={week} />
+    <PurchaseHistory key={week} state={state} commit={commit} week={week} onDraftChange={markPurchaseDraft} />
     <UsageInsights state={state} today={today}/>
   </>
 }
