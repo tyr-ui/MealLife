@@ -31,7 +31,7 @@ function LocalApp() {
 }
 
 function AppInterface({ controller, cloudMember, cloudConnected, logout, returnToBeta, openArchiveHistory,dailyCutoff }: AppOptions) {
-  const { saved, commit, busy, message, error } = controller
+  const { saved, commit, busy, message, error, dismissSavedMessage } = controller
   const layoutScope=cloudMember??'local'
   const [layoutState,setLayoutState]=useState(()=>({scope:layoutScope,layout:readLayout(layoutScope)}))
   const [layoutNotice,setLayoutNotice]=useState('')
@@ -76,13 +76,13 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
     const handleShortcut=()=>{
       if(window.location.hash!=='#health-import'||screen==='nutrition')return
       if(dirtyMessage&&!window.confirm(dirtyMessage+'破棄して移動しますか？'))return
-      setStockDirty(false);setShoppingDirty(false);setPricingDirty(false);setExternalDirty(false);setScreen('nutrition')
+      setStockDirty(false);setShoppingDirty(false);setPricingDirty(false);setExternalDirty(false);dismissSavedMessage();setScreen('nutrition')
     }
     const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue=''}
     window.addEventListener('hashchange',handleShortcut)
     if(dirtyMessage)window.addEventListener('beforeunload',warn)
     return ()=>{window.removeEventListener('hashchange',handleShortcut);window.removeEventListener('beforeunload',warn)}
-  },[dirtyMessage,screen])
+  },[dirtyMessage,screen,dismissSavedMessage])
 
   useEffect(() => {
     if(screen!=='plan'||!jump)return
@@ -100,6 +100,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
     if(next!==screen){setStockDirty(false);setShoppingDirty(false);setPricingDirty(false);setExternalDirty(false)}
     setJump(null)
     if(next===screen){if(reset)window.scrollTo(0,0);return}
+    dismissSavedMessage()
     scrollPositions.current[screen]=window.scrollY
     pendingScroll.current=reset?0:(scrollPositions.current[next]??0)
     setScreen(next)
