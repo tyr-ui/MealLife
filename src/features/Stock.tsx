@@ -25,7 +25,8 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, o
     onPurchaseDirtyChange(purchaseDrafts.current.size>0)
   }, [onPurchaseDirtyChange])
   function changeShoppingWeek(days: number) {
-    if(purchaseDrafts.current.size && !window.confirm('未保存の購入量・金額があります。破棄して別の週を表示しますか？'))return
+    const handoff=[...purchaseDrafts.current].some(key=>key.startsWith('receipt-handoff:'))
+    if(purchaseDrafts.current.size && !window.confirm((handoff?'未完了の家計簿連携入力があります。':'未保存の購入量・金額があります。')+'破棄して別の週を表示しますか？'))return
     shiftWeek(days)
   }
   async function copyList() {
