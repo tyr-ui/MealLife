@@ -37,7 +37,7 @@ export function Nutrition({ state, week, today, cloudMember, commit, shiftWeek, 
     <header className="screen-title"><h1>栄養</h1><p>メンバーごとの週間記録</p></header>
     <section className="panel">
       <WeekNavigation week={week} shiftWeek={shiftWeek} />
-      <label>メンバー<select value={member.id} onChange={(event) => {const next=event.currentTarget.value;if(next===member.id)return;if(externalDirty&&!window.confirm('未保存の食事入力があります。破棄してメンバーを切り替えますか？'))return;onExternalDirtyChange(false);setPerson(next)}}>
+      <label>メンバー<select aria-label="メンバー" value={member.id} onChange={(event) => {const next=event.currentTarget.value;if(next===member.id)return;if(externalDirty&&!window.confirm('未保存の食事入力があります。破棄してメンバーを切り替えますか？'))return;onExternalDirtyChange(false);setPerson(next)}}>
         {members.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label>
       <h3>{formatDay(focus,true)}のエネルギー・PFC</h3>
