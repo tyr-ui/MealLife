@@ -129,7 +129,7 @@ function ActualPurchase({item,week,today,commit,onDraftChange}:{item:ReturnType<
   </>
 }
 
-function LotForm({ initial, packs, commit, done, cancel, dirty, onDirtyChange }: { initial?: Lot; packs: ScreenProps['state']['settings']['packs']; commit: ScreenProps['commit']; done: (lot:Lot) => void; cancel: () => void; dirty: boolean; onDirtyChange: (dirty:boolean)=>void }) {
+function LotForm({ initial, packs, commit, done, cancel, dirty, stale, onDirtyChange }: { initial?: Lot; stale:boolean; packs: ScreenProps['state']['settings']['packs']; commit: ScreenProps['commit']; done: (lot:Lot) => void; cancel: () => void; dirty: boolean; onDirtyChange: (dirty:boolean)=>void }) {
   const [issue, setIssue] = useState('')
   const [foodId, setFood] = useState(initial?.foodId ?? 'rice')
   const [foodSearch,setFoodSearch]=useState('')
@@ -145,6 +145,7 @@ function LotForm({ initial, packs, commit, done, cancel, dirty, onDirtyChange }:
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if(stale)return
     setIssue('')
     const fields = new FormData(event.currentTarget)
     const rawGrams = String(fields.get('grams') ?? '').trim()
@@ -237,7 +238,7 @@ function LotForm({ initial, packs, commit, done, cancel, dirty, onDirtyChange }:
     <label>開封日<input type="date" name="opened" defaultValue={initial?.opened ?? ''} /></label>
     {issue && <p role="alert">{issue}</p>}
     <div className="button-row">
-      <button type="submit" className="primary">在庫を保存</button>
+      <button type="submit" className="primary" disabled={stale}>在庫を保存</button>
       <button type="button" onClick={cancel}>閉じる</button>
     </div>
   </form>
@@ -246,6 +247,14 @@ function LotForm({ initial, packs, commit, done, cancel, dirty, onDirtyChange }:
 export function Stock({ state, commit, today, dirty, onDirtyChange }: ScreenProps & {dirty:boolean;onDirtyChange:(dirty:boolean)=>void}) {
   const [location, setLocation] = useState<typeof locations[number]>('冷蔵')
   const [edit, setEdit] = useState<'new' | Lot | null>(null)
+  const [editGeneration,setEditGeneration]=useState(0)
+  const latestEdit=edit&&edit!=='new'?state.lots.find(lot=>lot.id===edit.id):undefined
+  const staleEdit=Boolean(edit&&edit!=='new'&&JSON.stringify(latestEdit)!==JSON.stringify(edit))
+  function reloadEdit(){
+    if(!latestEdit||!staleEdit)return
+    if(dirty&&!window.confirm('未保存の在庫入力を破棄して最新の在庫を読み込みますか？'))return
+    onDirtyChange(false);setEdit(latestEdit);setEditGeneration(n=>n+1)
+  }
   const [showEmpty, setShowEmpty] = useState(false)
   const [search, setSearch] = useState('')
   const [savedNotice,setSavedNotice]=useState('')
@@ -334,7 +343,9 @@ export function Stock({ state, commit, today, dirty, onDirtyChange }: ScreenProp
     </section>
     {edit && <section className="panel" ref={editPanel} tabIndex={-1}>
       <h2>{edit === 'new' ? '在庫を追加' : '在庫を編集'}</h2>
-      <LotForm key={edit === 'new' ? edit : edit.id} initial={edit === 'new' ? undefined : edit}
+      {staleEdit&&<div className="notice"><p role="alert">{latestEdit?'共有データの在庫が更新されました。入力内容は保持しています。':'編集中の在庫が見つかりません。入力内容を控えて閉じてください。'}</p>
+        {latestEdit&&<button type="button" onClick={reloadEdit}>最新の在庫を読み込む</button>}</div>}
+      <LotForm key={(edit === 'new' ? edit : edit.id)+':'+editGeneration} initial={edit === 'new' ? undefined : edit} stale={staleEdit}
         packs={state.settings.packs} commit={commit} dirty={dirty} onDirtyChange={onDirtyChange} done={finishEditor} cancel={cancelEditor} />
     </section>}
   </>
