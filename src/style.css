@@ -187,6 +187,11 @@ label:has(> input[type="checkbox"]) { min-height: 44px; }
 .actual-purchase button[type="submit"] { width:100%; background:var(--green); color:#fff; border-color:var(--green); }
 
 .shopping-copy {width:100%;margin-block:.25rem;min-height:44px;}
+.shopping-title{margin-bottom:.5rem}
+.shopping-title h1{margin-bottom:0;font-size:1.5rem}
+.shopping-panel .week-nav span{font-size:.9rem;line-height:1.3}
+.shopping-panel h2{margin:.35rem 0}
+.shopping-help{margin:.25rem 0 .5rem;font-size:.875rem}
 
 .layout-order{list-style:none;padding:0;margin:.5rem 0 1rem;display:grid;gap:.4rem;}
 .layout-order li{display:grid;grid-template-columns:minmax(0,1fr) 44px 44px;align-items:center;gap:.4rem;}
