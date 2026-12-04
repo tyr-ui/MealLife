@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { parseReceiptText, type ReceiptCandidate } from '../domain/receiptText'
 import { foods } from '../domain/catalog'
 import { receiptFood, uniqueReceiptMatches } from '../domain/receiptFoodMatch'
@@ -12,7 +12,7 @@ import { BudgetReceiptHandoff } from './BudgetReceiptHandoff'
 const japaneseDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo', dateStyle: 'short' })
 const purchaseDate = (lot: Lot) => japaneseDate.format(new Date(lot.at))
 
-export function PurchaseHistory({ state, week, commit }: Pick<ScreenProps, 'state' | 'week' | 'commit'>) {
+export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<ScreenProps, 'state' | 'week' | 'commit'> & {onDraftChange:(key:string,dirty:boolean)=>void}) {
   const [ocrText, setOcrText] = useState('')
   const ocrTextRef = useRef('')
   function replaceOcrText(text: string) {
@@ -23,6 +23,11 @@ export function PurchaseHistory({ state, week, commit }: Pick<ScreenProps, 'stat
   const [candidates, setCandidates] = useState<ReceiptCandidate[]>([])
   const [ocrIssue, setOcrIssue] = useState('')
   const [drafts, setDrafts] = useState<Record<string, { amount: string; line?: number }>>({})
+  const [editedForms,setEditedForms]=useState<string[]>([])
+  const draftKey=week+':purchase-history'
+  const dirty=Boolean(ocrText.trim()||candidates.length||Object.keys(drafts).length||editedForms.length)
+  useEffect(()=>{onDraftChange(draftKey,dirty)},[draftKey,dirty,onDraftChange])
+  useEffect(()=>()=>onDraftChange(draftKey,false),[draftKey,onDraftChange])
   const end = addDays(week, 6)
   function clearOcr() {
     if ((ocrText.trim() || analysedText || candidates.length || Object.keys(drafts).length) &&
@@ -95,7 +100,7 @@ export function PurchaseHistory({ state, week, commit }: Pick<ScreenProps, 'stat
     {records.length === 0 && <p>この週の購入記録はありません。</p>}
     {records.map((lot) => <details key={lot.id}>
       <summary>{purchaseDate(lot)} {foods[lot.foodId].name}{lot.purchase?.spent != null ? ` ／ ${lot.purchase.spent}円` : ''}</summary>
-      <form key={JSON.stringify(lot.purchase)} className="stacked-form" onSubmit={(event) => void save(event, lot)}>
+      <form key={JSON.stringify(lot.purchase)} className="stacked-form" onSubmit={(event) => void save(event, lot)} onChange={event=>{const name=(event.target as HTMLInputElement|HTMLSelectElement).name;if(name==='grams'||name==='store')setEditedForms(old=>old.includes(lot.id)?old:[...old,lot.id])}}>
         <label>購入時の正味量（g）<input type="number" name="grams" min="0.25" max="1000000" step=".25" required defaultValue={lot.purchase?.grams} /></label>
         {candidates.length > 0 && <label>認識した金額候補<select value={drafts[lot.id]?.line ?? ''} onChange={e => {
           const c = candidates.find(item => item.line === Number(e.currentTarget.value))
@@ -139,6 +144,7 @@ export function PurchaseHistory({ state, week, commit }: Pick<ScreenProps, 'stat
         message: '購入実績を保存しました。' }
     })
     if (saved) {
+      setEditedForms(old=>old.filter(id=>id!==original.id))
       const used = drafts[original.id]?.line
       if (used !== undefined) setCandidates(old => old.filter(c => c.line !== used))
       setDrafts(old => { const next = { ...old }; delete next[original.id]; return next })
