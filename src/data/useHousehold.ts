@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { openLocal, readLocal, updateLocal, type Update } from './local'
 
 function errorText(error: unknown) {
@@ -10,6 +10,7 @@ export function useHousehold() {
   const channel = useRef<BroadcastChannel | null>(null)
   const [saved, setSaved] = useState<Awaited<ReturnType<typeof readLocal>>>()
   const [message, setMessage] = useState('')
+  const dismissSavedMessage = useCallback(() => setMessage(current => current === '保存しました。' ? '' : current), [])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const writing = useRef(false)
@@ -66,7 +67,7 @@ export function useHousehold() {
     }
   }
 
-  return { saved, commit, error, message, busy }
+  return { saved, commit, error, message, busy, dismissSavedMessage }
 }
 
 export type Commit = ReturnType<typeof useHousehold>['commit']
