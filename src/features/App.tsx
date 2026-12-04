@@ -135,7 +135,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
         {error && <p className="notice error" role="alert">{error}</p>}
         <div role="status">{busy ? (cloudMember ? '世帯に保存中…' : '端末に保存中…') : message && <p className="notice success">{message}</p>}</div>
       </div>
-      {capacity&&capacity.alerts.length>0&&screen!=='settings'&&<div className="notice"><p>保存上限に近い記録があります（{capacity.alerts.length}項目）。</p><button type="button" onClick={()=>navigate('settings')}>保存容量・バックアップを確認</button></div>}
+      {capacity&&(capacity.alerts.length>0||capacity.cloudIssue)&&screen!=='settings'&&<div className="notice">{capacity.alerts.length>0&&<p>保存上限に近い記録があります（{capacity.alerts.length}項目）。</p>}{capacity.cloudIssue&&<p>共有データの保存容量を確認できませんでした。</p>}<button type="button" onClick={()=>navigate('settings')}>保存容量・バックアップを確認</button></div>}
       {!context && !error && <p role="status">端末内データを読み込んでいます…</p>}
       {context&&screen==='settings'&&<LayoutSettings layout={layout} apply={applyLayout} notice={layoutNotice}/>}
       {context && <fieldset className="screen-content" disabled={busy || Boolean(cloudMember && (offline || !cloudConnected))}>
