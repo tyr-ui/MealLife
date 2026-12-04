@@ -5,7 +5,7 @@ import { todayJst } from '../domain/dates'
 import { findRecipe,foods,mealLabels } from '../domain/catalog'
 import { externalLabels } from '../domain/externalMeals'
 import { activityLabels } from '../domain/activity'
-import { downloadBrowserArchive,readBrowserHistory,downloadSplitIndex,downloadSplitGeneration,downloadNormalizedIndex,downloadNormalizedGeneration } from '../data/browserHistory'
+import { downloadBrowserArchive,readBrowserHistory,downloadSplitIndex,downloadSplitGeneration,downloadNormalizedIndex,downloadNormalizedGeneration,type ArchiveReadPhase } from '../data/browserHistory'
 import { openSplitBackup,type SplitArchiveHeader } from '../data/archiveSplitBackup'
 import {openNormalizedBackup,type NormalizedHeader} from '../data/normalizedSplitBackup'
 import {auditArchiveFiles} from '../data/archiveEquivalence'
@@ -26,6 +26,7 @@ export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>voi
  const [loaded,setLoaded]=useState<{month:string;history:History}>()
  const [issue,setIssue]=useState('')
  const [busy,setBusy]=useState(false)
+ const [readPhase,setReadPhase]=useState<ArchiveReadPhase>()
  const [backupMessage,setBackupMessage]=useState('')
  const [splitHeader,setSplitHeader]=useState<SplitArchiveHeader>()
  const [exported,setExported]=useState<string[]>([])
@@ -46,15 +47,15 @@ export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>voi
  async function read(standalone=false){
   if(running.current)return
   running.current=true
-  setBusy(true);setIssue('');setLoaded(undefined);setDirectReads(undefined)
+  setBusy(true);setIssue('');setLoaded(undefined);setDirectReads(undefined);setReadPhase(undefined)
   try{
    if(standalone){
     const result=await readStandaloneStoredMonth(session,month)
     setLoaded({month,history:{...result.history,archiveReads:{serverReads:result.normalizedReads,hits:0}}})
-   }else setLoaded({month,history:await readBrowserHistory(session,month,cache)})
+   }else setLoaded({month,history:await readBrowserHistory(session,month,cache,setReadPhase)})
   }
   catch(error){setIssue(cloudError(error))}
-  finally{running.current=false;setBusy(false)}
+  finally{running.current=false;setBusy(false);setReadPhase(undefined)}
  }
  async function backup(file?:File){
   if(running.current)return
@@ -186,7 +187,7 @@ export function ArchiveHistory({session,back}:{session:CloudSession;back:()=>voi
     <button type="button" disabled={busy||!month} onClick={()=>void read(true)}>正規化履歴だけで読み込む</button>
     <button type="button" disabled={busy} onClick={back}>通常画面に戻る</button>
    </div>
-   {busy&&<p role="status">履歴を取得中…</p>}
+   {busy&&<p role="status" data-read-phase={readPhase}>履歴を取得中…</p>}
    {issue&&<p className="notice error" role="alert">{issue}</p>}
   </section>
   <RolloverProposal session={session} disabled={busy}/>
