@@ -41,6 +41,23 @@ describe('use-up meal preview',()=>{
   expect(result.state.members).toEqual(state.members)
   expect(result.preview.extra.every(row=>row.grams>0)).toBe(true)
  })
+ it('can prevent any new shortage of the target food while allowing an explicit relaxed trial',()=>{
+  const original=fixture()
+  const state={...original,lots:[{...original.lots[0]!,grams:1}]}
+  const before=JSON.stringify(state)
+  const strict=useUpPreview(state,today,id,today,0)
+  expect(strict.preview.proposed).toEqual([])
+  expect(strict.preview.after).toBe(1)
+  expect(strict.preview.extra).toEqual([])
+  const relaxed=useUpPreview(state,today,id,today,Infinity)
+  expect(relaxed.preview.proposed.length).toBeGreaterThan(0)
+  expect(relaxed.preview.after).toBe(0)
+  expect(relaxed.preview.extra.find(row=>row.foodId==='rice')?.grams).toBeGreaterThan(0)
+  expect(JSON.stringify(state)).toBe(before)
+  const sufficient=useUpPreview(original,today,id,today,0)
+  expect(sufficient.preview.proposed.length).toBeGreaterThan(0)
+  expect(sufficient.preview.extra.some(row=>row.foodId==='rice')).toBe(false)
+ })
  it('rejects expired and unknown lots and respects exclusions and lack of available slots',()=>{
   const state=fixture()
   expect(()=>useUpPreview({...state,lots:[{...state.lots[0]!,expiry:{kind:'消費期限',date:'2026-11-30'}}]},today,id)).toThrow()
