@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { foods, type FoodId } from '../domain/catalog'
 import { easyFoods } from '../domain/personalMealOptions'
 import { nutrientAmount } from '../domain/composition'
@@ -7,12 +7,14 @@ import { todayJst } from '../domain/dates'
 import type { State, Member } from '../domain/state'
 import type { Commit } from '../data/useHousehold'
 
-export function StockSnack({state,member,today,commit}:{state:State;member:Member;today:string;commit:Commit}){
+export function StockSnack({state,member,today,commit,onDraftChange}:{state:State;member:Member;today:string;commit:Commit;onDraftChange:(dirty:boolean)=>void}){
  const [food,setFood]=useState<FoodId|''>('')
  const [grams,setGrams]=useState('')
  const [issue,setIssue]=useState('')
  const [busy,setBusy]=useState(false)
  const pending=useRef(false)
+ const savedFood=useRef<FoodId|''>('')
+ useEffect(()=>()=>onDraftChange(false),[onDraftChange])
  const attempt=useRef<{key:string;id:string}|null>(null)
  const choices=easyFoods.filter(id=>canUseSnack(member,id))
  const amount=Number(grams)
@@ -30,15 +32,21 @@ export function StockSnack({state,member,today,commit}:{state:State;member:Membe
   pending.current=true;setBusy(true);setIssue('')
   try{
    const ok=await commit(latest=>({state:recordStockSnack(latest,member.id,food,amount,today,id),message:'補食と在庫の使用量を記録しました。'}))
-   if(ok){setGrams('');attempt.current=null;setIssue('補食を記録しました。')}
+   if(ok){setGrams('');savedFood.current=food;onDraftChange(false);attempt.current=null;setIssue('補食を記録しました。')}
    else setIssue('保存結果を確認してください。同じ入力で再試行すると同一の記録IDを使用します。')
   }finally{pending.current=false;setBusy(false)}
  }
  return <details><summary>在庫から食べた補食を記録</summary>
   <p>今日実際に食べた分のみ対象です。個人の栄養記録と共有在庫を同時に更新します。同日の同じ食材の追加予定から実食量を差し引きます。予定の自動摂取は行いません。</p>
   <form className="stacked-form" onSubmit={save}>
-   <label>補食の食材<select value={food} disabled={busy} onChange={e=>setFood(e.currentTarget.value as FoodId|'')}><option value="">選択する</option>{choices.map(id=><option key={id} value={id}>{foods[id].name}</option>)}</select></label>
-   <label>実際に食べた可食部（g）<input type="number" min={10} max={250} step={0.25} required disabled={busy} value={grams} onChange={e=>setGrams(e.currentTarget.value)}/></label>
+   <label>補食の食材<select value={food} disabled={busy} onChange={e=>{
+    const next=e.currentTarget.value as FoodId|''
+    setFood(next);onDraftChange(next!==savedFood.current||grams!=='')
+   }}><option value="">選択する</option>{choices.map(id=><option key={id} value={id}>{foods[id].name}</option>)}</select></label>
+   <label>実際に食べた可食部（g）<input type="number" min={10} max={250} step={0.25} required disabled={busy} value={grams} onChange={e=>{
+    const next=e.currentTarget.value
+    setGrams(next);onDraftChange(food!==savedFood.current||next!==''||e.currentTarget.validity.badInput)
+   }}/></label>
    {food&&<p>数量既知の期限内・期限未登録在庫：{available} g ／ {foods[food].basis}</p>}
    {planned>0&&<p>本日の残り追加予定：{planned}g。今回の実食記録後：{valid?Math.max(0,planned-amount):planned}g。</p>}
    {energy!==null&&<p>エネルギー：約{Math.round(energy)} kcal（概算）</p>}
