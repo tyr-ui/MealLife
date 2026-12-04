@@ -3,7 +3,11 @@ import { addSnackPlans, cancelFutureSnackPlans, eligibleSnackPlans, repeatSnackD
 import { snackPlanTotal } from './snackNutrition'
 import { defaultState, getSlot, stateSchema } from './state'
 import { nutritionWeek } from './nutrition'
-import { nutrientAmount } from './composition'
+import { nutrientAmount, totalNutrient } from './composition'
+import { combinedTotal, externalTotal } from './externalMeals'
+import { groupByDate, weekDates } from './dates'
+import { activityTarget } from './activity'
+import { targetNutrients } from './targets'
 import { recordStockSnack } from './snackConsumption'
 import { scoreContext, scoreRecipe } from '../planner/score'
 import { evaluateWeek } from '../planner/weekly'
@@ -33,6 +37,38 @@ describe('repeated snack plans and nutrition',()=>{
   const consumed=recordStockSnack(stocked,'m1','rice',100,today,'22222222-2222-4222-8222-222222222222')
   expect(nutritionWeek(consumed,today,today,consumed.members[0]!).snacks).toEqual([])
   expect(consumed.members[0]?.externalMeals).toHaveLength(1)
+ })
+ it('indexes each date once and preserves row order and duplicates',()=>{
+  const rows=[{date:today,value:1},{date:'2026-12-03',value:2},{date:today,value:3},{date:today,value:3}]
+  const days=groupByDate(rows)
+  for(const date of weekDates(today))expect(days.get(date)??[]).toEqual(rows.filter(row=>row.date===date))
+  expect(rows).toHaveLength(4)
+ })
+ it('preserves daily limit totals, missing measurements and future external exclusion',()=>{
+  const base=defaultState()
+  const profile={...base,members:base.members.map(m=>m.id==='m1'?{...m,
+   nutritionTargets:{kcal:{kind:'max' as const,max:100},salt:{kind:'max' as const,max:1}},
+   externalMeals:[
+    {id:'11111111-1111-4111-8111-111111111111',date:today,title:'fixture',kind:'restaurant' as const,accuracy:'label' as const,amounts:{kcal:300}},
+    {id:'22222222-2222-4222-8222-222222222222',date:'2026-12-03',title:'future fixture',kind:'restaurant' as const,accuracy:'label' as const,amounts:{kcal:5000,salt:20}},
+   ]}:m)}
+  const state=addSnackPlans(profile,'m1','rice',150,[today,'2026-12-03'],today)
+  const member=state.members[0]!
+  const report=nutritionWeek(state,today,today,member)
+  const oldAlerts=weekDates(today).flatMap(date=>targetNutrients.flatMap(nutrient=>{
+   const target=activityTarget(member,nutrient,date)
+   if(!target||!('max' in target))return []
+   const amount=combinedTotal(combinedTotal(totalNutrient([...report.actual,...report.planned].filter(row=>row.date===date),nutrient),externalTotal((member.externalMeals??[]).filter(row=>row.date===date&&row.date<=today),nutrient)),snackPlanTotal(report.snacks.filter(row=>row.date===date),nutrient))
+   return amount.value!==null&&amount.value>target.max?[{date,nutrient,amount:amount.value,limit:target.max}]:[]
+  }))
+  expect(report.dailyLimitAlerts).toEqual(oldAlerts)
+  const weekly=evaluateWeek(state,[],today,today)
+  for(const date of weekDates(today))for(const key of targetNutrients){
+   const target=activityTarget(member,key,date)
+   if(!target||!('max' in target))continue
+   const amount=combinedTotal(externalTotal((member.externalMeals??[]).filter(row=>row.date===date&&row.date<=today),key),snackPlanTotal(report.snacks.filter(row=>row.date===date),key))
+   expect(weekly.dailyLimits[`m1/${date}/${key}`]).toEqual({excess:amount.value===null?0:Math.max(0,amount.value/target.max-1),missing:amount.missing})
+  }
  })
  it('includes outstanding snack energy in candidate and weekly limit evaluation',()=>{
   const base=defaultState()

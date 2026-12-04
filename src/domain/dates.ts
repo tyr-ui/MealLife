@@ -22,3 +22,14 @@ export function formatDay(date: string, withWeekday = false) {
   if (withWeekday) options.weekday = 'short'
   return new Intl.DateTimeFormat('ja-JP', options).format(new Date(date + 'T00:00:00Z'))
 }
+
+// Short-lived index: preserve input order and duplicates within each date.
+export function groupByDate<T extends {date:string}>(rows: readonly T[]) {
+  const groups = new Map<string,T[]>()
+  for (const row of rows) {
+    const group = groups.get(row.date)
+    if (group) group.push(row)
+    else groups.set(row.date, [row])
+  }
+  return groups
+}

@@ -6,7 +6,7 @@ import { totalNutrient } from './composition'
 import { combinedTotal, externalTotal } from './externalMeals'
 import { targetNutrients } from './targets'
 import {activityTarget} from './activity'
-import { weekDates } from './dates'
+import { groupByDate, weekDates } from './dates'
 import { getAttendance, getSlot, membersOn, portions, type Member, type State } from './state'
 import { plannedRecipe } from '../planner/planner'
 
@@ -15,7 +15,8 @@ export function nutritionWeek(state: State, start: string, today: string, member
   const planned: typeof actual = []
   let due = 0
   let unrecorded = 0
-  for (const date of weekDates(start)) {
+  const dates = weekDates(start)
+  for (const date of dates) {
     for (const meal of meals) {
       const slot = getSlot(state, date, meal)
       const recipe = plannedRecipe(state, slot)
@@ -32,11 +33,14 @@ export function nutritionWeek(state: State, start: string, today: string, member
       }
     }
   }
-  const snacks = eligibleSnackPlans(state,member,start,weekDates(start).at(-1)!,today)
-  const dailyLimitAlerts = weekDates(start).flatMap((date) => targetNutrients.flatMap((nutrient) => {
+  const snacks = eligibleSnackPlans(state,member,start,dates.at(-1)!,today)
+  const mealDays = groupByDate([...actual,...planned])
+  const externalDays = groupByDate((member.externalMeals??[]).filter(row=>row.date<=today))
+  const snackDays = groupByDate(snacks)
+  const dailyLimitAlerts = dates.flatMap((date) => targetNutrients.flatMap((nutrient) => {
     const target = activityTarget(member,nutrient,date)
     if (!target || !('max' in target)) return []
-    const total = combinedTotal(combinedTotal(totalNutrient([...actual, ...planned].filter((entry) => entry.date === date), nutrient),externalTotal((member.externalMeals??[]).filter(row=>row.date===date&&row.date<=today),nutrient)),snackPlanTotal(snacks.filter(row=>row.date===date),nutrient))
+    const total = combinedTotal(combinedTotal(totalNutrient(mealDays.get(date)??[], nutrient),externalTotal(externalDays.get(date)??[],nutrient)),snackPlanTotal(snackDays.get(date)??[],nutrient))
     return total.value !== null && total.value > target.max ? [{ date, nutrient, amount: total.value, limit: target.max }] : []
   }))
   return { actual, planned, snacks, due, unrecorded, dailyLimitAlerts }
