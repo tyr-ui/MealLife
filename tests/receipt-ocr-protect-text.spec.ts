@@ -30,7 +30,7 @@ test('画像OCRを拒否した場合や読み取り中に変更したレシー�
   await page.getByText('レシート画像を端末内で読み取る（試験機能）',{exact:true}).click()
   const raw=page.getByLabel('商品名と金額の認識テキスト')
   const read=page.getByRole('button',{name:'画像の文字を読み取る',exact:true})
-  await page.getByLabel('レシート画像',{exact:true}).setInputFiles({name:'sample.png',mimeType:'image/png',buffer:Buffer.from([137,80,78,71])})
+  await page.getByLabel('レシート画像',{exact:true}).setInputFiles({name:'sample.png',mimeType:'image/png',buffer:Buffer.from([137,80,78,71,13,10,26,10])})
   await raw.fill('編集中の豆腐 120円')
   const original=await raw.inputValue()
   let message=''
@@ -96,8 +96,12 @@ test('空のレシートOCRだけ同じ画像で別配置を一度試し、入�
  const raw=page.getByLabel('商品名と金額の認識テキスト')
  const read=page.getByRole('button',{name:'画像の文字を読み取る',exact:true})
  const image=page.getByLabel('レシート画像',{exact:true})
- const fake={name:'sample.png',mimeType:'image/png',buffer:Buffer.from([137,80,78,71])}
+ const fake={name:'sample.png',mimeType:'application/octet-stream',buffer:Buffer.from([137,80,78,71,13,10,26,10])}
  const passes=()=>page.evaluate(()=>Reflect.get(window,'receiptPasses'))
+ await image.setInputFiles({name:'fake.png',mimeType:'image/png',buffer:Buffer.from('%PDF')})
+ await read.click()
+ await expect(page.getByRole('alert')).toContainText('JPEG・PNG・WebP画像を選んでください')
+ expect(await passes()).toEqual([])
  await image.setInputFiles(fake)
  await read.click()
  await expect(raw).toHaveValue('豆腐 298円')
