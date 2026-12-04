@@ -291,11 +291,15 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
           </button>
         </div>
         <p className="muted">1食の組み合わせを提案すると、現在の料理と副菜・主食などをまとめて置き換えます。一皿料理や条件に合う副菜がない場合は、品数が少なくなります。</p>
-        {!slot.fixed&&!slot.guests&&total>0&&<StockFinder key={date+meal} state={state} slot={slot} today={today} choose={(id,required,onlyStock,allowAlternatives,preferTimed,criteria,name)=>void changePlan((previous,latest)=>{
-          if(!stockRecipeCandidates(latest,previous,today,required,onlyStock,false,allowAlternatives,preferTimed).some(row=>row.recipe.id===id&&recipeNameMatches(row.recipe,name??'')&&(!criteria||queryMatches(row.recipe,criteria))))throw Error('在庫または献立の条件が変わりました。候補を確認してください。')
-          return {...previous,recipeId:id,componentIds:[]}
-        })}/>}
-        {!slot.fixed&&!slot.guests&&total>0&&<ExternalPlanPicker key={date+meal} state={state} meal={meal} apply={(snapshot)=>void changePlan((previous,latest)=>{
+        {!slot.fixed&&!slot.guests&&total>0&&<StockFinder key={'stock:'+date+meal} state={state} slot={slot} today={today} choose={(id,required,onlyStock,allowAlternatives,preferTimed,criteria,name)=>{
+          const confirmedMenu=JSON.stringify([slot.recipeId,slot.componentIds??[],slot.externalPlan??null])
+          void changePlan((previous,latest)=>{
+            if(JSON.stringify([previous.recipeId,previous.componentIds??[],previous.externalPlan??null])!==confirmedMenu)throw Error('献立が更新されました。内容を確認してから候補を選び直してください。')
+            if(!stockRecipeCandidates(latest,previous,today,required,onlyStock,false,allowAlternatives,preferTimed).some(row=>row.recipe.id===id&&recipeNameMatches(row.recipe,name??'')&&(!criteria||queryMatches(row.recipe,criteria))))throw Error('在庫または献立の条件が変わりました。候補を確認してください。')
+            return {...previous,recipeId:id,componentIds:[]}
+          })
+        }}/>}
+        {!slot.fixed&&!slot.guests&&total>0&&<ExternalPlanPicker key={'external:'+date+meal} state={state} meal={meal} apply={(snapshot)=>void changePlan((previous,latest)=>{
           if(previous.fixed||previous.guests)throw Error('献立の固定・来客設定を確認してください。')
           if(JSON.stringify(latest.externalRecipeDrafts?.find(d=>d.id===snapshot.draft.id))!==JSON.stringify(snapshot.draft))throw Error('材料メモが変更されました。再確認してください。')
           const updated={...previous,recipeId:snapshot.id,externalPlan:snapshot,componentIds:[]}
