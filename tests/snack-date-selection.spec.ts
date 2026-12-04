@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Dialog } from '@playwright/test'
 
 test('補食の予定日をまとめて解除し、必要な1日だけ登録できる', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-11-24T10:00:00Z'))
@@ -25,14 +25,28 @@ test('補食の予定日をまとめて解除し、必要な1日だけ登録で�
   await group.getByRole('checkbox').first().check()
 
   const amount=page.getByLabel('1日当たりの可食部（g）')
-  const member=page.getByLabel('対象者', { exact: true })
+  const panel=page.locator('details.panel').filter({
+    has: page.getByText('補食・主食の追加購入予定', { exact: true }),
+  })
+  const member=panel.getByLabel(/^対象者/)
+  await expect(member).toHaveValue('m1')
+  await expect(member.locator('option[value="m2"]')).toHaveText('メンバー2')
   await amount.fill('120')
   const dismiss=async (name: RegExp, action: () => Promise<unknown>) => {
-    const handled=page.waitForEvent('dialog').then(async dialog=>{
-      expect(dialog.message()).toMatch(name)
-      await dialog.dismiss()
-    })
-    await Promise.all([handled,action()])
+    let message=''
+    let handled: Promise<void> | undefined
+    const listener=(dialog: Dialog)=>{
+      message=dialog.message()
+      handled=dialog.dismiss()
+    }
+    page.once('dialog',listener)
+    try {
+      await action()
+      await handled
+      expect(message).toMatch(name)
+    } finally {
+      page.off('dialog',listener)
+    }
   }
   await dismiss(/未保存の追加購入予定/,()=>member.selectOption('m2'))
   await expect(member).toHaveValue('m1')
