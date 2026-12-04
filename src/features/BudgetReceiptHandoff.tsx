@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { budgetReceiptDraft } from '../domain/budgetReceiptDraft'
 import { formatLedgerTransfer } from '../domain/ledgerTransfer'
 import { foods } from '../domain/catalog'
@@ -28,16 +28,20 @@ export function BudgetReceiptHandoff({state,records,week,onDraftChange}:{state:S
  const [confirmedSignature,setConfirmedSignature]=useState('')
  const confirmed=reviewed&&signature!==''&&confirmedSignature===signature
  const [copiedSignature,setCopiedSignature]=useState('')
+ const copyAttempt=useRef(0)
+ useEffect(()=>{copyAttempt.current++;setReviewed(false);setConfirmedSignature('');setCopied('');setCopiedSignature('');setIssue('')},[signature,week])
+ useEffect(()=>()=>{copyAttempt.current++},[])
  const dirty=Boolean(selected.length||total.trim())&&!(confirmed&&copiedSignature===signature)
  const draftKey='receipt-handoff:'+week
  useEffect(()=>{onDraftChange(draftKey,dirty)},[draftKey,dirty,onDraftChange])
  useEffect(()=>()=>onDraftChange(draftKey,false),[draftKey,onDraftChange])
- function invalidateCopy(){setReviewed(false);setCopied('');setCopiedSignature('');setIssue('')}
+ function invalidateCopy(){copyAttempt.current++;setReviewed(false);setCopied('');setCopiedSignature('');setIssue('')}
  function clear(){setSelected([]);setTotal('');setConfirmedSignature('');invalidateCopy()}
  async function copy(value:string,label:string,complete=false){
-  setIssue('');setCopied('')
-  try{await navigator.clipboard.writeText(value);setCopied(label+'をコピーしました。');if(complete)setCopiedSignature(signature)}
-  catch{setIssue('コピーできませんでした。表示欄を長押しして手動でコピーしてください。')}
+  const attempt=++copyAttempt.current
+  setIssue('');setCopied('');setCopiedSignature('')
+  try{await navigator.clipboard.writeText(value);if(copyAttempt.current!==attempt)return;setCopied(label+'をコピーしました。');if(complete)setCopiedSignature(signature)}
+  catch{if(copyAttempt.current===attempt)setIssue('コピーできませんでした。表示欄を長押しして手動でコピーしてください。')}
  }
  return <details>
   <summary>共通家計簿へレシート情報を渡す</summary>
@@ -52,7 +56,7 @@ export function BudgetReceiptHandoff({state,records,week,onDraftChange}:{state:S
   {problem&&<p role="alert">{problem}</p>}
   {draft&&<>
    <p>{draft.date} ／ {draft.store}</p><p>支払総額 {draft.receiptTotal.toLocaleString('ja-JP')}円 ／ 食費内訳 {draft.foodSubtotal.toLocaleString('ja-JP')}円 ／ その他・未分類 {draft.unallocated.toLocaleString('ja-JP')}円</p>
-   <label className="check"><input type="checkbox" checked={confirmed} onChange={e=>{setReviewed(e.currentTarget.checked);setConfirmedSignature(signature);setCopied('');setCopiedSignature('')}}/>元のレシートで日付・店舗・税込支払総額・値引き後の食費内訳を確認した</label>
+   <label className="check"><input type="checkbox" checked={confirmed} onChange={e=>{copyAttempt.current++;setReviewed(e.currentTarget.checked);setConfirmedSignature(signature);setCopied('');setCopiedSignature('');setIssue('')}}/>元のレシートで日付・店舗・税込支払総額・値引き後の食費内訳を確認した</label>
    {confirmed&&<>
     {transfer&&<>
     <button type="button" className="primary" onClick={()=>void copy(transfer,'日付・店舗・支払総額・食費内訳',true)}>家計簿連携データを一括コピー</button>
@@ -67,7 +71,7 @@ export function BudgetReceiptHandoff({state,records,week,onDraftChange}:{state:S
     </details>
    </>}
   </>}
-  {copied&&<p role="status">{copied}</p>}{issue&&<p role="alert">{issue}</p>}
+  {confirmed&&copied&&<p role="status">{copied} 家計簿への登録は未確認です。</p>}{confirmed&&issue&&<p role="alert">{issue}</p>}
   <p className="muted">家計簿へ直接保存する機能ではありません。コピーした内容を家計簿で確認し、店舗名・費目・金額を確定してください。日用品等を含む場合は残額も正しく分類してください。コピー内容はOSのクリップボードに残る場合があります。</p>
  </details>
 }
