@@ -186,7 +186,9 @@ label:has(> input[type="checkbox"]) { min-height: 44px; }
 .actual-purchase fieldset { border:0; padding:0; margin:0; display:grid; gap:.65rem; }
 .actual-purchase button[type="submit"] { width:100%; background:var(--green); color:#fff; border-color:var(--green); }
 
-.shopping-copy {width:100%;margin-block:.25rem;min-height:44px;}
+.shopping-list-heading{display:flex;align-items:center;justify-content:space-between;gap:.4rem;flex-wrap:wrap;}
+.shopping-list-heading h2{flex:1 1 8rem;min-width:0;}
+.shopping-copy{min-height:44px;max-width:100%;font-size:.85rem;padding-inline:.55rem;}
 .shopping-title{margin-bottom:.5rem}
 .shopping-title h1{margin-bottom:0;font-size:1.5rem}
 .shopping-panel .week-nav span{font-size:.9rem;line-height:1.3}
