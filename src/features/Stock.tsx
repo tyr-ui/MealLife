@@ -66,7 +66,7 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, o
       <WeekNavigation week={week} shiftWeek={changeShoppingWeek} />
       {week !== currentWeek && <button type="button" onClick={returnToCurrentWeek}>今週に戻る</button>}
       <h2>買い物リスト</h2>
-      <p className="muted">確定した今日以降の献立と追加購入予定が対象です。パック量は可食部換算の目安です。</p>
+      <p className="muted">今日以降の確定献立・追加購入予定から計算。購入済みボタンは表示の目安量を在庫に追加します。</p>
       {items.length === 0 && <p>この週の献立・追加予定に不足食材はありません。</p>}
       {items.length > 0 && <>
         <button type="button" className="shopping-copy" onClick={()=>void copyList()}>買い物リストをコピー（{items.length}品目）</button>
@@ -142,11 +142,11 @@ function ActualPurchase({item,missing,week,today,commit,onDraftChange,onRetain}:
     if(await save(grams,spent))clear()
   }
   return <>
-    <button type="button" aria-label={foods[item.foodId].name + 'を購入済みにする'}
+    <button type="button" aria-label={foods[item.foodId].name + 'を購入済みにする'} aria-describedby={'purchase-estimate-'+item.foodId}
       disabled={busy||open||dirty||missing} onClick={()=>{
         if(details.current?.open||dirty||missing)return
         void save()
-      }}>購入済み</button>
+      }}>購入済み<span className="purchase-estimate" id={'purchase-estimate-'+item.foodId}>目安 {item.grams} g</span></button>
     <details className="actual-purchase" ref={details} onToggle={event=>toggle(event.currentTarget.open)}>
       <summary>実際の購入量・金額を入力{dirty&&!open?'（未保存）':''}</summary>
       <form className="stacked-form" onSubmit={event=>void submit(event)}>
