@@ -29,8 +29,10 @@ test('冷蔵庫で候補を確認する間に別操作で取り消した献立�
  const main=page.getByLabel('主菜・一皿料理')
  await main.selectOption('natto-rice')
  await expect(main).toHaveValue('natto-rice')
- await page.getByText('冷蔵庫・食材から料理を探す',{exact:true}).click()
- const selectCandidate=page.getByRole('button',{name:'この料理を選択',exact:true}).first()
+ const summary=page.locator('summary').filter({hasText:/^冷蔵庫・食材から料理を探す$/})
+ await expect(summary).toHaveCount(1)
+ await summary.click()
+ const selectCandidate=summary.locator('..').getByRole('button',{name:'この料理を選択',exact:true}).first()
  await expect(selectCandidate).toBeVisible()
  // Simulate a second writer committing during confirmation. Its IDB transaction
  // is queued first without refreshing the tab that still shows the old plan.
