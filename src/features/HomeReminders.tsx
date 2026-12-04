@@ -3,7 +3,7 @@ import { formatDay } from '../domain/dates'
 import { homeReminders } from '../domain/homeReminders'
 import type { State } from '../domain/state'
 
-export function HomeReminders({state,today,openPlan,openShopping,openStock}:{state:State;today:string;openPlan:(meal:Meal,target?:'recipe-instructions'|'meal-record')=>void;openShopping:()=>void;openStock:()=>void}){
+export function HomeReminders({state,today,openPlan,openShopping,openStock}:{state:State;today:string;openPlan:(meal:Meal,target?:'recipe-instructions'|'meal-record'|'daily-plan')=>void;openShopping:()=>void;openStock:()=>void}){
  const {expired,expiring,shortages,mealsToCheck,mealsToPrepare,ending}=homeReminders(state,today)
  const due=expiring.filter(lot=>lot.expiry!.date===today)
  const later=expiring.filter(lot=>lot.expiry!.date>today)
@@ -28,7 +28,7 @@ export function HomeReminders({state,today,openPlan,openShopping,openStock}:{sta
   </section>}
   {mealsToCheck.length>0&&<section className="home-task">
    <h3>今日の献立を確認</h3>
-   <div className="button-row">{mealsToCheck.map(meal=><button type="button" key={meal} onClick={()=>openPlan(meal)}>{mealLabels[meal]}の献立を確認</button>)}</div>
+   <div className="button-row">{mealsToCheck.map(meal=><button type="button" key={meal} onClick={()=>openPlan(meal,'daily-plan')}>{mealLabels[meal]}の献立を確認</button>)}</div>
   </section>}
   {mealsToPrepare.length>0&&<section className="home-task">
    <h3>今日の調理準備</h3>

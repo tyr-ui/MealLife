@@ -42,7 +42,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
   const [today, setToday] = useState(todayJst)
   const [date, setDate] = useState(today)
   const [meal, setMeal] = useState<Meal>('dinner')
-  const [jump, setJump] = useState<'recipe-instructions' | 'meal-record' | null>(null)
+  const [jump, setJump] = useState<'recipe-instructions' | 'meal-record' | 'daily-plan' | null>(null)
   const [offline, setOffline] = useState(!navigator.onLine)
   const [workerFailed, setWorkerFailed] = useState(false)
   const [stockDirty,setStockDirty]=useState(false)
@@ -107,7 +107,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
     document.querySelector<HTMLElement>('#main')?.focus({ preventScroll: true })
   }
 
-  function openPlan(meal: Meal = 'dinner', target?: 'recipe-instructions' | 'meal-record') {
+  function openPlan(meal: Meal = 'dinner', target?: 'recipe-instructions' | 'meal-record' | 'daily-plan') {
     setDate(today)
     setMeal(meal)
     navigate('plan',true)
