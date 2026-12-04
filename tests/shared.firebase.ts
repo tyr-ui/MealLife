@@ -115,9 +115,12 @@ test('HostingとGoogle認証のエミュレーターで2ブラウザが共有し
           await expect(page.getByText('納豆ごはんとトマト')).toBeVisible()
         } catch (cause) {
           // Only fabricated fixture UI; never include account IDs or documents.
-          const details={month:await monthInput.inputValue().catch(()=>'<unavailable>'),
-            loading:await readPanel.getByText('履歴を取得中…',{exact:true}).isVisible(),
-            alerts:await error.allTextContents(),
+          const loading=readPanel.getByText('履歴を取得中…',{exact:true})
+          const busy=await loading.isVisible()
+          const phase=busy?await loading.getAttribute('data-read-phase',{timeout:1000}).catch(()=>null):null
+          const details={browserOrdinal:page===ownerPage?1:2,
+            monthMatch:await monthInput.inputValue({timeout:1000}).then(value=>value==='2026-05').catch(()=>false),
+            loading:busy,phase,alertVisible:await error.isVisible(),
             resultVisible:await result.isVisible()}
           throw new Error('月別履歴の取得試験失敗: '+JSON.stringify(details),{cause})
         }
