@@ -24,8 +24,28 @@ test('補食の予定日をまとめて解除し、必要な1日だけ登録で�
   await clear.click()
   await group.getByRole('checkbox').first().check()
 
+  const amount=page.getByLabel('1日当たりの可食部（g）')
+  const member=page.getByLabel('対象者', { exact: true })
+  await amount.fill('120')
+  const dismiss=async (name: RegExp, action: () => Promise<void>) => {
+    const handled=page.waitForEvent('dialog').then(async dialog=>{
+      expect(dialog.message()).toMatch(name)
+      await dialog.dismiss()
+    })
+    await Promise.all([handled,action()])
+  }
+  await dismiss(/未保存の追加購入予定/,()=>member.selectOption('m2'))
+  await expect(member).toHaveValue('m1')
+  await dismiss(/未保存の追加購入予定/,()=>page.getByRole('button',{name:'次の週',exact:true}).click())
+  await dismiss(/追加購入予定/,()=>page.getByRole('button',{name:'冷蔵庫',exact:true}).click())
+  await expect(page.getByLabel('追加する食材')).toHaveValue('banana')
+  await expect(amount).toHaveValue('120')
+  await expect(checked).toHaveCount(1)
+
   page.once('dialog', dialog => dialog.accept())
   await save.click()
   await expect(page.getByRole('button', { name: 'バナナの今後の予定を一括取消（1件）' })).toBeVisible()
-  await expect(page.getByText(/バナナ 100g/)).toHaveCount(1)
+  await expect(page.getByText(/バナナ 120g/)).toHaveCount(1)
+  await page.getByRole('button',{name:'冷蔵庫',exact:true}).click()
+  await expect(page.getByRole('heading',{name:'冷蔵庫',level:1})).toBeVisible()
 })

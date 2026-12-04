@@ -43,7 +43,8 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, o
   }, [onPurchaseDirtyChange])
   function changeShoppingWeek(days: number) {
     const handoff=[...purchaseDrafts.current].some(key=>key.startsWith('receipt-handoff:'))
-    if(purchaseDrafts.current.size && !window.confirm((handoff?'未完了の家計簿連携入力があります。':'未保存の購入量・金額があります。')+'破棄して別の週を表示しますか？'))return
+    const snackPlan=[...purchaseDrafts.current].some(key=>key.startsWith('snack-plan:'))
+    if(purchaseDrafts.current.size && !window.confirm((handoff?'未完了の家計簿連携入力があります。':snackPlan?'未保存の追加購入予定があります。':'未保存の購入量・金額があります。')+'破棄して別の週を表示しますか？'))return
     shiftWeek(days)
   }
   function returnToCurrentWeek() {
@@ -94,7 +95,7 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, o
     </section>
     <PriceComparison state={state} commit={commit} week={week} today={today} needs={items} future={future} onPricingDirtyChange={onPricingDirtyChange} />
     <PackUseUpPlanner state={state} today={today} week={week} commit={commit}/>
-    <WeeklySnackPlans state={state} commit={commit} week={week} today={today} cloudMember={cloudMember}/>
+    <WeeklySnackPlans state={state} commit={commit} week={week} today={today} cloudMember={cloudMember} onDraftChange={markPurchaseDraft}/>
     <PurchaseHistory key={week} state={state} commit={commit} week={week} onDraftChange={markPurchaseDraft} />
     <UsageInsights state={state} today={today}/>
   </>

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { foods, type FoodId } from '../domain/catalog'
 import { addDays, formatDay, weekDates } from '../domain/dates'
 import { addSnackPlans, canUseSnack, easyFoods, removeSnackPlan, repeatSnackDates, cancelFutureSnackPlans, type SnackPlan } from '../domain/snackPlans'
@@ -6,15 +6,27 @@ import type { Member, State } from '../domain/state'
 import type { Commit } from '../data/useHousehold'
 import type { HouseholdMember } from '../data/sharedState'
 
-export function WeeklySnackPlans({state,commit,week,today,cloudMember}:{state:State;commit:Commit;week:string;today:string;cloudMember?:HouseholdMember}){
+export function WeeklySnackPlans({state,commit,week,today,cloudMember,onDraftChange}:{state:State;commit:Commit;week:string;today:string;cloudMember?:HouseholdMember;onDraftChange:(key:string,dirty:boolean)=>void}){
  const members=state.members.filter(m=>m.active)
  const [selected,setSelected]=useState<Member['id']|undefined>(cloudMember??members[0]?.id)
  const member=members.find(m=>m.id===(cloudMember??selected))??members[0]
  const dates=weekDates(week)
+ const draftKey='snack-plan:'+week+':'+today
+ const [dirtyKey,setDirtyKey]=useState<string|null>(null)
+ const dirty=dirtyKey===draftKey
+ useEffect(()=>()=>onDraftChange(draftKey,false),[draftKey,onDraftChange])
+ function markDirty(value:boolean){
+  setDirtyKey(value?draftKey:null)
+  onDraftChange(draftKey,value)
+ }
  return <details className="panel"><summary>補食・主食の追加購入予定</summary>
   <p>通常の献立とは別に用意する量だけ登録します。2人の予定は共有され、通常の献立と同じ在庫から不足分を計算します。栄養目標や実食記録は共有しません。</p>
-  {!cloudMember&&<label>対象者<select value={member?.id??''} onChange={e=>setSelected(e.currentTarget.value as Member['id'])}>{members.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label>}
-  {member&&<SnackPlanForm key={member.id+week+today} member={member} dates={dates} today={today} commit={commit}/>}
+  {!cloudMember&&<label>対象者<select value={member?.id??''} onChange={e=>{
+    const next=e.currentTarget.value as Member['id']
+    if(dirty&&!window.confirm('未保存の追加購入予定があります。破棄して対象者を変更しますか？'))return
+    markDirty(false);setSelected(next)
+  }}>{members.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label>}
+  {member&&<SnackPlanForm key={member.id+week+today} member={member} dates={dates} today={today} commit={commit} onDirtyChange={markDirty}/>}
   {members.map(m=><section key={m.id}><h3>{m.name}の追加予定</h3>
    {(m.snackPlans??[]).filter(row=>dates.includes(row.date)).sort((a,b)=>a.date.localeCompare(b.date)).map(row=><div className="button-row" key={row.date+row.foodId}>
     <span>{formatDay(row.date,true)} {foods[row.foodId].name} {row.grams}g{row.date<today?'（過去・買い物対象外）':!canUseSnack(m,row.foodId)?'（食事制約により対象外）':''}</span>
@@ -26,7 +38,7 @@ export function WeeklySnackPlans({state,commit,week,today,cloudMember}:{state:St
  </details>
 }
 
-function SnackPlanForm({member,dates,today,commit}:{member:Member;dates:string[];today:string;commit:Commit}){
+function SnackPlanForm({member,dates,today,commit,onDirtyChange}:{member:Member;dates:string[];today:string;commit:Commit;onDirtyChange:(dirty:boolean)=>void}){
  const [food,setFood]=useState<FoodId|''>('')
  const [grams,setGrams]=useState('100')
  const [issue,setIssue]=useState('')
@@ -46,16 +58,16 @@ function SnackPlanForm({member,dates,today,commit}:{member:Member;dates:string[]
   setBusy(true)
   try{
    const ok=await commit(latest=>({state:addSnackPlans(latest,member.id,food,Number(grams),checked,today,weeks),message:'追加購入予定を登録しました。'}))
-   if(ok){setChecked([]);setIssue('登録しました。')}else setIssue('登録できませんでした。重複や入力値を確認してください。')
+   if(ok){setChecked([]);onDirtyChange(false);setIssue('登録しました。')}else setIssue('登録できませんでした。重複や入力値を確認してください。')
   }finally{setBusy(false)}
  }
- return <form className="stacked-form" onSubmit={save}>
+ return <form className="stacked-form" onChangeCapture={()=>onDirtyChange(true)} onSubmit={save}>
   <label>追加する食材<select value={food} disabled={busy} onChange={e=>setFood(e.currentTarget.value as FoodId|'')} required><option value="">選択する</option>{choices.map(id=><option key={id} value={id}>{foods[id].name}</option>)}</select></label>
   <label>1日当たりの可食部（g）<input type="number" required min={10} max={250} step={0.25} value={grams} disabled={busy} onChange={e=>setGrams(e.currentTarget.value)}/></label>
   <fieldset disabled={busy}><legend>追加する日</legend>
    {selectableDays.length>0?<div className="button-row">
-    <button type="button" disabled={checked.length===selectableDays.length} onClick={()=>setChecked(selectableDays)}>この週をすべて選択</button>
-    <button type="button" disabled={checked.length===0} onClick={()=>setChecked([])}>選択をすべて解除</button>
+    <button type="button" disabled={checked.length===selectableDays.length} onClick={()=>{setChecked(selectableDays);onDirtyChange(true)}}>この週をすべて選択</button>
+    <button type="button" disabled={checked.length===0} onClick={()=>{setChecked([]);onDirtyChange(true)}}>選択をすべて解除</button>
    </div>:<p>この週に追加できる日はありません。今日から90日以内の週を選んでください。</p>}
    {selectableDays.map(date=><label key={date} className="check"><input type="checkbox" checked={checked.includes(date)} onChange={e=>{const selected=e.currentTarget.checked;setChecked(old=>selected?[...old,date]:old.filter(d=>d!==date))}}/>{formatDay(date,true)}</label>)}
   </fieldset>
