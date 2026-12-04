@@ -77,7 +77,10 @@ export function shoppingListText(items: ReturnType<typeof shoppingList>, week: s
 export function recordPurchase(state: State, start: string, today: string, foodId: FoodId, expectedGrams: number, id: string, at: string, expectedShortfall?: number, actual?: { grams: number; spent: number | null }) {
   if (state.lots.some((lot) => lot.id === id)) return state
   const item = shoppingList(state, start, today).find((item) => item.foodId === foodId)
-  if (!item) { if(actual) throw new Error('不足量が変わりました。買い物リストを確認してください。'); return state }
+  if (!item) {
+    if (actual || expectedShortfall !== undefined) throw new Error('不足量が変わりました。買い物リストを確認してください。')
+    return state
+  }
   if (item.grams !== expectedGrams || (expectedShortfall !== undefined && item.needed !== expectedShortfall)) throw new Error('不足量が変わりました。買い物リストを確認してください。')
   const grams = actual?.grams ?? item.grams
   const spent = actual?.spent ?? null

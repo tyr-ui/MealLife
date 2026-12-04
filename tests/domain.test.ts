@@ -76,6 +76,18 @@ describe('在庫の取引', () => {
     expect(shoppingList(changed, monday, monday).some((item) => item.foodId === 'rice')).toBe(false)
   })
 
+  it('不足が解消した別端末の購入後は、古い概算購入を成功にしない', () => {
+    const original = dinner()
+    const item = shoppingList(original, monday, monday).find(row => row.foodId === 'rice')!
+    const bought = recordPurchase(original, monday, monday, 'rice', item.grams, uuid(1), timestamp, item.needed)
+    expect(shoppingList(bought, monday, monday).some(row => row.foodId === 'rice')).toBe(false)
+    expect(() => recordPurchase(bought, monday, monday, 'rice', item.grams, uuid(2), timestamp, item.needed))
+      .toThrow('不足量が変わりました')
+    expect(recordPurchase(bought, monday, monday, 'rice', item.grams, uuid(1), timestamp, item.needed)).toBe(bought)
+    expect(recordPurchase(bought, monday, monday, 'rice', item.grams, uuid(2), timestamp)).toBe(bought)
+    expect(bought.lots).toHaveLength(1)
+  })
+
   it('少量の調味料を1 gに切り上げず、購入だけをパック単位に丸める', () => {
     const original = defaultState()
     const slot = getSlot(original, monday, 'dinner')
