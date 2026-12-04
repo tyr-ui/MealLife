@@ -19,7 +19,7 @@ function formatTotal(total: {value:number|null;missing:number}, key:Nutrient) {
   if(value===null)return 'データなし'
   return new Intl.NumberFormat('ja-JP',{maximumFractionDigits:2}).format(value)+' '+nutrientLabels[key][1]+(missing?'（一部）':'')
 }
-export function Nutrition({ state, week, today, cloudMember, commit, shiftWeek }: ScreenProps & { shiftWeek: (days: number) => void }) {
+export function Nutrition({ state, week, today, cloudMember, commit, shiftWeek, externalDirty, onExternalDirtyChange }: ScreenProps & { shiftWeek: (days: number) => void; externalDirty:boolean; onExternalDirtyChange:(dirty:boolean)=>void }) {
   const [person, setPerson] = useState('')
   const period = [week, addDays(week, 6), ...(state.settings.roster ?? []).map(({ from }) => from)
     .filter((from) => from >= week && from <= addDays(week, 6))]
@@ -37,7 +37,7 @@ export function Nutrition({ state, week, today, cloudMember, commit, shiftWeek }
     <header className="screen-title"><h1>栄養</h1><p>メンバーごとの週間記録</p></header>
     <section className="panel">
       <WeekNavigation week={week} shiftWeek={shiftWeek} />
-      <label>メンバー<select value={member.id} onChange={(event) => setPerson(event.currentTarget.value)}>
+      <label>メンバー<select aria-label="メンバー" value={member.id} onChange={(event) => {const next=event.currentTarget.value;if(next===member.id)return;if(externalDirty&&!window.confirm('未保存の食事入力があります。破棄してメンバーを切り替えますか？'))return;onExternalDirtyChange(false);setPerson(next)}}>
         {members.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label>
       <h3>{formatDay(focus,true)}のエネルギー・PFC</h3>
@@ -60,7 +60,7 @@ export function Nutrition({ state, week, today, cloudMember, commit, shiftWeek }
       </table></div>
       <p className="muted">「一部」は欠損や微量値を除いて算出した合計です。記録合計には記録した自宅の料理と外食・間食が含まれます。外食・間食の記録件数は上の食事カバー率とは別に表示します。未入力は0ではありません。</p>
       <StockSnack key={'stock-snack-'+member.id} state={state} member={member} today={today} commit={commit} />
-      <ExternalMeals key={member.id} member={member} today={today} week={week} commit={commit} />
+      <ExternalMeals key={member.id} member={member} today={today} week={week} commit={commit} onDraftChange={onExternalDirtyChange} />
       <Activity key={'activity-'+member.id} member={member} today={today} week={week} commit={commit}/>
       <WellnessSettings key={'wellness-'+member.id} member={member} today={today} commit={commit}/>
       <NutritionTrendReview state={state} member={member} today={today} />
