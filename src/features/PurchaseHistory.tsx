@@ -20,6 +20,16 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
   }
   const [analysedText, setAnalysedText] = useState('')
   const [candidates, setCandidates] = useState<ReceiptCandidate[]>([])
+  const [newPurchaseDraftLines, setNewPurchaseDraftLines] = useState<ReadonlySet<number>>(() => new Set())
+  function markNewPurchaseDraft(line: number, dirty: boolean) {
+    setNewPurchaseDraftLines(old => {
+      if (old.has(line) === dirty) return old
+      const next = new Set(old)
+      if (dirty) next.add(line)
+      else next.delete(line)
+      return next
+    })
+  }
   const [ocrIssue, setOcrIssue] = useState('')
   const [drafts, setDrafts] = useState<Record<string, { amount: string; line?: number }>>({})
   const [editedForms,setEditedForms]=useState<string[]>([])
@@ -52,7 +62,7 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
     if ((imageDirty || ocrText.trim() || analysedText || candidates.length || Object.keys(drafts).length) &&
         !window.confirm('認識内容と未保存の金額入力を消去しますか？')) return
     setImageReset(n=>n+1); setImageDirty(false)
-    replaceOcrText(''); setAnalysedText(''); setCandidates([]); setOcrIssue(''); clearAmountDrafts()
+    replaceOcrText(''); setAnalysedText(''); setCandidates([]); setNewPurchaseDraftLines(new Set()); setOcrIssue(''); clearAmountDrafts()
   }
   function analyse() {
     if (!ocrText.trim() || ocrText === analysedText) return
@@ -66,6 +76,7 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
       if ((candidates.length || Object.keys(drafts).length) &&
           !window.confirm('現在の認識候補と未保存の金額入力を破棄し、新しい候補に置き換えますか？')) return
       setCandidates(parsed)
+      setNewPurchaseDraftLines(new Set())
       clearAmountDrafts()
       setAnalysedText(ocrText)
       replaceOcrText('')
@@ -74,7 +85,7 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
   const { records, spent, missingAmountCount } = useMemo(() => weeklyPurchaseHistory(state.lots, week), [state.lots, week])
   const suggestions = uniqueReceiptMatches(candidates, records.map(lot => ({
     id: lot.id, foodId: lot.foodId, missingAmount: lot.purchase?.spent == null,
-  }))).filter(({ targetId, candidate }) => !drafts[targetId] && !Object.values(drafts).some(d => d.line === candidate.line))
+  }))).filter(({ targetId, candidate }) => !newPurchaseDraftLines.has(candidate.line) && !drafts[targetId] && !Object.values(drafts).some(d => d.line === candidate.line))
   function fillSuggestions() {
     for(const {targetId} of suggestions){
       const lot=records.find(row=>row.id===targetId)
@@ -112,9 +123,13 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
           return <li key={c.line}>{c.name} ／ {c.amount.toLocaleString('ja-JP')}円（候補）／ {food ? foods[food].name + 'と一致候補' : '食材未照合'}</li>
         })}</ul>
         <button type="button" disabled={!suggestions.length} onClick={fillSuggestions}>一意に一致した{suggestions.length}件の金額を入力欄に反映</button>
+        {newPurchaseDraftLines.size > 0 && <p className="muted">新規登録の入力中は、その候補を既存の購入履歴に使えません。切り替えるには該当行の新規登録入力を取り消してください。</p>}
         <p>同じ食材が複数ある場合や金額登録済みの場合は自動入力しません。反映しても保存されません。</p>
         <p>既存購入は下の購入履歴で修正・保存し、今日の未登録購入は次の一括登録を使えます。</p>
-        <ReceiptStockImport key={week + ':' + analysedText} state={state} commit={commit} candidates={candidates} reservedLines={reservedLines} onSaved={lines => setCandidates(old => old.filter(c => !lines.includes(c.line)))} />
+        <ReceiptStockImport key={week + ':' + analysedText} state={state} commit={commit} candidates={candidates} reservedLines={reservedLines} draftLines={newPurchaseDraftLines} onDraftLineChange={markNewPurchaseDraft} onSaved={lines => {
+          setCandidates(old => old.filter(c => !lines.includes(c.line)))
+          for (const line of lines) markNewPurchaseDraft(line, false)
+        }} />
       </>}
     </details>
     <BudgetReceiptHandoff key={week} state={state} records={records} week={week} onDraftChange={onDraftChange} />
@@ -129,6 +144,7 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
         <label>購入時の正味量（g）<input type="number" name="grams" onChange={()=>markEdited(lot)} min="0.25" max="1000000" step=".25" required defaultValue={original.purchase?.grams} /></label>
         {candidates.length > 0 && <label>認識した金額候補<select value={drafts[lot.id]?.line ?? ''} onChange={e => {
           const c = e.currentTarget.value===''?undefined:candidates.find(item => item.line === Number(e.currentTarget.value))
+          if (c && newPurchaseDraftLines.has(c.line)) return
           if(c)remember(lot)
           else if(!editedForms.includes(lot.id))forget(lot.id)
           setDrafts(old => {
@@ -137,7 +153,7 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
           })
         }}>
           <option value="">選択しない</option>
-          {candidates.map(c => <option key={c.line} value={c.line} disabled={Object.entries(drafts).some(([id, draft]) => id !== lot.id && draft.line === c.line)}>{c.name} ／ {c.amount}円{receiptFood(c.name) === lot.foodId ? '（食材一致候補）' : ''}</option>)}
+          {candidates.map(c => <option key={c.line} value={c.line} disabled={newPurchaseDraftLines.has(c.line) || Object.entries(drafts).some(([id, draft]) => id !== lot.id && draft.line === c.line)}>{c.name} ／ {c.amount}円{receiptFood(c.name) === lot.foodId ? '（食材一致候補）' : ''}</option>)}
         </select></label>}
         <label>実際に支払った商品代（税込円）<input type="number" name="spent" min="0" max="1000000" step="1" value={drafts[lot.id]?.amount ?? original.purchase?.spent ?? ''} onChange={e => {
           const amount = e.currentTarget.value

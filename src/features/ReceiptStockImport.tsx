@@ -8,10 +8,12 @@ import type { ScreenProps } from './context'
 type Props = Pick<ScreenProps, 'state' | 'commit'> & {
   candidates: ReceiptCandidate[]
   reservedLines: ReadonlySet<number>
+  draftLines: ReadonlySet<number>
+  onDraftLineChange: (line: number, dirty: boolean) => void
   onSaved: (lines: number[]) => void
 }
 
-export function ReceiptStockImport({ candidates, reservedLines, state, commit, onSaved }: Props) {
+export function ReceiptStockImport({ candidates, reservedLines, state, commit, draftLines, onDraftLineChange, onSaved }: Props) {
   const [busy, setBusy] = useState(false)
   const [issue, setIssue] = useState('')
   const writing = useRef(false)
@@ -91,7 +93,19 @@ export function ReceiptStockImport({ candidates, reservedLines, state, commit, o
         {candidates.map(c => {
           const matched = receiptFood(c.name)
           const reserved = reservedLines.has(c.line)
-          return <fieldset key={c.line} disabled={reserved} style={reserved ? { display: 'none' } : undefined}>
+          function rowFields(row: HTMLFieldSetElement) {
+            return {
+              include: row.querySelector<HTMLInputElement>(`[name="include-${c.line}"]`)!,
+              food: row.querySelector<HTMLSelectElement>(`[name="food-${c.line}"]`)!,
+              grams: row.querySelector<HTMLInputElement>(`[name="grams-${c.line}"]`)!,
+              spent: row.querySelector<HTMLInputElement>(`[name="spent-${c.line}"]`)!,
+            }
+          }
+          return <fieldset key={c.line} disabled={reserved} style={reserved ? { display: 'none' } : undefined}
+            onChange={event => {
+              const { include, food, grams, spent } = rowFields(event.currentTarget)
+              onDraftLineChange(c.line, include.checked || food.value !== matched || Boolean(grams.value) || grams.validity.badInput || spent.value !== String(c.amount))
+            }}>
             <legend>{c.name}（{c.amount}円の候補）</legend>
             <label className="check"><input type="checkbox" name={'include-' + c.line} />この行を新規登録する</label>
             <label>食材<select name={'food-' + c.line} defaultValue={matched}>
@@ -100,6 +114,18 @@ export function ReceiptStockImport({ candidates, reservedLines, state, commit, o
             </select></label>
             <label>可食部の正味量（g）<input type="number" name={'grams-' + c.line} min="0.25" max="1000000" step="0.25" /></label>
             <label>実支払額（税込円）<input type="number" name={'spent-' + c.line} min="0" max="1000000" step="1" defaultValue={c.amount} /></label>
+            {draftLines.has(c.line) && <button type="button" onClick={event => {
+              const row = event.currentTarget.closest('fieldset')
+              if (!row) return
+              const { include, food, grams, spent } = rowFields(row)
+              include.checked = false
+              food.value = matched
+              grams.value = ''
+              spent.value = String(c.amount)
+              setReviewed(false)
+              include.focus()
+              onDraftLineChange(c.line, false)
+            }}>この行の新規登録入力を取り消す</button>}
           </fieldset>
         })}
         <label className="check"><input type="checkbox" name="reviewed" checked={reviewed} onChange={e => setReviewed(e.currentTarget.checked)} disabled={!available.length} />選択した全行は今日の未登録購入で、食材・正味量・税込金額を確認した</label>
