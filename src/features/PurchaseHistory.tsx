@@ -87,7 +87,7 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
       return next
     })
   }
-  const newCandidates = candidates.filter(c => !Object.values(drafts).some(d => d.line === c.line))
+  const reservedLines = new Set(Object.values(drafts).flatMap(d => d.line === undefined ? [] : [d.line]))
   const stores = state.stores ?? []
   return <section className="panel">
     <h2>週の購入履歴</h2>
@@ -111,7 +111,7 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
         <button type="button" disabled={!suggestions.length} onClick={fillSuggestions}>一意に一致した{suggestions.length}件の金額を入力欄に反映</button>
         <p>同じ食材が複数ある場合や金額登録済みの場合は自動入力しません。反映しても保存されません。</p>
         <p>既存購入は下の購入履歴で修正・保存し、今日の未登録購入は次の一括登録を使えます。</p>
-        {newCandidates.length > 0 && <ReceiptStockImport key={newCandidates.map(c => c.line + ':' + c.name + ':' + c.amount).join('|')} state={state} commit={commit} candidates={newCandidates} onSaved={lines => setCandidates(old => old.filter(c => !lines.includes(c.line)))} />}
+        <ReceiptStockImport key={week + ':' + analysedText} state={state} commit={commit} candidates={candidates} reservedLines={reservedLines} onSaved={lines => setCandidates(old => old.filter(c => !lines.includes(c.line)))} />
       </>}
     </details>
     <BudgetReceiptHandoff key={week} state={state} records={records} week={week} onDraftChange={onDraftChange} />
