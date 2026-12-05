@@ -1,29 +1,41 @@
-import {useState,type FormEvent} from 'react'
+import {useState,type ChangeEvent,type FormEvent} from 'react'
 import {tools,type Meal} from '../domain/catalog'
 import {externalPlanSchema,type ExternalPlan} from '../domain/externalPlan'
 import type {State} from '../domain/state'
-export function ExternalPlanPicker({state,meal,apply}:{state:State;meal:Meal;apply:(snapshot:ExternalPlan)=>void}){
+export function ExternalPlanPicker({state,meal,apply}:{state:State;meal:Meal;apply:(snapshot:ExternalPlan)=>Promise<boolean>}){
  const [selected,setSelected]=useState('')
  const [issue,setIssue]=useState('')
  const [usedTools,setUsedTools]=useState<(typeof tools[number])[]>([])
  const [minutes,setMinutes]=useState('')
  const [confirmedSignature,setConfirmedSignature]=useState('')
+ const [appliedConditions,setAppliedConditions]=useState('')
+ const conditions=JSON.stringify([selected,minutes,usedTools])
  const drafts=state.externalRecipeDrafts??[]
  const draft=drafts.find(d=>d.id===selected)
  const validMinutes=Number.isInteger(Number(minutes))&&Number(minutes)>=1&&Number(minutes)<=240
  const signature=draft&&validMinutes?JSON.stringify([draft,meal,Number(minutes),usedTools]):''
  const confirmed=signature!==''&&confirmedSignature===signature
  if(!drafts.length)return null
- function submit(e:FormEvent<HTMLFormElement>){
+ function select(e:ChangeEvent<HTMLSelectElement>){
+  const input=e.currentTarget
+  if(input.value===selected)return
+  if((minutes!==''||usedTools.length>0)&&conditions!==appliedConditions&&
+     !window.confirm('未登録の外部レシピの調理条件があります。破棄して別のレシピを選びますか？')){
+   input.value=selected
+   return
+  }
+  setSelected(input.value);setConfirmedSignature('');setAppliedConditions('');setMinutes('');setUsedTools([]);setIssue('')
+ }
+ async function submit(e:FormEvent<HTMLFormElement>){
   e.preventDefault();setIssue('')
   if(!draft||!confirmed)return
   const parsed=externalPlanSchema.safeParse({id:'external-'+crypto.randomUUID(),draft,minutes:Number(minutes),tools:usedTools,meal})
   if(!parsed.success){setIssue('調理時間を確認してください。1人前の各材料が整数gになるよう材料メモを調整する必要があります。');return}
-  if(window.confirm('この献立の料理・副菜等を置き換えますか？材料は登録時点の値を保存します。'))apply(parsed.data)
+  if(window.confirm('この献立の料理・副菜等を置き換えますか？材料は登録時点の値を保存します。')&&await apply(parsed.data))setAppliedConditions(conditions)
  }
  return <details><summary>登録した外部レシピを献立へ</summary>
- <form className="stacked-form" onSubmit={submit}>
- <label>登録レシピ<select value={selected} required onChange={e=>{setSelected(e.currentTarget.value);setConfirmedSignature('');setMinutes('');setUsedTools([]);setIssue('')}}><option value="">選択してください</option>{drafts.map(d=><option key={d.id} value={d.id}>{d.title}</option>)}</select></label>
+ <form className="stacked-form" onSubmit={e=>void submit(e)}>
+ <label>登録レシピ<select value={selected} required onChange={select}><option value="">選択してください</option>{drafts.map(d=><option key={d.id} value={d.id}>{d.title}</option>)}</select></label>
  {draft&&<>
  <p><a href={draft.url} target="_blank" rel="noreferrer noopener">元のレシピを確認</a></p>
  <p className="muted">食材を省略すると栄養・買い物・アレルギー判定が不正確になります。全材料と商品表示を確認し、未対応食材を含む場合は登録しないでください。調理時間と必要な加熱器具も確認してください。</p>
