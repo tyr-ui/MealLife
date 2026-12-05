@@ -73,14 +73,13 @@ export function Home({ state, today, openPlan, openShopping, openStock, order }:
   return <>{normalizeOrder(order,Object.keys(homeSections) as HomeSection[]).map(key=>sections[key])}</>
 }
 
-export function Plan({ state, commit, today, week, cloudMember, date, meal, selectDate, selectMeal, shiftWeek, openShopping, onRecipeDraftChange }: ScreenProps & {
+export function Plan({ state, commit, today, week, cloudMember, date, meal, selectSlot, openShopping, onRecipeDraftChange, onExternalPlanDraftChange }: ScreenProps & {
   date: string
   meal: Meal
-  selectDate: (date: string) => void
-  selectMeal: (meal: Meal) => void
-  shiftWeek: (delta: number) => void
+  selectSlot: (date: string, meal: Meal) => boolean
   openShopping: () => void
   onRecipeDraftChange: (dirty: boolean) => void
+  onExternalPlanDraftChange: (dirty: boolean) => void
 }) {
   const slot = getSlot(state, date, meal)
   const recipe = resolveSlotRecipe(slot)
@@ -163,10 +162,10 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
   return <>
     <header className="screen-title"><h1>献立</h1><p>自宅で食べる人と、料理を決める</p></header>
     <section className="panel">
-      <WeekNavigation week={week} shiftWeek={shiftWeek} />
-      {date!==today&&<button type="button" onClick={()=>selectDate(today)}>今日に戻る</button>}
+      <WeekNavigation week={week} shiftWeek={delta=>selectSlot(addDays(date,delta),meal)} />
+      {date!==today&&<button type="button" onClick={()=>selectSlot(today,meal)}>今日に戻る</button>}
       <div className="day-picker" role="group" aria-label="献立の日付">
-        {weekDates(week).map((day) => <button key={day} type="button" onClick={() => selectDate(day)}
+        {weekDates(week).map((day) => <button key={day} type="button" onClick={() => selectSlot(day,meal)}
           aria-pressed={day === date} aria-label={formatDay(day, true)} aria-current={day === today ? 'date' : undefined}>
           <span>{new Intl.DateTimeFormat('ja-JP', { weekday: 'short', timeZone: 'UTC' }).format(new Date(day + 'T00:00:00Z'))}</span>
           <strong>{Number(day.slice(-2))}</strong>
@@ -184,9 +183,7 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
             {activeMeals.length ? <div className="week-meals">{activeMeals.map((item) => {
               const dish = plannedRecipe(state, item)
               return <button type="button" key={item.meal} onClick={() => {
-                selectDate(day)
-                selectMeal(item.meal)
-                document.getElementById('daily-plan')?.focus()
+                if(selectSlot(day,item.meal))document.getElementById('daily-plan')?.focus()
               }}>{mealLabels[item.meal]} · {dish?.name ?? (portions(state, item).total ? '未選択' : '未確定のみ')}</button>
             })}</div> : <p className="muted">自宅分なし</p>}
           </li>
@@ -195,7 +192,7 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
     </section>
     <section className="panel" id="daily-plan" tabIndex={-1} aria-label="選択した日の献立">
       <div className="segmented" role="group" aria-label="食事区分">
-        {meals.map((item) => <button key={item} type="button" onClick={() => selectMeal(item)}
+        {meals.map((item) => <button key={item} type="button" onClick={() => selectSlot(date,item)}
           aria-pressed={item === meal}>{mealLabels[item]}</button>)}
       </div>
       <h2>{formatDay(date, true)}の{slotLabel}</h2>
@@ -300,7 +297,7 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
             return {...previous,recipeId:id,componentIds:[]}
           })
         }}/>}
-        {!slot.fixed&&!slot.guests&&total>0&&<ExternalPlanPicker key={'external:'+date+meal} state={state} meal={meal} apply={(snapshot)=>{
+        {!slot.fixed&&!slot.guests&&total>0&&<ExternalPlanPicker key={'external:'+date+meal} state={state} meal={meal} onDraftChange={onExternalPlanDraftChange} apply={(snapshot)=>{
           const confirmedMenu=JSON.stringify([slot.recipeId,slot.componentIds??[],slot.externalPlan??null])
           return changePlan((previous,latest)=>{
             if(JSON.stringify([previous.recipeId,previous.componentIds??[],previous.externalPlan??null])!==confirmedMenu)throw Error('献立が更新されました。内容を確認してから外部レシピを選び直してください。')

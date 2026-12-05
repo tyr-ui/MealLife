@@ -1,8 +1,8 @@
-import {useState,type ChangeEvent,type FormEvent} from 'react'
+import {useEffect,useState,type ChangeEvent,type FormEvent} from 'react'
 import {tools,type Meal} from '../domain/catalog'
 import {externalPlanSchema,type ExternalPlan} from '../domain/externalPlan'
 import type {State} from '../domain/state'
-export function ExternalPlanPicker({state,meal,apply}:{state:State;meal:Meal;apply:(snapshot:ExternalPlan)=>Promise<boolean>}){
+export function ExternalPlanPicker({state,meal,onDraftChange,apply}:{state:State;meal:Meal;onDraftChange:(dirty:boolean)=>void;apply:(snapshot:ExternalPlan)=>Promise<boolean>}){
  const [selected,setSelected]=useState('')
  const [issue,setIssue]=useState('')
  const [usedTools,setUsedTools]=useState<(typeof tools[number])[]>([])
@@ -10,6 +10,9 @@ export function ExternalPlanPicker({state,meal,apply}:{state:State;meal:Meal;app
  const [confirmedSignature,setConfirmedSignature]=useState('')
  const [appliedConditions,setAppliedConditions]=useState('')
  const conditions=JSON.stringify([selected,minutes,usedTools])
+ const dirty=(minutes!==''||usedTools.length>0)&&conditions!==appliedConditions
+ useEffect(()=>{onDraftChange(dirty)},[dirty,onDraftChange])
+ useEffect(()=>()=>onDraftChange(false),[onDraftChange])
  const drafts=state.externalRecipeDrafts??[]
  const draft=drafts.find(d=>d.id===selected)
  const validMinutes=Number.isInteger(Number(minutes))&&Number(minutes)>=1&&Number(minutes)<=240
@@ -19,7 +22,7 @@ export function ExternalPlanPicker({state,meal,apply}:{state:State;meal:Meal;app
  function select(e:ChangeEvent<HTMLSelectElement>){
   const input=e.currentTarget
   if(input.value===selected)return
-  if((minutes!==''||usedTools.length>0)&&conditions!==appliedConditions&&
+  if(dirty&&
      !window.confirm('未登録の外部レシピの調理条件があります。破棄して別のレシピを選びますか？')){
    input.value=selected
    return
