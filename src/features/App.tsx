@@ -4,7 +4,7 @@ import { storageCapacity } from '../data/storageCapacity'
 import type { HouseholdMember } from '../data/sharedState'
 import type { Meal } from '../domain/catalog'
 import { addDays, todayJst, weekStarting } from '../domain/dates'
-import { Home, Plan } from './Plan'
+import { Home, Plan, WeekNavigation } from './Plan'
 import { Shopping, Stock } from './Stock'
 import { Settings } from './Settings'
 import { Nutrition } from './Nutrition'
@@ -118,6 +118,8 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
   const week = weekStarting(date)
   const shiftWeek = (delta: number) => setDate((previous) => addDays(previous, delta))
   const context = saved && { state: saved.state, commit, today, week, cloudMember }
+  const sharedReadOnly = Boolean(cloudMember && (offline || !cloudConnected))
+  const browseCachedShopping = sharedReadOnly && screen === 'shopping'
   return <>
     <header className="app-header">
       <div className="app-header-inner">
@@ -130,7 +132,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
       {cloudMember && <div className="top-row"><p>世帯共有モード</p><button type="button" disabled={busy} onClick={()=>{if(allowLeavingDraft())logout?.()}}>ログアウト</button></div>}
       {dailyCutoff&&<p className="notice">分割保存（試験版）：{dailyCutoff}以降の日常記録を操作できます。過去の記録は月別履歴から確認してください。集計・バックアップは全期間を含みません。</p>}
       {returnToBeta && <button type="button" onClick={()=>{if(allowLeavingDraft())returnToBeta()}}>世帯共有に戻る</button>}
-      {cloudMember && (offline || !cloudConnected) && <p className="notice" role="status">接続を待っています。共有データは閲覧でき、編集は接続後に行えます。</p>}
+      {sharedReadOnly && <p className="notice" role="status">接続を待っています。共有データは閲覧でき、編集は接続後に行えます。</p>}
       {offline && !cloudMember && <p className="notice" role="status">オフラインです。端末内で引き続き使えます。</p>}
       {workerFailed && <p className="notice" role="status">オフライン起動の準備に失敗しました。オンラインで再読み込みしてください。</p>}
       <div className="feedback">
@@ -140,13 +142,19 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
       {capacity&&(capacity.alerts.length>0||capacity.cloudIssue)&&screen!=='settings'&&<div className="notice">{capacity.alerts.length>0&&<p>保存上限に近い記録があります（{capacity.alerts.length}項目）。</p>}{capacity.cloudIssue&&<p>共有データの保存容量を確認できませんでした。</p>}<button type="button" onClick={()=>navigate('settings')}>保存容量・バックアップを確認</button></div>}
       {!context && !error && <p role="status">端末内データを読み込んでいます…</p>}
       {context&&screen==='settings'&&<LayoutSettings layout={layout} apply={applyLayout} notice={layoutNotice}/>}
-      {context && <fieldset className="screen-content" disabled={busy || Boolean(cloudMember && (offline || !cloudConnected))}>
+      {context && browseCachedShopping && <section className="panel" aria-label="同期済みの買い物リストの週">
+        <p className="muted">最後に同期した買い物リストの表示週を切り替えられます。最新の変更は接続後に反映されます。</p>
+        {dirtyMessage && <p role="status">未保存の入力を保持しています。週を切り替えるには接続の回復をお待ちください。</p>}
+        <WeekNavigation week={week} shiftWeek={shiftWeek} disabled={busy || Boolean(dirtyMessage)} />
+        {week !== weekStarting(today) && <button type="button" disabled={busy || Boolean(dirtyMessage)} onClick={()=>setDate(today)}>今週に戻る</button>}
+      </section>}
+      {context && <fieldset className="screen-content" disabled={busy || sharedReadOnly}>
         {screen === 'home' && <Home {...context} order={layout.home} openPlan={openPlan} openStock={() => navigate('stock')} openShopping={() => {
           setDate(today)
           navigate('shopping',true)
         }} />}
         {screen === 'plan' && <Plan {...context} date={date} meal={meal} selectDate={setDate} selectMeal={setMeal} shiftWeek={shiftWeek} onRecipeDraftChange={setRecipeDirty} openShopping={()=>navigate('shopping')} />}
-        {screen === 'shopping' && <Shopping {...context} shiftWeek={shiftWeek} onPurchaseDirtyChange={setShoppingDirty} onPricingDirtyChange={setPricingDirty} />}
+        {screen === 'shopping' && <Shopping {...context} shiftWeek={shiftWeek} showWeekControls={!browseCachedShopping} onPurchaseDirtyChange={setShoppingDirty} onPricingDirtyChange={setPricingDirty} />}
         {screen === 'stock' && <Stock {...context} dirty={stockDirty} onDirtyChange={setStockDirty} />}
         {screen === 'nutrition' && <Nutrition {...context} shiftWeek={shiftWeek} externalDirty={externalDirty} onExternalDirtyChange={setExternalDirty} />}
         {screen==='settings'&&openArchiveHistory&&<button type="button" onClick={openArchiveHistory}>月別履歴（試験版）を開く</button>}

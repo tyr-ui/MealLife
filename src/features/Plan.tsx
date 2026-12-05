@@ -22,11 +22,11 @@ import { portionSuggestion } from '../domain/energyEstimate'
 import { personalMealOptions } from '../domain/personalMealOptions'
 import type { ScreenProps } from './context'
 
-export function WeekNavigation({ week, shiftWeek }: { week: string; shiftWeek: (delta: number) => void }) {
+export function WeekNavigation({ week, shiftWeek, disabled = false }: { week: string; shiftWeek: (delta: number) => void; disabled?: boolean }) {
   return <div className="week-nav">
-    <button type="button" onClick={() => shiftWeek(-7)} aria-label="前の週">‹</button>
+    <button type="button" onClick={() => shiftWeek(-7)} disabled={disabled} aria-label="前の週">‹</button>
     <span>{formatDay(week)} 〜 {formatDay(addDays(week, 6))}</span>
-    <button type="button" onClick={() => shiftWeek(7)} aria-label="次の週">›</button>
+    <button type="button" onClick={() => shiftWeek(7)} disabled={disabled} aria-label="次の週">›</button>
   </div>
 }
 

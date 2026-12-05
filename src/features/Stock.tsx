@@ -13,7 +13,7 @@ import { UsageInsights } from './UsageInsights'
 import { PackUseUpPlanner } from './PackUseUpPlanner'
 import { WeeklySnackPlans } from './WeeklySnackPlans'
 
-export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, onPurchaseDirtyChange, onPricingDirtyChange }: ScreenProps & { shiftWeek: (days: number) => void; onPurchaseDirtyChange: (dirty: boolean) => void; onPricingDirtyChange: (dirty: boolean) => void }) {
+export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, showWeekControls = true, onPurchaseDirtyChange, onPricingDirtyChange }: ScreenProps & { shiftWeek: (days: number) => void; showWeekControls?: boolean; onPurchaseDirtyChange: (dirty: boolean) => void; onPricingDirtyChange: (dirty: boolean) => void }) {
   const currentWeek = weekStarting(today)
   const { items, text, future } = useMemo(() => {
     const items = shoppingList(state, week, today)
@@ -75,8 +75,10 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, o
   return <>
     <header className="screen-title shopping-title"><h1>買い物</h1></header>
     <section className="panel shopping-panel">
-      <WeekNavigation week={week} shiftWeek={changeShoppingWeek} />
-      {week !== currentWeek && <button type="button" onClick={returnToCurrentWeek}>今週に戻る</button>}
+      {showWeekControls && <>
+        <WeekNavigation week={week} shiftWeek={changeShoppingWeek} />
+        {week !== currentWeek && <button type="button" onClick={returnToCurrentWeek}>今週に戻る</button>}
+      </>}
       <div className="shopping-list-heading">
         <h2>買い物リスト（{items.length}品目）</h2>
         {items.length > 0 && <button type="button" className="shopping-copy" onClick={()=>void copyList()}>買い物リストをコピー（{items.length}品目）</button>}
