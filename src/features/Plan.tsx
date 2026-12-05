@@ -302,7 +302,7 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
         }}/>}
         {!slot.fixed&&!slot.guests&&total>0&&<ExternalPlanPicker key={'external:'+date+meal} state={state} meal={meal} apply={(snapshot)=>{
           const confirmedMenu=JSON.stringify([slot.recipeId,slot.componentIds??[],slot.externalPlan??null])
-          void changePlan((previous,latest)=>{
+          return changePlan((previous,latest)=>{
             if(JSON.stringify([previous.recipeId,previous.componentIds??[],previous.externalPlan??null])!==confirmedMenu)throw Error('献立が更新されました。内容を確認してから外部レシピを選び直してください。')
             if(previous.fixed||previous.guests)throw Error('献立の固定・来客設定を確認してください。')
             if(JSON.stringify(latest.externalRecipeDrafts?.find(d=>d.id===snapshot.draft.id))!==JSON.stringify(snapshot.draft))throw Error('材料メモが変更されました。再確認してください。')
