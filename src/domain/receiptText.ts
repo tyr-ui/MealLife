@@ -15,6 +15,9 @@ export function parseReceiptText(text: string): ReceiptCandidate[] {
     const match = /^(.*?)\s*(?:[¥\\]\s*([0-9]+(?:,[0-9]{3})*)\s*円?|\s+([0-9]+(?:,[0-9]{3})*)\s*円?|([0-9]+(?:,[0-9]{3})*)\s*円)\s*[※*]?$/u.exec(line)
     if (!match) continue
     const name = (match[1] ?? '').trim()
+    // The lazy name group must not absorb the prefix of a malformed amount
+    // (12.5円 -> 5円, 1,20円 -> 20円). Do not guess a decimal or broken grouping.
+    if (/[0-9]\s*[.,]$|(?:^|\s)[.,]$|[¥\\]/u.test(name)) continue
     if (!name || name.length > 80 || !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(name) || /[-−△▲]$/.test(name) || /[0-9]$/.test(name) && !/\s[0-9]/.test(line)) continue
     const amountText = match[2] ?? match[3] ?? match[4]
     if (amountText === undefined) continue
