@@ -50,8 +50,9 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
   const [pricingDirty,setPricingDirty]=useState(false)
   const [externalDirty,setExternalDirty]=useState(false)
   const [recipeDirty,setRecipeDirty]=useState(false)
+  const [externalPlanDirty,setExternalPlanDirty]=useState(false)
   const [activityDirty,setActivityDirty]=useState(false)
-  const dirtyMessage=stockDirty?'未保存の在庫入力があります。':shoppingDirty?'未保存の購入量・金額・追加購入予定、または家計簿連携入力があります。':pricingDirty?'未保存の店舗条件・販売価格・特売JSONがあります。':externalDirty?'未保存の食事入力があります。':activityDirty?'未保存の活動入力があります。':recipeDirty?'未保存のレシピ入力があります。':''
+  const dirtyMessage=stockDirty?'未保存の在庫入力があります。':shoppingDirty?'未保存の購入量・金額・追加購入予定、または家計簿連携入力があります。':pricingDirty?'未保存の店舗条件・販売価格・特売JSONがあります。':externalDirty?'未保存の食事入力があります。':activityDirty?'未保存の活動入力があります。':externalPlanDirty?(recipeDirty?'未保存の外部レシピの材料メモ・調理条件があります。':'未登録の外部レシピの調理条件があります。'):recipeDirty?'未保存のレシピ入力があります。':''
   const allowLeavingDraft=()=>!dirtyMessage||window.confirm(dirtyMessage+'破棄して移動しますか？')
   const scrollPositions=useRef<Partial<Record<Tab|'settings',number>>>({})
   const pendingScroll=useRef<number|null>(null)
@@ -78,7 +79,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
     const handleShortcut=()=>{
       if(window.location.hash!=='#health-import'||screen==='nutrition')return
       if(dirtyMessage&&!window.confirm(dirtyMessage+'破棄して移動しますか？'))return
-      setStockDirty(false);setShoppingDirty(false);setPricingDirty(false);setExternalDirty(false);setActivityDirty(false);setRecipeDirty(false);dismissSavedMessage();setScreen('nutrition')
+      setStockDirty(false);setShoppingDirty(false);setPricingDirty(false);setExternalDirty(false);setActivityDirty(false);setRecipeDirty(false);setExternalPlanDirty(false);dismissSavedMessage();setScreen('nutrition')
     }
     const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue=''}
     window.addEventListener('hashchange',handleShortcut)
@@ -99,7 +100,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
 
   function navigate(next: Tab | 'settings', reset=false) {
     if(next!==screen&&!allowLeavingDraft())return
-    if(next!==screen){setStockDirty(false);setShoppingDirty(false);setPricingDirty(false);setExternalDirty(false);setActivityDirty(false);setRecipeDirty(false)}
+    if(next!==screen){setStockDirty(false);setShoppingDirty(false);setPricingDirty(false);setExternalDirty(false);setActivityDirty(false);setRecipeDirty(false);setExternalPlanDirty(false)}
     setJump(null)
     if(next===screen){if(reset)window.scrollTo(0,0);return}
     dismissSavedMessage()
@@ -114,6 +115,15 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
     setMeal(meal)
     navigate('plan',true)
     if(target)setJump(target)
+  }
+
+  function selectPlanSlot(nextDate: string, nextMeal: Meal) {
+    if(nextDate===date&&nextMeal===meal)return true
+    if(externalPlanDirty&&!window.confirm('未登録の外部レシピの調理条件があります。破棄して別の食事予定を表示しますか？'))return false
+    setExternalPlanDirty(false)
+    setDate(nextDate)
+    setMeal(nextMeal)
+    return true
   }
 
   const week = weekStarting(date)
@@ -154,7 +164,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
           setDate(today)
           navigate('shopping',true)
         }} />}
-        {screen === 'plan' && <Plan {...context} date={date} meal={meal} selectDate={setDate} selectMeal={setMeal} shiftWeek={shiftWeek} onRecipeDraftChange={setRecipeDirty} openShopping={()=>navigate('shopping')} />}
+        {screen === 'plan' && <Plan {...context} date={date} meal={meal} selectSlot={selectPlanSlot} onRecipeDraftChange={setRecipeDirty} onExternalPlanDraftChange={setExternalPlanDirty} openShopping={()=>navigate('shopping')} />}
         {screen === 'shopping' && <Shopping {...context} shiftWeek={shiftWeek} showWeekControls={!browseCachedShopping} onPurchaseDirtyChange={setShoppingDirty} onPricingDirtyChange={setPricingDirty} />}
         {screen === 'stock' && <Stock {...context} dirty={stockDirty} onDirtyChange={setStockDirty} />}
         {screen === 'nutrition' && <Nutrition {...context} shiftWeek={shiftWeek} externalDirty={externalDirty} onExternalDirtyChange={setExternalDirty} activityDirty={activityDirty} onActivityDirtyChange={setActivityDirty} />}
