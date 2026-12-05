@@ -49,7 +49,8 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
   const [shoppingDirty,setShoppingDirty]=useState(false)
   const [pricingDirty,setPricingDirty]=useState(false)
   const [externalDirty,setExternalDirty]=useState(false)
-  const dirtyMessage=stockDirty?'未保存の在庫入力があります。':shoppingDirty?'未保存の購入量・金額・追加購入予定、または家計簿連携入力があります。':pricingDirty?'未保存の店舗条件・販売価格・特売JSONがあります。':externalDirty?'未保存の食事入力があります。':''
+  const [recipeDirty,setRecipeDirty]=useState(false)
+  const dirtyMessage=stockDirty?'未保存の在庫入力があります。':shoppingDirty?'未保存の購入量・金額・追加購入予定、または家計簿連携入力があります。':pricingDirty?'未保存の店舗条件・販売価格・特売JSONがあります。':externalDirty?'未保存の食事入力があります。':recipeDirty?'未保存のレシピ入力があります。':''
   const allowLeavingDraft=()=>!dirtyMessage||window.confirm(dirtyMessage+'破棄して移動しますか？')
   const scrollPositions=useRef<Partial<Record<Tab|'settings',number>>>({})
   const pendingScroll=useRef<number|null>(null)
@@ -76,7 +77,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
     const handleShortcut=()=>{
       if(window.location.hash!=='#health-import'||screen==='nutrition')return
       if(dirtyMessage&&!window.confirm(dirtyMessage+'破棄して移動しますか？'))return
-      setStockDirty(false);setShoppingDirty(false);setPricingDirty(false);setExternalDirty(false);dismissSavedMessage();setScreen('nutrition')
+      setStockDirty(false);setShoppingDirty(false);setPricingDirty(false);setExternalDirty(false);setRecipeDirty(false);dismissSavedMessage();setScreen('nutrition')
     }
     const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue=''}
     window.addEventListener('hashchange',handleShortcut)
@@ -97,7 +98,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
 
   function navigate(next: Tab | 'settings', reset=false) {
     if(next!==screen&&!allowLeavingDraft())return
-    if(next!==screen){setStockDirty(false);setShoppingDirty(false);setPricingDirty(false);setExternalDirty(false)}
+    if(next!==screen){setStockDirty(false);setShoppingDirty(false);setPricingDirty(false);setExternalDirty(false);setRecipeDirty(false)}
     setJump(null)
     if(next===screen){if(reset)window.scrollTo(0,0);return}
     dismissSavedMessage()
@@ -144,7 +145,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
           setDate(today)
           navigate('shopping',true)
         }} />}
-        {screen === 'plan' && <Plan {...context} date={date} meal={meal} selectDate={setDate} selectMeal={setMeal} shiftWeek={shiftWeek} openShopping={()=>navigate('shopping')} />}
+        {screen === 'plan' && <Plan {...context} date={date} meal={meal} selectDate={setDate} selectMeal={setMeal} shiftWeek={shiftWeek} onRecipeDraftChange={setRecipeDirty} openShopping={()=>navigate('shopping')} />}
         {screen === 'shopping' && <Shopping {...context} shiftWeek={shiftWeek} onPurchaseDirtyChange={setShoppingDirty} onPricingDirtyChange={setPricingDirty} />}
         {screen === 'stock' && <Stock {...context} dirty={stockDirty} onDirtyChange={setStockDirty} />}
         {screen === 'nutrition' && <Nutrition {...context} shiftWeek={shiftWeek} externalDirty={externalDirty} onExternalDirtyChange={setExternalDirty} />}

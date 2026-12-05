@@ -1,14 +1,15 @@
-import {useState} from 'react'
+import {useEffect,useState} from 'react'
 import {foods,foodIds,type FoodId} from '../domain/catalog'
 import {parseIngredientPaste,confirmedPasteRows,type PasteRow} from '../domain/ingredientPaste'
 import {IngredientMeasure} from './IngredientMeasure'
-export function IngredientPaste({apply,initialRaw=''}:{apply:(rows:{food:FoodId;grams:string}[])=>void;initialRaw?:string}){
+export function IngredientPaste({apply,initialRaw='',onDraftChange}:{apply:(rows:{food:FoodId;grams:string}[])=>void;initialRaw?:string;onDraftChange:(dirty:boolean)=>void}){
  const [raw,setRaw]=useState(initialRaw)
  const [rows,setRows]=useState<PasteRow[]>([])
  const [issue,setIssue]=useState('')
  const [reviewed,setReviewed]=useState(false)
  const [source,setSource]=useState<string|null>(null)
  const stale=rows.length>0&&source!==raw
+ useEffect(()=>{onDraftChange(Boolean(raw.trim()||rows.length))},[raw,rows.length,onDraftChange])
  function patch(i:number,update:Partial<PasteRow>){setRows(old=>old.map((r,index)=>index===i?{...r,...update}:r));setReviewed(false);setIssue('')}
  function parse(){
   if(source===raw)return

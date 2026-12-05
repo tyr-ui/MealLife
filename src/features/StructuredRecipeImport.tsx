@@ -1,10 +1,11 @@
-import {useState} from 'react'
+import {useEffect,useState} from 'react'
 import {parseStructuredRecipe,type ImportedRecipe} from '../domain/structuredRecipe'
-export function StructuredRecipeImport({apply}:{apply:(recipe:ImportedRecipe)=>void}){
+export function StructuredRecipeImport({apply,onDraftChange}:{apply:(recipe:ImportedRecipe)=>void;onDraftChange:(dirty:boolean)=>void}){
  const [raw,setRaw]=useState('')
  const [preview,setPreview]=useState<ImportedRecipe|null>(null)
  const [issue,setIssue]=useState('')
  const [busy,setBusy]=useState(false)
+ useEffect(()=>{onDraftChange(busy||Boolean(raw.trim()))},[busy,raw,onDraftChange])
  function read(value:string){setPreview(null);setIssue('');try{setPreview(parseStructuredRecipe(value))}catch(e){setIssue(e instanceof Error?e.message:'読み込めませんでした。')}}
  return <details><summary>構造化レシピデータを取り込む（JSON）</summary>
  <p className="muted">利用許可のあるJSON-LD形式のRecipeデータを貼り付けるか、JSONファイルを選択してください。URLのみからの取得には未対応です。元データの画像・手順・説明・評価は取得・保存しません。端末内で解析します。</p>
