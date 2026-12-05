@@ -13,8 +13,16 @@ export function StructuredRecipeImport({apply,onDraftChange}:{apply:(recipe:Impo
  <button type="button" disabled={busy||!raw.trim()} onClick={()=>read(raw)}>JSONを読み取る</button>
  <label>JSONファイル<input type="file" accept=".json,.jsonld,application/json,application/ld+json" disabled={busy} onChange={async e=>{
   const file=e.currentTarget.files?.[0];e.currentTarget.value=''
-  if(!file)return;setPreview(null);setIssue('');setBusy(true)
-  try{if(file.size>1000000)throw Error('ファイルは1MB以内にしてください。');const value=await file.text();if(value.length>250000)throw Error('25万文字以内にしてください。');setRaw(value);read(value)}catch(err){setIssue(err instanceof Error?err.message:'ファイルを読めませんでした。')}finally{setBusy(false)}
+  if(!file||busy)return
+  setIssue('');setBusy(true)
+  try{
+   if(file.size>1000000)throw Error('ファイルは1MB以内にしてください。')
+   const value=await file.text()
+   if(value.length>250000)throw Error('25万文字以内にしてください。')
+   const next=parseStructuredRecipe(value)
+   if(raw.trim()&&raw!==value&&!window.confirm('現在のJSON入力と読取結果を、選んだファイルの内容に置き換えますか？'))return
+   setRaw(value);setPreview(next)
+  }catch(err){setIssue(err instanceof Error?err.message:'ファイルを読めませんでした。')}finally{setBusy(false)}
  }}/></label>
  {preview&&<section><h4>読取内容</h4>
  <p>料理名：{preview.title}</p>
