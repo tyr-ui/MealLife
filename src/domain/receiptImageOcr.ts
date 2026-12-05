@@ -1,3 +1,5 @@
+import { parseReceiptText } from './receiptText'
+
 type OcrWorker = { recognize: (image: Blob) => Promise<{ data: { text: string } }>; setParameters?: (parameters: Record<string, string>) => Promise<unknown>; terminate: () => Promise<unknown> }
 type OcrApi = { createWorker: (lang: string, mode: number, options: Record<string, unknown>) => Promise<OcrWorker> }
 type OcrWindow = Window & { Tesseract?: OcrApi }
@@ -55,6 +57,10 @@ function loadApi(base: URL): Promise<OcrApi> {
   return loader
 }
 
+export function hasReceiptCandidates(text: string): boolean {
+  try { return parseReceiptText(text).length > 0 } catch { return false }
+}
+
 export async function recognizeReceiptImage(file: File, signal: AbortSignal): Promise<string> {
   const image=await imageWithKnownType(file,signal)
   if(signal.aborted)throw Error('読み取りを中止しました。')
@@ -75,12 +81,14 @@ export async function recognizeReceiptImage(file: File, signal: AbortSignal): Pr
     if (signal.aborted) throw Error('読み取りを中止しました。')
     const result = await bounded(worker.recognize(image), signal, 90000)
     let text = result.data.text.trim()
-    // Retry empty recognition only, using the same worker and image.
-    if (!text && typeof worker.setParameters === 'function') {
+    // Retry empty or unclassified recognition once, preserving the original
+    // text unless the alternate pass is more useful for manual review.
+    if (text.length <= 20000 && !hasReceiptCandidates(text) && typeof worker.setParameters === 'function') {
       try {
         await bounded(worker.setParameters({tessedit_pageseg_mode:'11'}), signal, 5000)
         const retry = await bounded(worker.recognize(image), signal, 35000)
-        text = retry.data.text.trim()
+        const alternate = retry.data.text.trim()
+        if (alternate.length <= 20000 && alternate && (!text || hasReceiptCandidates(alternate))) text = alternate
       } catch (error) {
         if (signal.aborted) throw error
       }
