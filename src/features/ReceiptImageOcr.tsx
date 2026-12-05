@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { checkReceiptImage, receiptImageAccept, recognizeReceiptImage } from '../domain/receiptImageOcr'
+import { checkReceiptImage, hasReceiptCandidates, receiptImageAccept, recognizeReceiptImage } from '../domain/receiptImageOcr'
 
 export function ReceiptImageOcr({ getCurrentText, onText }: { getCurrentText: () => string; onText: (text: string) => void }) {
   const [file, setFile] = useState<File | null>(null)
@@ -24,8 +24,12 @@ export function ReceiptImageOcr({ getCurrentText, onText }: { getCurrentText: ()
           return
         }
         onText(text)
-        setFile(null)
-        if (input.current) input.current.value = ''
+        if (hasReceiptCandidates(text)) {
+          setFile(null)
+          if (input.current) input.current.value = ''
+        } else {
+          setIssue('商品名と金額の候補を特定できませんでした。認識テキストを保持しました。同じ画像をもう一度読み取るか、テキストを修正してください。')
+        }
       }
     } catch (error) {
       if (!task.signal.aborted) setIssue(error instanceof Error ? error.message : '画像を読み取れませんでした。')

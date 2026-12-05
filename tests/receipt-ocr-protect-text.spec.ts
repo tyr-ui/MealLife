@@ -61,7 +61,7 @@ test('画像OCRを拒否した場合や読み取り中に変更したレシー�
   await expect(read).toBeDisabled()
 })
 
-test('空のレシートOCRだけ同じ画像で別配置を一度試し、入力文字は確認対象のまま',async({page})=>{
+test('空または商品候補のないレシートOCRを一度再試行し、入力文字は確認対象のまま',async({page})=>{
  await page.addInitScript(()=>{
   let workers=0
   const passes:Array<[number,string]>=[]
@@ -73,7 +73,7 @@ test('空のレシートOCRだけ同じ画像で別配置を一度試し、入�
     setParameters:async(p:Record<string,string>)=>{mode=p.tessedit_pageseg_mode!},
     recognize:async()=>{
      passes.push([id,mode])
-     return {data:{text:id===1&&mode==='default'?' ':id===3?'':'豆腐 298円'}}
+     return {data:{text:id===1&&mode==='default'?' ':id===3?'':id===4&&mode==='default'?'合計 298円':id===5?'案内のみ':'豆腐 298円'}}
     },
     terminate:async()=>{},
    }
@@ -121,4 +121,19 @@ test('空のレシートOCRだけ同じ画像で別配置を一度試し、入�
  await expect(read).toBeEnabled()
  expect(await image.evaluate(el=>(el as HTMLInputElement).files?.length)).toBe(1)
  expect(await passes()).toEqual([[1,'default'],[1,'11'],[2,'default'],[3,'default'],[3,'11']])
+ await read.click()
+ await expect(raw).toHaveValue('豆腐 298円')
+ await expect(read).toBeDisabled()
+ await raw.fill('')
+ await image.setInputFiles(fake)
+ await read.click()
+ await expect(raw).toHaveValue('案内のみ')
+ await expect(page.getByRole('alert')).toContainText('商品名と金額の候補を特定できませんでした')
+ await expect(read).toBeEnabled()
+ expect(await image.evaluate(el=>(el as HTMLInputElement).files?.length)).toBe(1)
+ page.once('dialog',dialog=>dialog.accept())
+ await read.click()
+ await expect(raw).toHaveValue('豆腐 298円')
+ await expect(read).toBeDisabled()
+ expect(await passes()).toEqual([[1,'default'],[1,'11'],[2,'default'],[3,'default'],[3,'11'],[4,'default'],[4,'11'],[5,'default'],[5,'11'],[6,'default']])
 })
