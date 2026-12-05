@@ -44,9 +44,12 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
     remember(lot)
     setEditedForms(old=>old.includes(lot.id)?old:[...old,lot.id])
   }
-  function clearAmountDrafts(){
-    setDrafts({})
-    setBaselines(old=>Object.fromEntries(Object.entries(old).filter(([id])=>editedForms.includes(id))))
+  const hasReceiptAmountDrafts = Object.values(drafts).some(draft => draft.line !== undefined)
+  function clearReceiptAmountDrafts(){
+    // The OCR controls own only the prices associated with a candidate line.
+    // Keep independent prices and their original snapshots for conflict checks.
+    setDrafts(old=>Object.fromEntries(Object.entries(old).filter(([,draft])=>draft.line===undefined)))
+    setBaselines(old=>Object.fromEntries(Object.entries(old).filter(([id])=>editedForms.includes(id)||(drafts[id]&&drafts[id].line===undefined))))
   }
   function reloadPurchase(id:string){
     if(!window.confirm('未保存の購入実績を破棄して最新の内容を読み込みますか？'))return
@@ -59,10 +62,10 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
   useEffect(()=>{onDraftChange(draftKey,dirty)},[draftKey,dirty,onDraftChange])
   useEffect(()=>()=>onDraftChange(draftKey,false),[draftKey,onDraftChange])
   function clearOcr() {
-    if ((imageDirty || ocrText.trim() || analysedText || candidates.length || Object.keys(drafts).length) &&
-        !window.confirm('認識内容と未保存の金額入力を消去しますか？')) return
+    if ((imageDirty || ocrText.trim() || analysedText || candidates.length || hasReceiptAmountDrafts) &&
+        !window.confirm('認識内容とレシートから反映した未保存の金額を消去しますか？')) return
     setImageReset(n=>n+1); setImageDirty(false)
-    replaceOcrText(''); setAnalysedText(''); setCandidates([]); setNewPurchaseDraftLines(new Set()); setOcrIssue(''); clearAmountDrafts()
+    replaceOcrText(''); setAnalysedText(''); setCandidates([]); setNewPurchaseDraftLines(new Set()); setOcrIssue(''); clearReceiptAmountDrafts()
   }
   function analyse() {
     if (!ocrText.trim() || ocrText === analysedText) return
@@ -73,11 +76,11 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
         setOcrIssue('商品名と金額が同じ行にある候補がありません。認識テキストと現在の候補・金額入力は保持しました。')
         return
       }
-      if ((candidates.length || Object.keys(drafts).length) &&
-          !window.confirm('現在の認識候補と未保存の金額入力を破棄し、新しい候補に置き換えますか？')) return
+      if ((candidates.length || hasReceiptAmountDrafts) &&
+          !window.confirm('現在の認識候補とレシートから反映した未保存の金額を破棄し、新しい候補に置き換えますか？')) return
       setCandidates(parsed)
       setNewPurchaseDraftLines(new Set())
-      clearAmountDrafts()
+      clearReceiptAmountDrafts()
       setAnalysedText(ocrText)
       replaceOcrText('')
     } catch (error) { setOcrIssue(error instanceof Error ? error.message : '認識テキストを確認してください。') }
@@ -115,7 +118,7 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
       <button type="button" disabled={!ocrText.trim() || ocrText === analysedText} onClick={analyse}>金額候補を抽出</button>
       {!ocrText && analysedText && <button type="button" onClick={()=>{replaceOcrText(analysedText);setOcrIssue('')}}>抽出した文字を修正</button>}
       {ocrText !== '' && ocrText === analysedText && <p className="muted">認識テキストを修正すると、もう一度抽出できます。</p>}
-      <button type="button" onClick={clearOcr}>認識内容・未保存の金額入力を消去</button>
+      <button type="button" onClick={clearOcr}>認識内容・レシートから反映した金額を消去</button>
       {ocrIssue && <p role="alert">{ocrIssue}</p>}
       {candidates.length > 0 && <><p>{candidates.length}件の候補。税抜・税込、値引き、数量は自動判定しません。食材の一致は候補にすぎません。元のレシートを見て確認してください。</p>
         <ul>{candidates.map(c => {
