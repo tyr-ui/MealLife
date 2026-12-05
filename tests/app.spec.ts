@@ -387,7 +387,7 @@ test('レシートの再抽出失敗・取消時に未保存の購入金額を�
   await analyse.click()
   await expect(raw).toHaveValue('豆腐 98円')
   await expect(amount).toHaveValue('168')
-  const clear = page.getByRole('button', { name: '認識内容・未保存の金額入力を消去' })
+  const clear = page.getByRole('button', { name: '認識内容・レシートから反映した金額を消去' })
   page.once('dialog', dialog => void dialog.dismiss())
   await clear.click()
   await expect(raw).toHaveValue('豆腐 98円')
