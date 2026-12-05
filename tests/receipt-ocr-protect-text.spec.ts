@@ -31,6 +31,12 @@ test('画像OCRを拒否した場合や読み取り中に変更したレシー�
   const raw=page.getByLabel('商品名と金額の認識テキスト')
   const read=page.getByRole('button',{name:'画像の文字を読み取る',exact:true})
   await page.getByLabel('レシート画像',{exact:true}).setInputFiles({name:'sample.png',mimeType:'image/png',buffer:Buffer.from([137,80,78,71,13,10,26,10])})
+  // The chosen image is already a draft, even before recognition starts.
+  for (const destination of ['冷蔵庫','次の週']) {
+    page.once('dialog',async dialog=>{expect(dialog.message()).toContain('未保存');await dialog.dismiss()})
+    await page.getByRole('button',{name:destination,exact:true}).click()
+    await expect(read).toBeEnabled()
+  }
   await raw.fill('編集中の豆腐 120円')
   const original=await raw.inputValue()
   let message=''
@@ -47,6 +53,9 @@ test('画像OCRを拒否した場合や読み取り中に変更したレシー�
   await read.click()
   await expect(page.getByText('文字認識中。端末や通信状況によって時間がかかります。')).toBeVisible()
   await waitForOcr()
+  page.once('dialog',async dialog=>{expect(dialog.message()).toContain('未保存');await dialog.dismiss()})
+  await page.getByRole('button',{name:'冷蔵庫',exact:true}).click()
+  await expect(page.getByText('文字認識中。端末や通信状況によって時間がかかります。')).toBeVisible()
   await raw.fill('読み取り中に追記した豆腐 150円')
   await finishOcr()
   await expect(page.getByRole('alert')).toContainText('入力を保持しました')
@@ -59,6 +68,12 @@ test('画像OCRを拒否した場合や読み取り中に変更したレシー�
   await finishOcr()
   await expect(raw).toHaveValue('豆腐 298円')
   await expect(read).toBeDisabled()
+  await raw.fill('')
+  await page.getByLabel('レシート画像',{exact:true}).setInputFiles({name:'sample.png',mimeType:'image/png',buffer:Buffer.from([137,80,78,71,13,10,26,10])})
+  await page.getByRole('button',{name:'画像の選択を解除',exact:true}).click()
+  await expect(read).toBeDisabled()
+  await page.getByRole('button',{name:'冷蔵庫',exact:true}).click()
+  await expect(page.getByRole('heading',{name:'冷蔵庫',exact:true})).toBeVisible()
 })
 
 test('空または商品候補のないレシートOCRを一度再試行し、入力文字は確認対象のまま',async({page})=>{

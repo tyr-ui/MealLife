@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { checkReceiptImage, hasReceiptCandidates, receiptImageAccept, recognizeReceiptImage } from '../domain/receiptImageOcr'
 
-export function ReceiptImageOcr({ getCurrentText, onText }: { getCurrentText: () => string; onText: (text: string) => void }) {
+export function ReceiptImageOcr({ getCurrentText, onText, onDraftChange }: { getCurrentText: () => string; onText: (text: string) => void; onDraftChange: (dirty: boolean) => void }) {
   const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
   const [issue, setIssue] = useState('')
   const controller = useRef<AbortController | null>(null)
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => () => controller.current?.abort(), [])
+  useEffect(() => { onDraftChange(Boolean(file || busy)) }, [file, busy, onDraftChange])
 
   async function recognize() {
     if (!file || controller.current) return
@@ -52,6 +53,7 @@ export function ReceiptImageOcr({ getCurrentText, onText }: { getCurrentText: ()
       catch (error) { setIssue(error instanceof Error ? error.message : '画像を確認してください。'); e.currentTarget.value = '' }
     }} /></label>
     <button type="button" disabled={!file || busy} onClick={() => void recognize()}>画像の文字を読み取る</button>
+    {file && !busy && <button type="button" onClick={() => { setFile(null); setIssue(''); if(input.current)input.current.value='' }}>画像の選択を解除</button>}
     {busy && <><p role="status">文字認識中。端末や通信状況によって時間がかかります。</p><button type="button" onClick={() => { controller.current?.abort(); setIssue('読み取りを中止しました。') }}>中止</button></>}
     {issue && <p role="alert">{issue}</p>}
     <p>認識後は下のテキストを確認・修正してから候補抽出してください。HEICや読み取り失敗時は従来のテキスト貼り付けを利用できます。</p>
