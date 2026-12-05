@@ -73,13 +73,14 @@ export function Home({ state, today, openPlan, openShopping, openStock, order }:
   return <>{normalizeOrder(order,Object.keys(homeSections) as HomeSection[]).map(key=>sections[key])}</>
 }
 
-export function Plan({ state, commit, today, week, cloudMember, date, meal, selectDate, selectMeal, shiftWeek, openShopping }: ScreenProps & {
+export function Plan({ state, commit, today, week, cloudMember, date, meal, selectDate, selectMeal, shiftWeek, openShopping, onRecipeDraftChange }: ScreenProps & {
   date: string
   meal: Meal
   selectDate: (date: string) => void
   selectMeal: (meal: Meal) => void
   shiftWeek: (delta: number) => void
   openShopping: () => void
+  onRecipeDraftChange: (dirty: boolean) => void
 }) {
   const slot = getSlot(state, date, meal)
   const recipe = resolveSlotRecipe(slot)
@@ -443,7 +444,7 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
       <UseUpPlanner state={state} today={today} commit={commit}/>
       <p className="muted">本人の外食・間食を含めた当日の記録と予定を足し、分かる範囲で設定上限を超える候補を除きます。外食記録のある当日はエネルギー・PFCの目標も考慮します。不明な栄養量は不足と断定しません。候補なしの場合も食事を抜く指示ではありません。設定値や食事制約を確認して手動で選択してください。週の栄養目標、在庫の期限・余り、概算価格、好み、時間、重複を見ながら料理を組み合わせます。</p>
     </section>
-    <ExternalRecipeDrafts state={state} commit={commit}/>
+    <ExternalRecipeDrafts state={state} commit={commit} onDraftChange={onRecipeDraftChange}/>
     {!cloudMember && <RecipeLibrary state={state} commit={commit} />}
   </>
 }

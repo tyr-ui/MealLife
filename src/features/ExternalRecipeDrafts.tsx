@@ -1,4 +1,4 @@
-import {useImperativeHandle,useRef,useState,type FormEvent,type Ref} from 'react'
+import {useEffect,useImperativeHandle,useRef,useState,type FormEvent,type Ref} from 'react'
 import {foodIds,foods,type FoodId} from '../domain/catalog'
 import {nutrientLabels} from '../domain/composition'
 import {externalRecipeDraftSchema,draftAmounts,draftNutrition,type ExternalRecipeDraft} from '../domain/externalRecipeDrafts'
@@ -8,7 +8,7 @@ import {IngredientPaste} from './IngredientPaste'
 import {StructuredRecipeImport} from './StructuredRecipeImport'
 
 type DraftStatus={dirty:boolean;busy:boolean}
-function DraftForm({initial,commit,done,suggestedTitle,status,removing}:{initial?:ExternalRecipeDraft;commit:ScreenProps['commit'];done:()=>void;suggestedTitle?:string;status:Ref<DraftStatus>;removing:boolean}){
+function DraftForm({initial,commit,done,suggestedTitle,status,removing,onDraftChange}:{initial?:ExternalRecipeDraft;commit:ScreenProps['commit'];done:()=>void;suggestedTitle?:string;status:Ref<DraftStatus>;removing:boolean;onDraftChange:(dirty:boolean)=>void}){
  const [rows,setRows]=useState<{food:FoodId|'';grams:string}[]>(initial?.ingredients.map(r=>({food:r.food,grams:String(r.grams)}))??[{food:'',grams:''}])
  const [title,setTitle]=useState(initial?.title??suggestedTitle??'')
  const [url,setUrl]=useState(initial?.url??'')
@@ -18,7 +18,11 @@ function DraftForm({initial,commit,done,suggestedTitle,status,removing}:{initial
  const [busy,setBusy]=useState(false)
  const fingerprint=JSON.stringify([title,url,sourceServings,rows])
  const baseline=useRef(fingerprint)
- const dirty=fingerprint!==baseline.current
+ const [ingredientDraft,setIngredientDraft]=useState(false)
+ const [jsonDraft,setJsonDraft]=useState(false)
+ const dirty=fingerprint!==baseline.current||ingredientDraft||jsonDraft
+ useEffect(()=>{onDraftChange(dirty)},[dirty,onDraftChange])
+ useEffect(()=>()=>onDraftChange(false),[onDraftChange])
  useImperativeHandle(status,()=>({dirty,busy}),[dirty,busy])
  function close(){
   if(!dirty||window.confirm('未保存のレシピ入力があります。破棄して閉じますか？'))done()
@@ -42,12 +46,12 @@ function DraftForm({initial,commit,done,suggestedTitle,status,removing}:{initial
   }finally{setBusy(false)}
  }
  return <form className="stacked-form" onSubmit={save}>
-  <StructuredRecipeImport apply={data=>{setTitle(data.title);setUrl(data.url);setSourceServings(data.servings);setRows([{food:'',grams:''}]);setImported(old=>({key:old.key+1,raw:data.ingredients}));setIssue('')}}/>
+  <StructuredRecipeImport onDraftChange={setJsonDraft} apply={data=>{setTitle(data.title);setUrl(data.url);setSourceServings(data.servings);setRows([{food:'',grams:''}]);setImported(old=>({key:old.key+1,raw:data.ingredients}));setIssue('')}}/>
   <label>参照料理名<input name="title" required maxLength={80} value={title} onChange={e=>setTitle(e.currentTarget.value)}/></label>
   <label>レシピの参照URL<input name="url" type="url" required maxLength={2048} value={url} onChange={e=>setUrl(e.currentTarget.value)}/></label>
   <label>元のレシピの人数<input name="servings" type="number" min={1} max={20} step={1} required value={sourceServings} onChange={e=>setSourceServings(e.currentTarget.value)}/></label>
   <p className="muted">元のレシピ全体の正味重量を入力してください。小さじ・個数・大さじ等は商品表示や実測でgに換算し、材料を推測で登録しないでください。登録済み食材のみ対象です。</p>
-  <IngredientPaste key={imported.key} initialRaw={imported.raw} apply={next=>{if(rows.some(r=>r.food||r.grams)&&!window.confirm('現在入力中の材料を、確認した材料一覧で置き換えますか？'))throw Error('反映を取り消しました。現在の材料は変更していません。');setRows(next);setIssue('')}}/>
+  <IngredientPaste key={imported.key} initialRaw={imported.raw} onDraftChange={setIngredientDraft} apply={next=>{if(rows.some(r=>r.food||r.grams)&&!window.confirm('現在入力中の材料を、確認した材料一覧で置き換えますか？'))throw Error('反映を取り消しました。現在の材料は変更していません。');setRows(next);setIssue('')}}/>
   {rows.map((row,i)=><fieldset key={i}><legend>材料 {i+1}</legend>
    <label>食材<select required value={row.food} onChange={e=>patch(i,{food:e.currentTarget.value as FoodId|''})}><option value="">食材を選ぶ</option>{foodIds().filter(id=>id===row.food||!rows.some(r=>r.food===id)).map(id=><option key={id} value={id}>{foods[id].name}</option>)}</select></label>
    {row.food&&<p className="muted">{foods[row.food].basis}</p>}
@@ -71,7 +75,7 @@ function Preview({draft}:{draft:ExternalRecipeDraft}){
  <p className="muted">未登録の材料・調味料は計算に含まれません。アレルギー・原材料は参照先と商品表示で確認してください。</p>
  </>
 }
-export function ExternalRecipeDrafts({state,commit}:Pick<ScreenProps,'state'|'commit'>){
+export function ExternalRecipeDrafts({state,commit,onDraftChange}:Pick<ScreenProps,'state'|'commit'>&{onDraftChange:(dirty:boolean)=>void}){
  const [editing,setEditing]=useState<'new'|ExternalRecipeDraft|null>(null)
  const drafts=state.externalRecipeDrafts??[]
  const [suggestedTitle,setSuggestedTitle]=useState('')
@@ -108,7 +112,7 @@ export function ExternalRecipeDrafts({state,commit}:Pick<ScreenProps,'state'|'co
  <p>参照先と確認済みの材料・重量を共有し、人数変更と栄養を試算します。保存後、献立画面の外部レシピ選択から利用できます。URLの内容は自動取得しません。</p>
  <ExternalRecipeSearch register={openNew}/>
  <button type="button" onClick={()=>openNew()}>＋ 参照レシピの材料を登録</button>
- {editing&&<DraftForm key={editing==='new'?'new-'+formKey:editing.id} suggestedTitle={suggestedTitle} initial={editing==='new'?undefined:editing} commit={commit} done={()=>setEditing(null)} status={status} removing={Boolean(editing!=='new'&&removing===editing.id)}/>}
+ {editing&&<DraftForm key={editing==='new'?'new-'+formKey:editing.id} suggestedTitle={suggestedTitle} initial={editing==='new'?undefined:editing} commit={commit} done={()=>setEditing(null)} status={status} onDraftChange={onDraftChange} removing={Boolean(editing!=='new'&&removing===editing.id)}/>}
  <p>{drafts.length} / 50件</p>
  {drafts.map(d=><details key={d.id}><summary>{d.title}</summary><p><a href={d.url} target="_blank" rel="noreferrer noopener">元のレシピを開く（{new URL(d.url).hostname}）</a> ／ 元の分量 {d.sourceServings}人分</p>
  <Preview draft={d}/>
