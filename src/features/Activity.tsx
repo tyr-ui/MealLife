@@ -1,22 +1,36 @@
-import {useState,type FormEvent} from 'react'
+import {useEffect,useState,type FormEvent} from 'react'
 import {activityKinds,activityLabels,activityDaySchema,activityTarget,type ActivityDay} from '../domain/activity'
 import {targetText} from '../domain/targets'
 import {addDays,formatDay} from '../domain/dates'
 import type {Member} from '../domain/state'
 import type {Commit} from '../data/useHousehold'
 import { HealthActivityImport } from './HealthActivityImport'
-export function Activity({member,today,week,commit}:{member:Member;today:string;week:string;commit:Commit}){
+const activityInput=(row?:ActivityDay)=>({kind:row?.kind??'usual',extra:String(row?.extraKcal??0)})
+export function Activity({member,today,week,commit,onDraftChange}:{member:Member;today:string;week:string;commit:Commit;onDraftChange:(dirty:boolean)=>void}){
  const [date,setDate]=useState(today)
- const [kind,setKind]=useState<ActivityDay['kind']>(()=>member.activityDays?.find(r=>r.date===today)?.kind??'usual')
- const [extra,setExtra]=useState(()=>String(member.activityDays?.find(r=>r.date===today)?.extraKcal??0))
+ const [baseline,setBaseline]=useState(()=>activityInput(member.activityDays?.find(r=>r.date===today)))
+ const [kind,setKind]=useState(baseline.kind)
+ const [extra,setExtra]=useState(baseline.extra)
+ const dirty=kind!==baseline.kind||extra!==baseline.extra
+ useEffect(()=>{onDraftChange(dirty)},[dirty,onDraftChange])
+ useEffect(()=>()=>onDraftChange(false),[onDraftChange])
  const [busy,setBusy]=useState(false)
  const [error,setError]=useState('')
  const rows=member.activityDays??[]
  const base=member.nutritionTargets?.kcal
  const canAdjust=!!base&&base.kind!=='max'
  const current=rows.find(r=>r.date===date)
- const selectDate=(day:string)=>{const row=rows.find(r=>r.date===day);setDate(day);setKind(row?.kind??'usual');setExtra(String(row?.extraKcal??0));setError('')}
- const selectRecord=(row:ActivityDay)=>{setDate(row.date);setKind(row.kind);setExtra(String(row.extraKcal));setError('')}
+ function openDate(day:string){
+  const input=activityInput(rows.find(r=>r.date===day))
+  setDate(day);setKind(input.kind);setExtra(input.extra);setBaseline(input);setError('')
+ }
+ function selectDate(day:string,reopen=false){
+  if(busy)return false
+  if(day===date&&!reopen)return true
+  if(dirty&&!window.confirm('未保存の活動入力があります。破棄して対象日を開きますか？'))return false
+  openDate(day)
+  return true
+ }
  async function write(row:ActivityDay|null){
   if(busy)return
   const previous=current
@@ -33,7 +47,10 @@ export function Activity({member,today,week,commit}:{member:Member;today:string;
     return {state:{...state,members:state.members.map(m=>m.id===member.id?{...m,activityDays:updated}:m)}}
    })
    if(!ok)setError('保存できませんでした。画面のエラーを確認してください。')
-   else if(!row){setKind('usual');setExtra('0')}
+   else{
+    const input=activityInput(row??undefined)
+    setKind(input.kind);setExtra(input.extra);setBaseline(input)
+   }
   }finally{setBusy(false)}
  }
  function submit(e:FormEvent<HTMLFormElement>){
@@ -49,10 +66,10 @@ export function Activity({member,today,week,commit}:{member:Member;today:string;
  <HealthActivityImport today={today} onDate={selectDate} target={base} goal={member.wellness?.goal??'unspecified'} onScenario={(day,value)=>{
   if(!canAdjust||busy)return
   if(!window.confirm('活動フォームの未保存入力を試算値で置き換えますか？ 保存は別操作です。'))return
-  selectDate(day);setExtra(String(value))
+  openDate(day);setExtra(String(value))
  }}/>
  <form className="stacked-form" onSubmit={submit}>
- <label>対象日<input type="date" required value={date} onChange={e=>selectDate(e.currentTarget.value)}/></label>
+ <label>対象日<input type="date" required value={date} onChange={e=>{if(!selectDate(e.currentTarget.value))e.currentTarget.value=date}}/></label>
  <label>活動区分<select value={kind} onChange={e=>setKind(e.currentTarget.value as ActivityDay['kind'])}>{activityKinds.map(k=><option key={k} value={k}>{activityLabels[k]}</option>)}</select></label>
  <label>通常日からの追加摂取目標（kcal）<input type="number" min={0} max={1000} step={1} required disabled={!canAdjust} value={canAdjust?extra:'0'} onChange={e=>setExtra(e.currentTarget.value)}/></label>
  <p>通常日の設定：{base?targetText(base,'kcal'):'未設定'} ／ 保存済みの日別目標：{adjusted?targetText(adjusted,'kcal'):'未設定'}</p>
@@ -61,6 +78,6 @@ export function Activity({member,today,week,commit}:{member:Member;today:string;
  </form>
  {error&&<p className="notice error" role="alert">{error}</p>}
  <p className="muted">週の活動記録（本人専用・最大365日）。共有献立の候補選択に反映しますが、記録自体は相手に共有しません。分量は自動変更しません。</p>
- {rows.filter(r=>r.date>=week&&r.date<=addDays(week,6)).map(r=><div key={r.date} className="button-row"><span>{formatDay(r.date)} {activityLabels[r.kind]} ／ 設定 +{r.extraKcal} kcal</span><button type="button" disabled={busy} onClick={()=>selectRecord(r)}>編集</button></div>)}
+ {rows.filter(r=>r.date>=week&&r.date<=addDays(week,6)).map(r=><div key={r.date} className="button-row"><span>{formatDay(r.date)} {activityLabels[r.kind]} ／ 設定 +{r.extraKcal} kcal</span><button type="button" disabled={busy} onClick={()=>selectDate(r.date,true)}>編集</button></div>)}
  </section>
 }
