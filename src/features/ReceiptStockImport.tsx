@@ -27,11 +27,28 @@ export function ReceiptStockImport({ candidates, reservedLines, state, commit, o
     event.preventDefault()
     if (writing.current) return
     setIssue('')
-    const fields = new FormData(event.currentTarget)
+    const form = event.currentTarget
+    const fields = new FormData(form)
     const selected = available.filter(c => fields.has('include-' + c.line))
     if (!selected.length || selected.length > 50 || !fields.has('reviewed')) {
       setIssue('登録対象1〜50件と確認欄を選択してください。')
       return
+    }
+    // Unselected rows may be unfinished or invalid. Only validate fields that
+    // are going to be registered; the domain still validates every saved row.
+    for (const c of selected) {
+      for (const name of ['food-', 'grams-', 'spent-']) {
+        const field = form.elements.namedItem(name + c.line)
+        if (!(field instanceof HTMLInputElement || field instanceof HTMLSelectElement) || !field.value.trim()) {
+          setIssue('選択した商品の食材・正味量・税込金額を入力してください。')
+          if (field instanceof HTMLElement) field.focus()
+          return
+        }
+        if (!field.reportValidity()) {
+          setIssue('選択した商品の正味量・税込金額を確認してください。')
+          return
+        }
+      }
     }
     const rows: ReceiptStockRow[] = selected.map(c => ({
       id: crypto.randomUUID(),
@@ -63,7 +80,10 @@ export function ReceiptStockImport({ candidates, reservedLines, state, commit, o
     <summary>レシートから今日の新規購入・在庫をまとめて登録</summary>
     <p>今日買った未登録の食材だけが対象です。すでに今日の購入履歴にある食材は既存履歴で確認してください。同じ食材の追加購入もこの機能では登録できません。</p>
     <p>レシートの金額は候補です。税込の実支払額と可食部の正味量を確認してください。期限・保存場所は登録後に冷蔵庫で確認してください。</p>
-    <form className="stacked-form" onSubmit={event => void save(event)}>
+    <form className="stacked-form" noValidate onChange={event => {
+      if (event.target instanceof HTMLInputElement && event.target.name === 'reviewed') return
+      setReviewed(false)
+    }} onSubmit={event => void save(event)}>
       <fieldset disabled={busy}>
         <legend>新規購入の確認（{today}）</legend>
         <label>購入先<select name="store"><option value="">未記録</option>{stores.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
