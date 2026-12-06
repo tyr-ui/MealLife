@@ -63,7 +63,7 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
   useEffect(()=>()=>onDraftChange(draftKey,false),[draftKey,onDraftChange])
   function clearOcr() {
     if ((imageDirty || ocrText.trim() || analysedText || candidates.length || hasReceiptAmountDrafts) &&
-        !window.confirm('認識内容とレシートから反映した未保存の金額を消去しますか？')) return
+        !window.confirm('認識内容とレシートから反映した未保存の金額を消去しますか？'+(newPurchaseDraftLines.size?' 新規購入の未保存入力（食材・数量・金額・選択状態）も消去します。':''))) return
     setImageReset(n=>n+1); setImageDirty(false)
     replaceOcrText(''); setAnalysedText(''); setCandidates([]); setNewPurchaseDraftLines(new Set()); setOcrIssue(''); clearReceiptAmountDrafts()
   }
@@ -77,7 +77,7 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
         return
       }
       if ((candidates.length || hasReceiptAmountDrafts) &&
-          !window.confirm('現在の認識候補とレシートから反映した未保存の金額を破棄し、新しい候補に置き換えますか？')) return
+          !window.confirm('現在の認識候補とレシートから反映した未保存の金額を破棄し、新しい候補に置き換えますか？'+(newPurchaseDraftLines.size?' 新規購入の未保存入力（食材・数量・金額・選択状態）も消去します。':''))) return
       setCandidates(parsed)
       setNewPurchaseDraftLines(new Set())
       clearReceiptAmountDrafts()
