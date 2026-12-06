@@ -40,11 +40,37 @@ export function Settings({ state, today, commit, revision, cloudMember, capacity
   useLayoutEffect(() => () => { restoreRequest.current += 1 }, [])
   const evidence = preferenceEvidence(state, today)
   const activeCount = state.members.filter((member) => member.active).length
-  const householdFormKey = JSON.stringify([state.settings, state.members.map(({ id, name, active }) => [id, name, active])])
-  useLayoutEffect(() => () => onHouseholdDraftChange(false), [householdFormKey, onHouseholdDraftChange])
+  const latestForm = {
+    key: JSON.stringify([state.settings, state.members.map(({ id, name, active }) => [id, name, active])]),
+    settings: state.settings,
+    activeMembers: state.members.filter(member => member.active),
+  }
+  const [draftBase, setDraftBase] = useState<typeof latestForm | null>(null)
+  const visibleForm = draftBase ?? latestForm
+  const changedElsewhere = draftBase !== null && draftBase.key !== latestForm.key
+  useLayoutEffect(() => () => onHouseholdDraftChange(false), [onHouseholdDraftChange])
+
+  function clearHouseholdDraft() {
+    setDraftBase(null)
+    onHouseholdDraftChange(false)
+  }
+
+  function checkHouseholdDraft(form: HTMLFormElement) {
+    if (hasHouseholdDraft(form)) {
+      setDraftBase(previous => previous ?? latestForm)
+      onHouseholdDraftChange(true)
+    } else clearHouseholdDraft()
+  }
+
+  function loadLatestHouseholdSettings() {
+    if (!window.confirm('入力中の世帯設定を破棄して最新の設定を読み込みますか？')) return
+    setIssue('')
+    clearHouseholdDraft()
+  }
 
   async function saveSettings(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (changedElsewhere) return
     setIssue('')
     const element = event.currentTarget
     const form = new FormData(element)
@@ -81,7 +107,7 @@ export function Settings({ state, today, commit, revision, cloudMember, capacity
     }
     if (await commit(() => ({ state: parsed.data }), revision)) {
       if (element.isConnected) element.reset()
-      onHouseholdDraftChange(false)
+      clearHouseholdDraft()
     }
   }
 
@@ -98,48 +124,52 @@ export function Settings({ state, today, commit, revision, cloudMember, capacity
     <header className="screen-title"><h1>設定</h1><p>世帯の食卓と端末内データ</p></header>
     <section className="panel">
       <h2>世帯と調理</h2>
-      <form className="stacked-form" key={householdFormKey}
-        onChange={(event) => onHouseholdDraftChange(hasHouseholdDraft(event.currentTarget))}
+      <form className="stacked-form" key={visibleForm.key}
+        onChange={(event) => checkHouseholdDraft(event.currentTarget)}
         onSubmit={(event) => void saveSettings(event)}>
-        <label>人数<select name="count" disabled={Boolean(cloudMember)} defaultValue={activeCount}>{memberIds.map((id, index) => <option key={id}>{index + 1}</option>)}</select></label>
-        {state.members.filter((member) => member.active).map((member, index) =>
+        {changedElsewhere && <div role="alert" className="notice">
+          <p>別の画面で世帯設定が更新されました。入力は残っていますが、このままでは保存できません。</p>
+          <button type="button" onClick={loadLatestHouseholdSettings}>最新の世帯設定を読み込む</button>
+        </div>}
+        <label>人数<select name="count" disabled={Boolean(cloudMember)} defaultValue={visibleForm.activeMembers.length}>{memberIds.map((id, index) => <option key={id}>{index + 1}</option>)}</select></label>
+        {visibleForm.activeMembers.map((member, index) =>
           <label key={member.id}>メンバー{index + 1}の表示名<input name={member.id} required maxLength={24} disabled={Boolean(cloudMember && cloudMember !== member.id)} defaultValue={member.name} /></label>)}
         <div className="two-columns">
-          <label>平日（分）<input type="number" name="weekday" min="1" max="240" required defaultValue={state.settings.weekdayMinutes} /></label>
-          <label>休日（分）<input type="number" name="weekend" min="1" max="240" required defaultValue={state.settings.weekendMinutes} /></label>
+          <label>平日（分）<input type="number" name="weekday" min="1" max="240" required defaultValue={visibleForm.settings.weekdayMinutes} /></label>
+          <label>休日（分）<input type="number" name="weekend" min="1" max="240" required defaultValue={visibleForm.settings.weekendMinutes} /></label>
         </div>
         <fieldset className="choices"><legend>使える器具</legend>
-          {tools.map((tool) => <label key={tool}><input type="checkbox" name={tool} defaultChecked={state.settings.tools.includes(tool)} />{tool}</label>)}
+          {tools.map((tool) => <label key={tool}><input type="checkbox" name={tool} defaultChecked={visibleForm.settings.tools.includes(tool)} />{tool}</label>)}
         </fieldset>
         <details>
           <summary>購入パック量を変更</summary>
           <p className="muted">可食部のgで入力すると、購入単位に反映されます。</p>
           <div className="two-columns">{foodIds().map((food) => <label key={food}>{foods[food].name}（g）
             <input type="number" name={'pack-' + food} min="1" max="1000000" step="1" placeholder={String(foods[food].pack)}
-              defaultValue={state.settings.packs[food]} />
+              defaultValue={visibleForm.settings.packs[food]} />
           </label>)}</div>
         </details>
         <details>
           <summary>献立提案で重視する項目</summary>
-          <label><input type="checkbox" name="adaptivePreference" defaultChecked={state.settings.adaptivePreference ?? false} />調理履歴と料理評価から未評価の料理の好みを推定する（世帯共通）</label>
+          <label><input type="checkbox" name="adaptivePreference" defaultChecked={visibleForm.settings.adaptivePreference ?? false} />調理履歴と料理評価から未評価の料理の好みを推定する（世帯共通）</label>
           <p className="muted">過去56日間の調理済み料理 {evidence.preparedCount}件、評価済み料理 {evidence.rated.length}種類。3種類以上の評価があり、共通食材のある評価済み料理が2種類以上の場合のみ推定します。明示的な評価・お気に入りを優先し、栄養上限や食事制約は変更しません。</p>
-          <label><input type="checkbox" name="adaptiveCookingTime" defaultChecked={state.settings.adaptiveCookingTime ?? false} />実際の調理時間から候補の順位を補正する（世帯共通）</label>
+          <label><input type="checkbox" name="adaptiveCookingTime" defaultChecked={visibleForm.settings.adaptiveCookingTime ?? false} />実際の調理時間から候補の順位を補正する（世帯共通）</label>
           <p className="muted">過去56日間の対象記録：{cookingTimeEvidence(state,today).count}件。同じ料理・組み合わせ・人前で3件以上の記録がある場合のみ補正します。設定済みの時間上限は変更しません。</p>
           <p className="muted">0〜100の重みを指定します。空欄は初期値です。アレルギー・器具・時間上限の条件は常に適用します。</p>
           <div className="two-columns">{scoreKeys.map((key, index) => <label key={key}>
             {['栄養', '価格', '好み', '在庫・期限', '調理時間', '多様性'][index]}
-            <input type="number" name={'weight-' + key} min="0" max="100" step="1" placeholder={String(scoreWeights[key])} defaultValue={state.settings.plannerWeights?.[key]} />
+            <input type="number" name={'weight-' + key} min="0" max="100" step="1" placeholder={String(scoreWeights[key])} defaultValue={visibleForm.settings.plannerWeights?.[key]} />
           </label>)}</div>
         </details>
         <details>
           <summary>献立用の概算価格を入力</summary>
           <p className="muted">可食部100 g当たりの税込円。比較できない候補があるときは価格による順位付けを行いません。</p>
           <div className="two-columns">{foodIds().map((food) => <label key={food}>{foods[food].name}（円/100 g）
-            <input type="number" name={'price-' + food} min="0" max="1000000" step="1" defaultValue={state.settings.estimatedPrices?.[food]} />
+            <input type="number" name={'price-' + food} min="0" max="1000000" step="1" defaultValue={visibleForm.settings.estimatedPrices?.[food]} />
           </label>)}</div>
         </details>
         {issue && <p role="alert">{issue}</p>}
-        <button type="submit" className="primary">世帯設定を保存</button>
+        <button type="submit" className="primary" disabled={changedElsewhere}>世帯設定を保存</button>
       </form>
     </section>
     <section className="panel"><details onToggle={event=>{if(event.currentTarget.open)setReviewOpened(true)}}><summary>献立提案の自己改善の検証（詳細設定）</summary>{reviewOpened&&<><PreferenceEvaluation state={state} today={today}/><WeeklyLearningComparison state={state} today={today}/><WeightReview state={state} today={today} commit={commit}/></>}</details></section>
