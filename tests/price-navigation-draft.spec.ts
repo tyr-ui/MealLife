@@ -9,12 +9,15 @@ test('店舗条件・販売価格・特売JSONを画面移動の破棄確認で�
   const name=page.getByLabel('店舗・ネットスーパー名')
   const shipping=page.getByLabel('送料（円）',{exact:true})
   const cancelNavigation=async()=>{
+    let confirmed=false
     page.once('dialog',async dialog=>{
+      confirmed=true
       expect(dialog.message()).toContain('未保存の店舗条件・販売価格・特売JSON')
       await dialog.dismiss()
     })
     await stock.click()
     await expect(page.getByRole('heading',{name:'買い物',exact:true})).toBeVisible()
+    expect(confirmed).toBe(true)
   }
   await name.fill('架空の店舗')
   await shipping.fill('350')
