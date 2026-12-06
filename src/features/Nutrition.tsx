@@ -19,7 +19,7 @@ function formatTotal(total: {value:number|null;missing:number}, key:Nutrient) {
   if(value===null)return 'データなし'
   return new Intl.NumberFormat('ja-JP',{maximumFractionDigits:2}).format(value)+' '+nutrientLabels[key][1]+(missing?'（一部）':'')
 }
-export function Nutrition({ state, week, today, cloudMember, commit, shiftWeek, showWeekControls, externalDirty, onExternalDirtyChange, activityDirty, onActivityDirtyChange }: ScreenProps & { shiftWeek: (days: number) => void; showWeekControls:boolean; externalDirty:boolean; onExternalDirtyChange:(dirty:boolean)=>void; activityDirty:boolean; onActivityDirtyChange:(dirty:boolean)=>void }) {
+export function Nutrition({ state, week, today, cloudMember, commit, shiftWeek, showWeekControls, externalDirty, onExternalDirtyChange, activityDirty, onActivityDirtyChange, wellnessDirty, onWellnessDirtyChange }: ScreenProps & { shiftWeek: (days: number) => void; showWeekControls:boolean; externalDirty:boolean; onExternalDirtyChange:(dirty:boolean)=>void; activityDirty:boolean; onActivityDirtyChange:(dirty:boolean)=>void; wellnessDirty:boolean; onWellnessDirtyChange:(dirty:boolean)=>void }) {
   const [person, setPerson] = useState('')
   const dirtyDrafts = useRef({ external: false, snack: false })
   const markExternalDraft = useCallback((dirty: boolean) => {
@@ -50,7 +50,7 @@ export function Nutrition({ state, week, today, cloudMember, commit, shiftWeek, 
         markExternalDraft(false)
         shiftWeek(delta)
       }} />}
-      <label>メンバー<select aria-label="メンバー" value={member.id} onChange={(event) => {const next=event.currentTarget.value;if(next===member.id)return;if((externalDirty||activityDirty)&&!window.confirm((externalDirty?'未保存の食事入力があります。':'未保存の活動入力があります。')+'破棄してメンバーを切り替えますか？')){event.currentTarget.value=member.id;return}dirtyDrafts.current={external:false,snack:false};onExternalDirtyChange(false);onActivityDirtyChange(false);setPerson(next)}}>
+      <label>メンバー<select aria-label="メンバー" value={member.id} onChange={(event) => {const next=event.currentTarget.value;if(next===member.id)return;if((externalDirty||activityDirty||wellnessDirty)&&!window.confirm((wellnessDirty?'未保存の体重・生活目標があります。':externalDirty?'未保存の食事入力があります。':'未保存の活動入力があります。')+'破棄してメンバーを切り替えますか？')){event.currentTarget.value=member.id;return}dirtyDrafts.current={external:false,snack:false};onExternalDirtyChange(false);onActivityDirtyChange(false);onWellnessDirtyChange(false);setPerson(next)}}>
         {members.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label>
       <h3>{formatDay(focus,true)}のエネルギー・PFC</h3>
@@ -75,7 +75,7 @@ export function Nutrition({ state, week, today, cloudMember, commit, shiftWeek, 
       <StockSnack key={'stock-snack-'+member.id} state={state} member={member} today={today} commit={commit} onDraftChange={markSnackDraft} />
       <ExternalMeals key={member.id+':'+week} member={member} today={today} week={week} commit={commit} onDraftChange={markExternalDraft} />
       <Activity key={'activity-'+member.id} member={member} today={today} week={week} commit={commit} onDraftChange={onActivityDirtyChange}/>
-      <WellnessSettings key={'wellness-'+member.id} member={member} today={today} commit={commit}/>
+      <WellnessSettings key={'wellness-'+member.id} member={member} today={today} commit={commit} onDraftChange={onWellnessDirtyChange}/>
       <NutritionTrendReview state={state} member={member} today={today} />
       <h3>通常日1日当たりの設定目標</h3>
       {targetNutrients.some((key) => member.nutritionTargets?.[key]) ? <ul>
