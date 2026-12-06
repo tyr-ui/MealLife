@@ -250,7 +250,9 @@ function LotForm({ initial, packs, commit, done, cancel, dirty, stale, onDirtyCh
       const next = foodIds().find((food) => food === event.currentTarget.value)
       if (next && next!==foodId) {
         const enteredQuantity=Boolean(quantityInput.current?.value)&&!(unit==='g'&&packPreset.current)
-        if((enteredQuantity||measuredInput.current?.checked)&&!window.confirm('食材を変更すると、現在の数量と実測の印を消去します。食材を変更しますか？')){
+        const enteredConversion=Boolean(conversionInput.current?.value)
+        const hiddenDraft=Object.entries(unitDrafts.current).some(([key,value])=>key!==unit&&Boolean(value.conversion||(value.quantity&&!(key==='g'&&packPreset.current))))
+        if((enteredQuantity||enteredConversion||hiddenDraft||measuredInput.current?.checked)&&!window.confirm('食材を変更すると、別の単位に保持した入力を含む数量・換算値と実測の印を消去します。食材を変更しますか？')){
           event.currentTarget.value=foodId
           return
         }
