@@ -73,11 +73,12 @@ export function Home({ state, today, openPlan, openShopping, openStock, order }:
   return <>{normalizeOrder(order,Object.keys(homeSections) as HomeSection[]).map(key=>sections[key])}</>
 }
 
-export function Plan({ state, commit, today, week, cloudMember, date, meal, selectSlot, openShopping, onRecipeDraftChange, onRecipeReferenceDraftChange, onExternalPlanDraftChange }: ScreenProps & {
+export function Plan({ state, commit, today, week, cloudMember, date, meal, showWeekControls, selectSlot, openShopping, onRecipeDraftChange, onRecipeReferenceDraftChange, onExternalPlanDraftChange }: ScreenProps & {
   date: string
   meal: Meal
   selectSlot: (date: string, meal: Meal) => boolean
   openShopping: () => void
+  showWeekControls: boolean
   onRecipeDraftChange: (dirty: boolean) => void
   onRecipeReferenceDraftChange: (dirty: boolean) => void
   onExternalPlanDraftChange: (dirty: boolean) => void
@@ -163,8 +164,8 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, sele
   return <>
     <header className="screen-title"><h1>献立</h1><p>自宅で食べる人と、料理を決める</p></header>
     <section className="panel">
-      <WeekNavigation week={week} shiftWeek={delta=>selectSlot(addDays(date,delta),meal)} />
-      {date!==today&&<button type="button" onClick={()=>selectSlot(today,meal)}>今日に戻る</button>}
+      {showWeekControls && <WeekNavigation week={week} shiftWeek={delta=>selectSlot(addDays(date,delta),meal)} />}
+      {showWeekControls&&date!==today&&<button type="button" onClick={()=>selectSlot(today,meal)}>今日に戻る</button>}
       <div className="day-picker" role="group" aria-label="献立の日付">
         {weekDates(week).map((day) => <button key={day} type="button" onClick={() => selectSlot(day,meal)}
           aria-pressed={day === date} aria-label={formatDay(day, true)} aria-current={day === today ? 'date' : undefined}>

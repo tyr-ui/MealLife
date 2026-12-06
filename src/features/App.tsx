@@ -132,7 +132,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
   const shiftWeek = (delta: number) => setDate((previous) => addDays(previous, delta))
   const context = saved && { state: saved.state, commit, today, week, cloudMember }
   const sharedReadOnly = Boolean(cloudMember && (offline || !cloudConnected))
-  const cachedWeekTitle = sharedReadOnly ? (screen === 'shopping' ? '買い物リスト' : screen === 'nutrition' ? '栄養記録' : null) : null
+  const cachedWeekTitle = sharedReadOnly ? (screen === 'shopping' ? '買い物リスト' : screen === 'nutrition' ? '栄養記録' : screen === 'plan' ? '献立' : null) : null
   return <>
     <header className="app-header">
       <div className="app-header-inner">
@@ -159,14 +159,14 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
         <p className="muted">最後に同期した{cachedWeekTitle}の表示週を切り替えられます。最新の変更は接続後に反映されます。</p>
         {dirtyMessage && <p role="status">未保存の入力を保持しています。週を切り替えるには接続の回復をお待ちください。</p>}
         <WeekNavigation week={week} shiftWeek={shiftWeek} disabled={busy || Boolean(dirtyMessage)} />
-        {week !== weekStarting(today) && <button type="button" disabled={busy || Boolean(dirtyMessage)} onClick={()=>setDate(today)}>今週に戻る</button>}
+        {(screen === 'plan' ? date !== today : week !== weekStarting(today)) && <button type="button" disabled={busy || Boolean(dirtyMessage)} onClick={()=>setDate(today)}>{screen === 'plan' ? '今日に戻る' : '今週に戻る'}</button>}
       </section>}
       {context && <fieldset className="screen-content" disabled={busy || sharedReadOnly}>
         {screen === 'home' && <Home {...context} order={layout.home} openPlan={openPlan} openStock={() => navigate('stock')} openShopping={() => {
           setDate(today)
           navigate('shopping',true)
         }} />}
-        {screen === 'plan' && <Plan {...context} date={date} meal={meal} selectSlot={selectPlanSlot} onRecipeDraftChange={setRecipeDirty} onRecipeReferenceDraftChange={setRecipeReferenceDirty} onExternalPlanDraftChange={setExternalPlanDirty} openShopping={()=>navigate('shopping')} />}
+        {screen === 'plan' && <Plan {...context} date={date} meal={meal} showWeekControls={!cachedWeekTitle} selectSlot={selectPlanSlot} onRecipeDraftChange={setRecipeDirty} onRecipeReferenceDraftChange={setRecipeReferenceDirty} onExternalPlanDraftChange={setExternalPlanDirty} openShopping={()=>navigate('shopping')} />}
         {screen === 'shopping' && <Shopping {...context} shiftWeek={shiftWeek} showWeekControls={!cachedWeekTitle} onPurchaseDirtyChange={setShoppingDirty} onPricingDirtyChange={setPricingDirty} />}
         {screen === 'stock' && <Stock {...context} dirty={stockDirty} onDirtyChange={setStockDirty} />}
         {screen === 'nutrition' && <Nutrition {...context} shiftWeek={shiftWeek} showWeekControls={!cachedWeekTitle} externalDirty={externalDirty} onExternalDirtyChange={setExternalDirty} activityDirty={activityDirty} onActivityDirtyChange={setActivityDirty} />}
