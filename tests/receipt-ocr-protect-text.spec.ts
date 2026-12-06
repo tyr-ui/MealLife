@@ -31,6 +31,7 @@ test('画像OCRを拒否した場合や読み取り中に変更したレシー�
   const raw=page.getByLabel('商品名と金額の認識テキスト')
   const read=page.getByRole('button',{name:'画像の文字を読み取る',exact:true})
   await page.getByLabel('レシート画像',{exact:true}).setInputFiles({name:'sample.png',mimeType:'image/png',buffer:Buffer.from([137,80,78,71,13,10,26,10])})
+  await expect(read).toBeEnabled()
   // The chosen image is already a draft, even before recognition starts.
   for (const destination of ['冷蔵庫','次の週']) {
     page.once('dialog',async dialog=>{expect(dialog.message()).toContain('未保存');await dialog.dismiss()})
@@ -114,8 +115,8 @@ test('空または商品候補のないレシートOCRを一度再試行し、�
  const fake={name:'sample.png',mimeType:'application/octet-stream',buffer:Buffer.from([137,80,78,71,13,10,26,10])}
  const passes=()=>page.evaluate(()=>Reflect.get(window,'receiptPasses'))
  await image.setInputFiles({name:'fake.png',mimeType:'image/png',buffer:Buffer.from('%PDF')})
- await read.click()
  await expect(page.getByRole('alert')).toContainText('JPEG・PNG・WebP画像を選んでください')
+ await expect(read).toBeDisabled()
  expect(await passes()).toEqual([])
  await image.setInputFiles(fake)
  await read.click()
@@ -136,6 +137,14 @@ test('空または商品候補のないレシートOCRを一度再試行し、�
  await expect(read).toBeEnabled()
  expect(await image.evaluate(el=>(el as HTMLInputElement).files?.length)).toBe(1)
  expect(await passes()).toEqual([[1,'default'],[1,'11'],[2,'default'],[3,'default'],[3,'11']])
+ await image.setInputFiles({name:'fake.png',mimeType:'image/png',buffer:Buffer.from('%PDF')})
+ await expect(page.getByRole('alert')).toContainText('以前の画像は保持しました')
+ await expect(page.getByText('読み取り対象の画像：sample.png',{exact:true})).toBeVisible()
+ await expect(read).toBeEnabled()
+ page.once('dialog',async dialog=>{expect(dialog.message()).toContain('選択中の画像を破棄');await dialog.dismiss()})
+ await image.setInputFiles({...fake,name:'replacement.png'})
+ await expect(read).toBeEnabled()
+ await expect(page.getByText('読み取り対象の画像：sample.png',{exact:true})).toBeVisible()
  await read.click()
  await expect(raw).toHaveValue('豆腐 298円')
  await expect(read).toBeDisabled()
