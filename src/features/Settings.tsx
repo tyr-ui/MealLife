@@ -14,7 +14,22 @@ import { HistoryPartitionReview } from './HistoryPartitionReview'
 import type { storageCapacity } from '../data/storageCapacity'
 import type { ScreenProps } from './context'
 
-export function Settings({ state, today, commit, revision, cloudMember, capacity,dailyCutoff,archiveTrial }: ScreenProps & { revision: number; capacity: ReturnType<typeof storageCapacity>; dailyCutoff?:string; archiveTrial?:boolean }) {
+function hasHouseholdDraft(form: HTMLFormElement) {
+  return Array.from(form.elements).some(control => {
+    if (control.matches(':disabled')) return false
+    if (control instanceof HTMLInputElement) {
+      if (control.type === 'checkbox') return control.checked !== control.defaultChecked
+      return control.validity.badInput || control.value !== control.defaultValue
+    }
+    if (control instanceof HTMLSelectElement) {
+      const initialOption = Array.from(control.options).find(option => option.defaultSelected) ?? control.options[0]
+      return control.value !== initialOption?.value
+    }
+    return false
+  })
+}
+
+export function Settings({ state, today, commit, revision, cloudMember, capacity,dailyCutoff,archiveTrial,onHouseholdDraftChange }: ScreenProps & { onHouseholdDraftChange: (dirty: boolean) => void; revision: number; capacity: ReturnType<typeof storageCapacity>; dailyCutoff?:string; archiveTrial?:boolean }) {
   const [issue, setIssue] = useState('')
   const [backupIssue, setBackupIssue] = useState('')
   const [backupCheck, setBackupCheck] = useState('')
@@ -25,11 +40,14 @@ export function Settings({ state, today, commit, revision, cloudMember, capacity
   useLayoutEffect(() => () => { restoreRequest.current += 1 }, [])
   const evidence = preferenceEvidence(state, today)
   const activeCount = state.members.filter((member) => member.active).length
+  const householdFormKey = JSON.stringify([state.settings, state.members.map(({ id, name, active }) => [id, name, active])])
+  useLayoutEffect(() => () => onHouseholdDraftChange(false), [householdFormKey, onHouseholdDraftChange])
 
   async function saveSettings(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setIssue('')
-    const form = new FormData(event.currentTarget)
+    const element = event.currentTarget
+    const form = new FormData(element)
     const count = cloudMember ? 2 : Number(form.get('count'))
     const updatedMembers = memberIds.flatMap((id, index) => {
       const previous = state.members.find((member) => member.id === id)
@@ -61,7 +79,10 @@ export function Settings({ state, today, commit, revision, cloudMember, capacity
       setIssue('名前は1〜24文字、人数・時間・パック量は表示の範囲で入力してください。')
       return
     }
-    await commit(() => ({ state: parsed.data }), revision)
+    if (await commit(() => ({ state: parsed.data }), revision)) {
+      if (element.isConnected) element.reset()
+      onHouseholdDraftChange(false)
+    }
   }
 
   function setFood(id: string, food: FoodId, excluded: boolean) {
@@ -77,7 +98,8 @@ export function Settings({ state, today, commit, revision, cloudMember, capacity
     <header className="screen-title"><h1>設定</h1><p>世帯の食卓と端末内データ</p></header>
     <section className="panel">
       <h2>世帯と調理</h2>
-      <form className="stacked-form" key={JSON.stringify([state.settings, state.members.map(({ id, name, active }) => [id, name, active])])}
+      <form className="stacked-form" key={householdFormKey}
+        onChange={(event) => onHouseholdDraftChange(hasHouseholdDraft(event.currentTarget))}
         onSubmit={(event) => void saveSettings(event)}>
         <label>人数<select name="count" disabled={Boolean(cloudMember)} defaultValue={activeCount}>{memberIds.map((id, index) => <option key={id}>{index + 1}</option>)}</select></label>
         {state.members.filter((member) => member.active).map((member, index) =>
