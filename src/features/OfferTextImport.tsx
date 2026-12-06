@@ -1,14 +1,19 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { offerTextToJson } from '../domain/offerText'
 
-type Props = { storeId: string; today: string; onText: (text: string) => boolean }
+type Props = { storeId: string; today: string; onText: (text: string) => boolean; onDraftChange: (dirty: boolean) => void }
 
-export function OfferTextImport({ storeId, today, onText }: Props) {
+export function OfferTextImport({ storeId, today, onText, onDraftChange }: Props) {
   const [raw, setRaw] = useState('')
   const [until, setUntil] = useState(today)
   const [source, setSource] = useState('')
   const [issue, setIssue] = useState('')
   const [allowed, setAllowed] = useState(false)
+  const [converted,setConverted]=useState('')
+  const signature=JSON.stringify([raw,until,source])
+  const dirty=Boolean(raw.trim()||source.trim())&&signature!==converted
+  useEffect(()=>{onDraftChange(dirty)},[dirty,onDraftChange])
+  useEffect(()=>()=>onDraftChange(false),[onDraftChange])
   return <details>
     <summary>メール・公式ページの商品情報をテキストで取り込む</summary>
     <p>利用許可のある情報をコピーし、1商品1行の形式に整えてください。メールやサイトに自動接続する機能ではありません。</p>
@@ -20,7 +25,9 @@ export function OfferTextImport({ storeId, today, onText }: Props) {
     <button type="button" disabled={!storeId || !raw.trim() || !until || !source.trim() || !allowed} onClick={() => {
       try {
         const text = offerTextToJson(raw, storeId, today, until, source)
-        setIssue(onText(text)
+        const applied=onText(text)
+        if(applied)setConverted(signature)
+        setIssue(applied
           ? 'JSON入力欄へ反映しました。取込内容を確認してください。'
           : '入力済みのJSONを残しました。変換結果は反映していません。')
       } catch (e) {
