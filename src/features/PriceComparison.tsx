@@ -57,7 +57,9 @@ export function PriceComparison({ state, commit, week, today, needs, future, onP
   const [feedStore, setFeedStore] = useState('')
   const [feedText, setFeedText] = useState('')
   const currentFeedText = useRef('')
-  const hasDraft=storeHasDraft||offerHasDraft||Boolean(feedText.trim())
+  const [textSourceDirty,setTextSourceDirty]=useState(false)
+  const [urlSourceDirty,setUrlSourceDirty]=useState(false)
+  const hasDraft=storeHasDraft||offerHasDraft||textSourceDirty||urlSourceDirty||Boolean(feedText.trim())
   useEffect(()=>{onPricingDirtyChange(hasDraft)},[hasDraft,onPricingDirtyChange])
   const [feedPreview, setFeedPreview] = useState<Offer[]>([])
   const [feedReviewed, setFeedReviewed] = useState(false)
@@ -337,12 +339,17 @@ export function PriceComparison({ state, commit, week, today, needs, future, onP
     <details>
       <summary>許諾済みの特売価格データを一括取込</summary>
       <p>利用許可のあるJSONのみ。店舗別の税込価格・可食部・期限・在庫条件を確認してください。自動収集は行いません。</p>
-      <label>対象店舗<select value={feedStore} onChange={e => { setFeedStore(e.currentTarget.value); resetFeedPreview() }}>
+      <label>対象店舗<select value={feedStore} onChange={e => {
+        const next=e.currentTarget.value
+        if(next===feedStore)return
+        if((textSourceDirty||urlSourceDirty)&&!window.confirm('未変換の商品情報・取得URLがあります。破棄して対象店舗を切り替えますか？'))return
+        setTextSourceDirty(false);setUrlSourceDirty(false);setFeedStore(next);resetFeedPreview()
+      }}>
         <option value="">選択する</option>
         {stores.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
       </select></label>
-      {feedStore && <OfferFeedUrl key={feedStore} onText={applyImportedFeed} />}
-      {feedStore && <OfferTextImport key={feedStore + today} storeId={feedStore} today={today} onText={applyImportedFeed} />}
+      {feedStore && <OfferFeedUrl key={feedStore} onText={applyImportedFeed} onDraftChange={setUrlSourceDirty} />}
+      {feedStore && <OfferTextImport key={feedStore} storeId={feedStore} today={today} onText={applyImportedFeed} onDraftChange={setTextSourceDirty} />}
       <label>JSONデータ<textarea rows={5} maxLength={100000} value={feedText} onChange={e => replaceFeedText(e.currentTarget.value)} /></label>
       <details><summary>形式と食材IDを確認</summary>
         <pre>{JSON.stringify([{ foodId: 'tofu', packGrams: 150, price: 98, available: true, checkedOn: today, until: today, source: 'https://example.com/' }], null, 2)}</pre>
