@@ -6,9 +6,11 @@ export function RecipeLibrary({ state, commit, onDraftChange }: Pick<ScreenProps
   const [issue, setIssue] = useState('')
   const [saving, setSaving] = useState(false)
   const writing = useRef(false)
+  const generation = useRef(0)
   const references = state.recipeLinks ?? []
 
   useEffect(() => () => onDraftChange(false), [onDraftChange])
+  useEffect(() => () => { generation.current++ }, [])
 
   function checkDraft(form: HTMLFormElement) {
     const fields = new FormData(form)
@@ -23,10 +25,12 @@ export function RecipeLibrary({ state, commit, onDraftChange }: Pick<ScreenProps
     const form = event.currentTarget
     const fields = new FormData(form)
     const file = fields.get('image')
+    const attempt = ++generation.current
     writing.current = true
     setSaving(true)
     try {
       const image = file instanceof File && file.size ? await readRecipeImage(file) : undefined
+      if (generation.current !== attempt) return
       const result = recipeLinkSchema.safeParse({
         id: crypto.randomUUID(), title: fields.get('title'), url: fields.get('url'), image,
       })
@@ -38,15 +42,17 @@ export function RecipeLibrary({ state, commit, onDraftChange }: Pick<ScreenProps
         if (links.length >= 30) throw new Error('参照レシピは30件まで登録できます。')
         return { state: { ...latest, recipeLinks: [...links, link] }, message: 'レシピの参照先を保存しました。' }
       })
-      if (saved) {
+      if (saved && generation.current === attempt) {
         form.reset()
         onDraftChange(false)
       }
     } catch (error) {
-      setIssue(error instanceof Error ? error.message : '参照先を保存できませんでした。')
+      if (generation.current === attempt) setIssue(error instanceof Error ? error.message : '参照先を保存できませんでした。')
     } finally {
-      writing.current = false
-      setSaving(false)
+      if (generation.current === attempt) {
+        writing.current = false
+        setSaving(false)
+      }
     }
   }
 
