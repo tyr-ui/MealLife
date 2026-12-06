@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { allergens, foodIds, foods, tools, type FoodId } from '../domain/catalog'
 import { defaultState, memberIds, newMember, stateSchema, toggleAllergen } from '../domain/state'
 import { exportBackup, loadBackup } from '../import/backup'
@@ -20,6 +20,9 @@ export function Settings({ state, today, commit, revision, cloudMember, capacity
   const [backupCheck, setBackupCheck] = useState('')
   const [checkingBackup, setCheckingBackup] = useState(false)
   const [reviewOpened, setReviewOpened] = useState(false)
+  const [readingRestore, setReadingRestore] = useState(false)
+  const restoreRequest = useRef(0)
+  useLayoutEffect(() => () => { restoreRequest.current += 1 }, [])
   const evidence = preferenceEvidence(state, today)
   const activeCount = state.members.filter((member) => member.active).length
 
@@ -174,17 +177,23 @@ export function Settings({ state, today, commit, revision, cloudMember, capacity
           const chosen = event.currentTarget.files?.[0]
           event.currentTarget.value = ''
           if (!chosen) return
+          const request = ++restoreRequest.current
           setBackupIssue('')
+          setReadingRestore(true)
           try {
             const restored = await loadBackup(chosen)
+            if (request !== restoreRequest.current) return
             if (window.confirm(`現在のデータを置き換えますか？ 復元ファイルに予定が ${restored.slots.length} 件、在庫ロットが ${restored.lots.length} 件あります。`)) {
               await commit(() => ({ state: restored, message: 'データを復元しました。' }), revision)
             }
           } catch (error) {
-            setBackupIssue(error instanceof Error ? error.message : '復元できませんでした。')
+            if (request === restoreRequest.current) setBackupIssue(error instanceof Error ? error.message : '復元できませんでした。')
+          } finally {
+            if (request === restoreRequest.current) setReadingRestore(false)
           }
         }} />
       </label>
+      {readingRestore && <p role="status">復元ファイルを確認中…</p>}
       {backupIssue && <p role="alert">{backupIssue}</p>}
       <button type="button" className="danger" onClick={() => {
         if (window.confirm('この端末のMealLifeのデータを削除して初期化しますか？')) {
