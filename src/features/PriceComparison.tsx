@@ -59,6 +59,7 @@ export function PriceComparison({ state, commit, week, today, needs, future, onP
   const currentFeedText = useRef('')
   const [textSourceDirty,setTextSourceDirty]=useState(false)
   const [urlSourceDirty,setUrlSourceDirty]=useState(false)
+  const [feedLoading,setFeedLoading]=useState(false)
   const hasDraft=storeHasDraft||offerHasDraft||textSourceDirty||urlSourceDirty||Boolean(feedText.trim())
   useEffect(()=>{onPricingDirtyChange(hasDraft)},[hasDraft,onPricingDirtyChange])
   const [feedPreview, setFeedPreview] = useState<Offer[]>([])
@@ -198,7 +199,7 @@ export function PriceComparison({ state, commit, week, today, needs, future, onP
   }
 
   async function saveFeed() {
-    if (!feedReviewed || !feedPreview.length) return
+    if (feedLoading || !feedReviewed || !feedPreview.length) return
     setIssue('')
     const saved = await commit(latest => {
       if (!(latest.stores ?? []).some(s => s.id === feedStore)) throw new Error('対象店舗が存在しません。')
@@ -348,7 +349,7 @@ export function PriceComparison({ state, commit, week, today, needs, future, onP
         <option value="">選択する</option>
         {stores.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
       </select></label>
-      {feedStore && <OfferFeedUrl key={'url:'+feedStore} onText={applyImportedFeed} onDraftChange={setUrlSourceDirty} />}
+      {feedStore && <OfferFeedUrl key={'url:'+feedStore} onText={applyImportedFeed} onDraftChange={setUrlSourceDirty} onLoadingChange={setFeedLoading} />}
       {feedStore && <OfferTextImport key={'text:'+feedStore} storeId={feedStore} today={today} onText={applyImportedFeed} onDraftChange={setTextSourceDirty} />}
       <label>JSONデータ<textarea rows={5} maxLength={100000} value={feedText} onChange={e => replaceFeedText(e.currentTarget.value)} /></label>
       <details><summary>形式と食材IDを確認</summary>
@@ -361,7 +362,8 @@ export function PriceComparison({ state, commit, week, today, needs, future, onP
         <ul>{feedPreview.map(o => <li key={o.id}>{foods[o.foodId].name} {o.packGrams} g／{money(o.price)}（{o.available ? '購入可能' : '購入不可'}、確認日 {o.checkedOn}、期限 {o.until}） {o.source && <a href={o.source} target="_blank" rel="noreferrer">出典</a>}</li>)}</ul>
         <label className="check"><input type="checkbox" checked={feedReviewed} onChange={e => setFeedReviewed(e.currentTarget.checked)} />利用許可・対象店舗・販売条件を確認した</label>
         <label className="check"><input type="checkbox" checked={feedConfirmed} onChange={e => setFeedConfirmed(e.currentTarget.checked)} />全件の価格を確認済みとして登録する（未選択は推定）</label>
-        <button type="button" disabled={!feedReviewed} onClick={() => void saveFeed()}>確認した価格を一括保存</button>
+        {feedLoading && <p role="status">JSONを取得中です。取得が終了してから一括保存してください。</p>}
+        <button type="button" disabled={feedLoading||!feedReviewed} onClick={() => void saveFeed()}>確認した価格を一括保存</button>
       </>}
     </details>
     {issue && <p role="alert">{issue}</p>}
