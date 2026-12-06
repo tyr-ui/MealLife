@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { fetchOfferFeed } from '../domain/offerFeedUrl'
 
-export function OfferFeedUrl({ onText, onDraftChange }: { onText: (text: string) => boolean; onDraftChange: (dirty: boolean) => void }) {
+export function OfferFeedUrl({ onText, onDraftChange, onLoadingChange }: { onText: (text: string) => boolean; onDraftChange: (dirty: boolean) => void; onLoadingChange: (loading: boolean) => void }) {
   const [url, setUrl] = useState('')
   const [allowed, setAllowed] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -11,13 +11,13 @@ export function OfferFeedUrl({ onText, onDraftChange }: { onText: (text: string)
   useEffect(()=>{onDraftChange(dirty)},[dirty,onDraftChange])
   useEffect(()=>()=>onDraftChange(false),[onDraftChange])
   const controller = useRef<AbortController | null>(null)
-  useEffect(() => () => controller.current?.abort(), [])
+  useEffect(() => () => { controller.current?.abort(); controller.current = null; onLoadingChange(false) }, [onLoadingChange])
 
   async function load() {
     if (!allowed || !url.trim() || controller.current) return
     const task = new AbortController()
     controller.current = task
-    setBusy(true); setIssue('')
+    setBusy(true); onLoadingChange(true); setIssue('')
     try {
       const text = await fetchOfferFeed(url, task.signal)
       if (!task.signal.aborted) {
@@ -32,7 +32,7 @@ export function OfferFeedUrl({ onText, onDraftChange }: { onText: (text: string)
     } finally {
       if (controller.current === task) {
         controller.current = null
-        setBusy(false)
+        setBusy(false); onLoadingChange(false)
       }
     }
   }
