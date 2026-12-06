@@ -336,7 +336,7 @@ export function Stock({ state, commit, today, dirty, onDirtyChange }: ScreenProp
   const query = search.normalize('NFKC').replace(/[\s・]/g, '')
   const lots = state.lots.filter((lot) => (showEmpty || lot.grams !== 0) &&
     (query ? foodNameMatches(lot.foodId,query) : lot.location === location))
-  const forecast=expiryForecast(state,today)
+  const forecast=useMemo(()=>expiryForecast(state,today),[state,today])
   const atRisk=forecast.filter(r=>!r.passed&&(r.left===null||r.left>0))
   return <>
     <header className="screen-title"><h1>冷蔵庫</h1><p>食材を保存場所とロットで管理</p></header>
