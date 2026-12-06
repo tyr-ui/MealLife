@@ -19,7 +19,7 @@ function formatTotal(total: {value:number|null;missing:number}, key:Nutrient) {
   if(value===null)return 'データなし'
   return new Intl.NumberFormat('ja-JP',{maximumFractionDigits:2}).format(value)+' '+nutrientLabels[key][1]+(missing?'（一部）':'')
 }
-export function Nutrition({ state, week, today, cloudMember, commit, shiftWeek, externalDirty, onExternalDirtyChange, activityDirty, onActivityDirtyChange }: ScreenProps & { shiftWeek: (days: number) => void; externalDirty:boolean; onExternalDirtyChange:(dirty:boolean)=>void; activityDirty:boolean; onActivityDirtyChange:(dirty:boolean)=>void }) {
+export function Nutrition({ state, week, today, cloudMember, commit, shiftWeek, showWeekControls, externalDirty, onExternalDirtyChange, activityDirty, onActivityDirtyChange }: ScreenProps & { shiftWeek: (days: number) => void; showWeekControls:boolean; externalDirty:boolean; onExternalDirtyChange:(dirty:boolean)=>void; activityDirty:boolean; onActivityDirtyChange:(dirty:boolean)=>void }) {
   const [person, setPerson] = useState('')
   const dirtyDrafts = useRef({ external: false, snack: false })
   const markExternalDraft = useCallback((dirty: boolean) => {
@@ -45,11 +45,11 @@ export function Nutrition({ state, week, today, cloudMember, commit, shiftWeek, 
   return <>
     <header className="screen-title"><h1>栄養</h1><p>メンバーごとの週間記録</p></header>
     <section className="panel">
-      <WeekNavigation week={week} shiftWeek={delta=>{
+      {showWeekControls && <WeekNavigation week={week} shiftWeek={delta=>{
         if(dirtyDrafts.current.external&&!window.confirm('未保存の外食・間食入力があります。破棄して週を切り替えますか？'))return
         markExternalDraft(false)
         shiftWeek(delta)
-      }} />
+      }} />}
       <label>メンバー<select aria-label="メンバー" value={member.id} onChange={(event) => {const next=event.currentTarget.value;if(next===member.id)return;if((externalDirty||activityDirty)&&!window.confirm((externalDirty?'未保存の食事入力があります。':'未保存の活動入力があります。')+'破棄してメンバーを切り替えますか？')){event.currentTarget.value=member.id;return}dirtyDrafts.current={external:false,snack:false};onExternalDirtyChange(false);onActivityDirtyChange(false);setPerson(next)}}>
         {members.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label>

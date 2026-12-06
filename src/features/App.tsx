@@ -132,7 +132,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
   const shiftWeek = (delta: number) => setDate((previous) => addDays(previous, delta))
   const context = saved && { state: saved.state, commit, today, week, cloudMember }
   const sharedReadOnly = Boolean(cloudMember && (offline || !cloudConnected))
-  const browseCachedShopping = sharedReadOnly && screen === 'shopping'
+  const cachedWeekTitle = sharedReadOnly ? (screen === 'shopping' ? '買い物リスト' : screen === 'nutrition' ? '栄養記録' : null) : null
   return <>
     <header className="app-header">
       <div className="app-header-inner">
@@ -155,8 +155,8 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
       {capacity&&(capacity.alerts.length>0||capacity.cloudIssue)&&screen!=='settings'&&<div className="notice">{capacity.alerts.length>0&&<p>保存上限に近い記録があります（{capacity.alerts.length}項目）。</p>}{capacity.cloudIssue&&<p>共有データの保存容量を確認できませんでした。</p>}<button type="button" onClick={()=>navigate('settings')}>保存容量・バックアップを確認</button></div>}
       {!context && !error && <p role="status">端末内データを読み込んでいます…</p>}
       {context&&screen==='settings'&&<LayoutSettings layout={layout} apply={applyLayout} notice={layoutNotice}/>}
-      {context && browseCachedShopping && <section className="panel" aria-label="同期済みの買い物リストの週">
-        <p className="muted">最後に同期した買い物リストの表示週を切り替えられます。最新の変更は接続後に反映されます。</p>
+      {context && cachedWeekTitle && <section className="panel" aria-label={`同期済みの${cachedWeekTitle}の週`}>
+        <p className="muted">最後に同期した{cachedWeekTitle}の表示週を切り替えられます。最新の変更は接続後に反映されます。</p>
         {dirtyMessage && <p role="status">未保存の入力を保持しています。週を切り替えるには接続の回復をお待ちください。</p>}
         <WeekNavigation week={week} shiftWeek={shiftWeek} disabled={busy || Boolean(dirtyMessage)} />
         {week !== weekStarting(today) && <button type="button" disabled={busy || Boolean(dirtyMessage)} onClick={()=>setDate(today)}>今週に戻る</button>}
@@ -167,9 +167,9 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
           navigate('shopping',true)
         }} />}
         {screen === 'plan' && <Plan {...context} date={date} meal={meal} selectSlot={selectPlanSlot} onRecipeDraftChange={setRecipeDirty} onRecipeReferenceDraftChange={setRecipeReferenceDirty} onExternalPlanDraftChange={setExternalPlanDirty} openShopping={()=>navigate('shopping')} />}
-        {screen === 'shopping' && <Shopping {...context} shiftWeek={shiftWeek} showWeekControls={!browseCachedShopping} onPurchaseDirtyChange={setShoppingDirty} onPricingDirtyChange={setPricingDirty} />}
+        {screen === 'shopping' && <Shopping {...context} shiftWeek={shiftWeek} showWeekControls={!cachedWeekTitle} onPurchaseDirtyChange={setShoppingDirty} onPricingDirtyChange={setPricingDirty} />}
         {screen === 'stock' && <Stock {...context} dirty={stockDirty} onDirtyChange={setStockDirty} />}
-        {screen === 'nutrition' && <Nutrition {...context} shiftWeek={shiftWeek} externalDirty={externalDirty} onExternalDirtyChange={setExternalDirty} activityDirty={activityDirty} onActivityDirtyChange={setActivityDirty} />}
+        {screen === 'nutrition' && <Nutrition {...context} shiftWeek={shiftWeek} showWeekControls={!cachedWeekTitle} externalDirty={externalDirty} onExternalDirtyChange={setExternalDirty} activityDirty={activityDirty} onActivityDirtyChange={setActivityDirty} />}
         {screen==='settings'&&openArchiveHistory&&<button type="button" onClick={openArchiveHistory}>月別履歴（試験版）を開く</button>}
         {screen === 'settings' && capacity && <Settings {...context} revision={saved.revision} capacity={capacity} onHouseholdDraftChange={setHouseholdDirty} dailyCutoff={dailyCutoff} archiveTrial={Boolean(openArchiveHistory)} />}
       </fieldset>}
