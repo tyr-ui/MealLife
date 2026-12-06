@@ -1,0 +1,47 @@
+import { expect, test } from '@playwright/test'
+
+test('レシピの参照先を入力中は画面移動を取り消せ、保存後は確認なしで移動できる', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: '献立を開く' }).click()
+  const library = page.getByRole('heading', { name: 'レシピの参照先', exact: true }).locator('..')
+  await library.getByText('新しい参照先を登録', { exact: true }).click()
+  const title = library.getByLabel('料理名', { exact: true })
+  const url = library.getByLabel('参照URL', { exact: true })
+  await title.fill('架空の献立メモ')
+  await url.fill('https://example.invalid/recipe')
+  const messages: string[] = []
+  page.on('dialog', async dialog => {
+    messages.push(dialog.message())
+    await dialog.dismiss()
+  })
+  const shopping = page.getByRole('navigation', { name: 'メインナビゲーション' }).getByRole('button', { name: '買い物', exact: true })
+  await shopping.click()
+  expect(messages).toEqual([expect.stringContaining('未保存のレシピの参照先')])
+  await expect(title).toHaveValue('架空の献立メモ')
+  await expect(url).toHaveValue('https://example.invalid/recipe')
+  await library.getByRole('button', { name: '参照先を保存' }).click()
+  await expect(library.getByRole('link', { name: '架空の献立メモ' })).toBeVisible()
+  await expect(title).toHaveValue('')
+  await shopping.click()
+  await expect(page.getByRole('heading', { name: '買い物', exact: true })).toBeVisible()
+  expect(messages).toHaveLength(1)
+})
+
+test('参照先の画像だけを選択しても警告し、画像を外した後は警告しない', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: '献立を開く' }).click()
+  const library = page.getByRole('heading', { name: 'レシピの参照先', exact: true }).locator('..')
+  await library.getByText('新しい参照先を登録', { exact: true }).click()
+  const image = library.getByLabel('完成イメージ（任意）', { exact: true })
+  await image.setInputFiles({ name: 'fixture.png', mimeType: 'image/png', buffer: Buffer.from('dummy; never saved') })
+  const messages: string[] = []
+  page.on('dialog', async dialog => { messages.push(dialog.message()); await dialog.dismiss() })
+  const shopping = page.getByRole('navigation', { name: 'メインナビゲーション' }).getByRole('button', { name: '買い物', exact: true })
+  await shopping.click()
+  expect(messages).toEqual([expect.stringContaining('未保存のレシピの参照先')])
+  await expect.poll(() => image.evaluate(input => (input as HTMLInputElement).files?.[0]?.name)).toBe('fixture.png')
+  await image.setInputFiles([])
+  await shopping.click()
+  await expect(page.getByRole('heading', { name: '買い物', exact: true })).toBeVisible()
+  expect(messages).toHaveLength(1)
+})

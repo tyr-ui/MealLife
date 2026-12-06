@@ -1,12 +1,20 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { recipeLinkSchema, readRecipeImage } from '../domain/recipeLinks'
 import type { ScreenProps } from './context'
 
-export function RecipeLibrary({ state, commit }: Pick<ScreenProps, 'state' | 'commit'>) {
+export function RecipeLibrary({ state, commit, onDraftChange }: Pick<ScreenProps, 'state' | 'commit'> & { onDraftChange: (dirty: boolean) => void }) {
   const [issue, setIssue] = useState('')
   const [saving, setSaving] = useState(false)
   const writing = useRef(false)
   const references = state.recipeLinks ?? []
+
+  useEffect(() => () => onDraftChange(false), [onDraftChange])
+
+  function checkDraft(form: HTMLFormElement) {
+    const fields = new FormData(form)
+    const image = fields.get('image')
+    onDraftChange(Boolean(fields.get('title') || fields.get('url') || (image instanceof File && image.name)))
+  }
 
   async function addReference(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -30,7 +38,10 @@ export function RecipeLibrary({ state, commit }: Pick<ScreenProps, 'state' | 'co
         if (links.length >= 30) throw new Error('参照レシピは30件まで登録できます。')
         return { state: { ...latest, recipeLinks: [...links, link] }, message: 'レシピの参照先を保存しました。' }
       })
-      if (saved) form.reset()
+      if (saved) {
+        form.reset()
+        onDraftChange(false)
+      }
     } catch (error) {
       setIssue(error instanceof Error ? error.message : '参照先を保存できませんでした。')
     } finally {
@@ -53,7 +64,7 @@ export function RecipeLibrary({ state, commit }: Pick<ScreenProps, 'state' | 'co
     </li>)}</ul>}
     <details>
       <summary>新しい参照先を登録</summary>
-      <form className="stacked-form" onSubmit={(event) => void addReference(event)} aria-busy={saving}>
+      <form className="stacked-form" onChange={(event) => checkDraft(event.currentTarget)} onSubmit={(event) => void addReference(event)} aria-busy={saving}>
         <fieldset className="stacked-form" disabled={saving}>
         <legend>参照先の入力</legend>
         <label>料理名<input name="title" required maxLength={80} /></label>
