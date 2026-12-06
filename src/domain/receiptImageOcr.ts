@@ -19,7 +19,7 @@ export function receiptImageType(header: Uint8Array): string {
   if(matches([0x52,0x49,0x46,0x46])&&matches([0x57,0x45,0x42,0x50],8))return 'image/webp'
   return ''
 }
-async function imageWithKnownType(file: File, signal: AbortSignal): Promise<Blob> {
+export async function imageWithKnownType(file: File, signal: AbortSignal): Promise<Blob> {
   checkReceiptImage(file)
   const header=new Uint8Array(await bounded(file.slice(0,12).arrayBuffer(),signal,5000))
   const type=receiptImageType(header)
