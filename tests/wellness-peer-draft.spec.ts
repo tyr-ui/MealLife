@@ -1,0 +1,52 @@
+import { expect, test } from '@playwright/test'
+
+test('別タブが同じ日の体重を更新しても下書きが残る', async ({ context,page }) => {
+ const peer=await context.newPage()
+ for(const p of [page,peer]){
+  await p.clock.setFixedTime(new Date('2026-11-25T10:00:00Z'))
+  await p.goto('/')
+  await p.getByRole('button',{name:'栄養',exact:true}).click()
+ }
+ const mine=page.getByLabel('測定体重（kg）',{exact:true})
+ await mine.fill('62.3')
+ await peer.getByLabel('測定体重（kg）',{exact:true}).fill('65.1')
+ await peer.getByRole('button',{name:'体重を保存',exact:true}).click()
+ await expect(peer.getByText('最新体重：65.1 kg',{exact:false})).toBeVisible()
+ await expect(page.getByText('最新体重：65.1 kg',{exact:false})).toBeVisible()
+ await expect(mine).toHaveValue('62.3')
+ await expect(page.getByRole('button',{name:'体重を保存',exact:true})).toBeDisabled()
+ const latest=page.getByRole('button',{name:'最新の体重を読み込む'})
+ page.once('dialog',dialog=>dialog.dismiss())
+ await latest.click()
+ await expect(mine).toHaveValue('62.3')
+ page.once('dialog',dialog=>dialog.accept())
+ await latest.click()
+ await expect(mine).toHaveValue('65.1')
+ await expect(page.getByRole('button',{name:'体重を保存',exact:true})).toBeEnabled()
+})
+
+test('別タブの目標更新は体重の下書きと独立させ、変更を古い目標で上書きしない', async ({context,page})=>{
+ const peer=await context.newPage()
+ for(const p of [page,peer]){
+  await p.clock.setFixedTime(new Date('2026-11-25T10:00:00Z'))
+  await p.goto('/')
+  await p.getByRole('button',{name:'栄養',exact:true}).click()
+ }
+ const target=(p:typeof page)=>p.getByLabel('目標体重（kg・任意）',{exact:true})
+ const weight=page.getByLabel('測定体重（kg）',{exact:true})
+ await target(page).fill('60.0')
+ await weight.fill('62.5')
+ await target(peer).fill('61.2')
+ await peer.getByRole('button',{name:'生活目標を保存',exact:true}).click()
+ await expect(page.getByText(/別の画面で生活目標が更新されました/)).toBeVisible()
+ await expect(target(page)).toHaveValue('60.0')
+ await expect(page.getByRole('button',{name:'生活目標を保存',exact:true})).toBeDisabled()
+ await expect(page.getByRole('button',{name:'体重を保存',exact:true})).toBeEnabled()
+ await page.getByRole('button',{name:'体重を保存',exact:true}).click()
+ await expect(page.getByText(/最新体重：62.5 kg/)).toBeVisible()
+ await expect(target(page)).toHaveValue('60.0')
+ page.once('dialog',dialog=>dialog.accept())
+ await page.getByRole('button',{name:'最新の生活目標を読み込む'}).click()
+ await expect(target(page)).toHaveValue('61.2')
+ await expect(weight).toHaveValue('62.5')
+})
