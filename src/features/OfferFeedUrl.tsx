@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { fetchOfferFeed } from '../domain/offerFeedUrl'
 
-export function OfferFeedUrl({ onText }: { onText: (text: string) => boolean }) {
+export function OfferFeedUrl({ onText, onDraftChange }: { onText: (text: string) => boolean; onDraftChange: (dirty: boolean) => void }) {
   const [url, setUrl] = useState('')
   const [allowed, setAllowed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [issue, setIssue] = useState('')
+  const [loadedUrl,setLoadedUrl]=useState('')
+  const dirty=busy||Boolean(url.trim()&&url!==loadedUrl)
+  useEffect(()=>{onDraftChange(dirty)},[dirty,onDraftChange])
+  useEffect(()=>()=>onDraftChange(false),[onDraftChange])
   const controller = useRef<AbortController | null>(null)
   useEffect(() => () => controller.current?.abort(), [])
 
@@ -17,7 +21,9 @@ export function OfferFeedUrl({ onText }: { onText: (text: string) => boolean }) 
     try {
       const text = await fetchOfferFeed(url, task.signal)
       if (!task.signal.aborted) {
-        setIssue(onText(text)
+        const applied=onText(text)
+        if(applied)setLoadedUrl(url)
+        setIssue(applied
           ? '取得しました。内容を確認してから登録してください。'
           : '入力済みのJSONを残しました。取得結果は反映していません。')
       }
