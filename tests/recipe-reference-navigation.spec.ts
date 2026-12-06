@@ -45,3 +45,35 @@ test('参照先の画像だけを選択しても警告し、画像を外した�
   await expect(page.getByRole('heading', { name: '買い物', exact: true })).toBeVisible()
   expect(messages).toHaveLength(1)
 })
+
+
+test('画像の読み込み中に参照先の入力を破棄すると、後から旧画面の保存が実行されない', async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = File.prototype.arrayBuffer
+    File.prototype.arrayBuffer = function () {
+      if (this.name !== 'delayed-recipe.png') return original.call(this)
+      return new Promise<ArrayBuffer>(resolve => {
+        const release = () => { resolve(new Uint8Array([137,80,78,71,13,10,26,10]).buffer) }
+        window.addEventListener('finish-delayed-recipe', release, { once: true })
+        document.documentElement.dataset.recipeReadPending = 'yes'
+      })
+    }
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: '献立を開く' }).click()
+  const library = page.getByRole('heading', { name: 'レシピの参照先', exact: true }).locator('..')
+  await library.getByText('新しい参照先を登録', { exact: true }).click()
+  await library.getByLabel('料理名', { exact: true }).fill('架空の破棄する参照先')
+  await library.getByLabel('参照URL', { exact: true }).fill('https://example.invalid/discarded')
+  await library.getByLabel('完成イメージ（任意）', { exact: true }).setInputFiles({ name: 'delayed-recipe.png', mimeType: 'image/png', buffer: Buffer.from([137,80,78,71,13,10,26,10]) })
+  await library.getByRole('button', { name: '参照先を保存' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-recipe-read-pending', 'yes')
+  page.once('dialog', async dialog => { expect(dialog.message()).toContain('未保存のレシピの参照先'); await dialog.accept() })
+  await page.getByRole('navigation', { name: 'メインナビゲーション' }).getByRole('button', { name: '買い物', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '買い物', exact: true })).toBeVisible()
+  await page.evaluate(async () => { window.dispatchEvent(new Event('finish-delayed-recipe')); await Promise.resolve(); await Promise.resolve(); await Promise.resolve() })
+  await page.getByRole('navigation', { name: 'メインナビゲーション' }).getByRole('button', { name: '献立', exact: true }).click()
+  await expect(library).toBeVisible()
+  await expect(library.getByRole('link', { name: '架空の破棄する参照先' })).toHaveCount(0)
+  await expect(page.getByText('レシピの参照先を保存しました。', { exact: true })).toHaveCount(0)
+})
