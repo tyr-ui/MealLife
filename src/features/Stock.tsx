@@ -242,7 +242,11 @@ function LotForm({ initial, packs, commit, done, cancel, dirty, stale, onDirtyCh
   return <form className="stacked-form" onChangeCapture={event=>{if(!(event.target instanceof HTMLInputElement&&event.target.name==='foodSearch'))onDirtyChange(true)}} onSubmit={(event) => void save(event)}>
     {dirty&&<p className="muted" role="status">未保存の在庫入力があります。</p>}
     {!initial&&<>
-      <label>追加する食材を検索<input type="search" name="foodSearch" value={foodSearch} placeholder="例：とうふ、たまご" onChange={event=>setFoodSearch(event.currentTarget.value)}/></label>
+      <label>追加する食材を検索<input type="search" name="foodSearch" value={foodSearch} placeholder="例：とうふ、たまご"
+        onChange={event=>setFoodSearch(event.currentTarget.value)}
+        onKeyDown={event=>{
+          if(event.key==='Enter'&&!event.nativeEvent.isComposing)event.preventDefault()
+        }}/></label>
       {foodSearch.trim()&&<p role="status">{matchingFoods.length}件一致。食材を選択してください。</p>}
       {foodSearch.trim()&&<button type="button" onClick={()=>setFoodSearch('')}>食材検索をクリア</button>}
     </>}
