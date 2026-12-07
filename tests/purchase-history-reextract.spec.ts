@@ -235,3 +235,38 @@ test('候補の再抽出・消去の確認に新規購入入力を含め、取�
   await expect(row.getByLabel('可食部の正味量（g）')).toHaveValue('')
   await expect(row.getByLabel('この行を新規登録する')).not.toBeChecked()
 })
+
+test('個別にOCR候補を選んでも購入履歴の手入力金額を無断で上書きしない', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-11-23T10:00:00Z'))
+  await page.goto('/')
+  await page.getByRole('button', { name: '献立を開く' }).click()
+  await page.getByLabel('主菜・一皿料理').selectOption('natto-rice')
+  await page.getByRole('button', { name: '買い物', exact: true }).click()
+  await page.getByRole('button', { name: 'パックごはんを購入済みにする' }).click()
+  const label = page.getByText('2026-11-23 パックごはん', { exact: true })
+  await label.click()
+  const rice = page.locator('details').filter({ has: label })
+  const price = rice.getByLabel('実際に支払った商品代（税込円）')
+  await price.fill('127')
+  await page.getByText('レシートの認識テキストから金額を入力', { exact: true }).click()
+  await page.getByLabel('商品名と金額の認識テキスト').fill('パックごはん 168円')
+  await page.getByRole('button', { name: '金額候補を抽出' }).click()
+  const candidate = rice.getByLabel('認識した金額候補')
+  let confirms = 0
+  page.once('dialog', async dialog => {
+    confirms++
+    expect(dialog.message()).toContain('127円')
+    expect(dialog.message()).toContain('168円')
+    await dialog.dismiss()
+  })
+  await candidate.selectOption('1')
+  expect(confirms).toBe(1)
+  await expect(candidate).toHaveValue('')
+  await expect(price).toHaveValue('127')
+
+  page.once('dialog', dialog => void dialog.accept())
+  await candidate.selectOption('1')
+  await expect(candidate).toHaveValue('1')
+  await expect(price).toHaveValue('168')
+  await expect(page.getByText('入力済みの食材支出 0円 ／ 金額未入力 1件', { exact: true })).toBeVisible()
+})

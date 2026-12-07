@@ -148,6 +148,9 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
         {candidates.length > 0 && <label>認識した金額候補<select value={drafts[lot.id]?.line ?? ''} onChange={e => {
           const c = e.currentTarget.value===''?undefined:candidates.find(item => item.line === Number(e.currentTarget.value))
           if (c && newPurchaseDraftLines.has(c.line)) return
+          const manual = drafts[lot.id]
+          if (c && manual && manual.line === undefined && manual.amount !== String(c.amount) &&
+              !window.confirm(`手入力した税込金額（${manual.amount === '' ? '空欄' : manual.amount + '円'}）を認識候補の${c.amount}円に置き換えますか？`)) return
           if(c)remember(lot)
           else if(!editedForms.includes(lot.id))forget(lot.id)
           setDrafts(old => {
