@@ -341,10 +341,18 @@ export function PriceComparison({ state, commit, week, today, needs, future, onP
       <summary>許諾済みの特売価格データを一括取込</summary>
       <p>利用許可のあるJSONのみ。店舗別の税込価格・可食部・期限・在庫条件を確認してください。自動収集は行いません。</p>
       <label>対象店舗<select value={feedStore} onChange={e => {
-        const next=e.currentTarget.value
+        const input=e.currentTarget
+        const next=input.value
         if(next===feedStore)return
-        if((textSourceDirty||urlSourceDirty)&&!window.confirm('未変換の商品情報・取得URLがあります。破棄して対象店舗を切り替えますか？'))return
-        setTextSourceDirty(false);setUrlSourceDirty(false);setFeedStore(next);resetFeedPreview()
+        const draftForStore=Boolean(feedStore&&currentFeedText.current.trim())
+        if((draftForStore||textSourceDirty||urlSourceDirty)&&
+          !window.confirm('現在の店舗に紐づく未保存の取込入力（商品情報・取得URL・JSON）を破棄して、対象店舗を切り替えますか？')){
+          input.value=feedStore
+          return
+        }
+        setTextSourceDirty(false);setUrlSourceDirty(false);setFeedStore(next);setIssue('')
+        if(feedStore)replaceFeedText('')
+        else resetFeedPreview()
       }}>
         <option value="">選択する</option>
         {stores.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
