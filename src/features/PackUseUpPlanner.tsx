@@ -1,18 +1,19 @@
 import { useState } from 'react'
 import { foods, mealLabels, type FoodId } from '../domain/catalog'
 import { addDays, formatDay, todayJst, weekStarting } from '../domain/dates'
+import type { shoppingList } from '../domain/inventory'
 import { packSurpluses, packUseUpPreview } from '../planner/packUseUpPreview'
 import type { ScreenProps } from './context'
 
 type Preview=ReturnType<typeof packUseUpPreview>['preview']
-export function PackUseUpPlanner({state,today,week,commit}:Pick<ScreenProps,'state'|'today'|'week'|'commit'>){
+export function PackUseUpPlanner({state,today,week,commit,items}:Pick<ScreenProps,'state'|'today'|'week'|'commit'>&{items:Readonly<ReturnType<typeof shoppingList>>}){
  const [selected,setSelected]=useState<FoodId|null>(null)
  const [deadline,setDeadline]=useState(addDays(weekStarting(today),6))
  const [snapshot,setSnapshot]=useState<{source:typeof state;today:string;preview:Preview}|null>(null)
  const [issue,setIssue]=useState('')
  const [busy,setBusy]=useState(false)
  if(week!==weekStarting(today))return null
- const options=packSurpluses(state,today)
+ const options=packSurpluses(items)
  const foodId=options.find(row=>row.foodId===selected)?.foodId??options[0]?.foodId
  const preview=snapshot?.source===state&&snapshot.today===today&&snapshot.preview.foodId===foodId&&snapshot.preview.deadline===deadline?snapshot.preview:null
  function calculate(){
