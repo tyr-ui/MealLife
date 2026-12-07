@@ -12,6 +12,7 @@ import { WeekNavigation } from './Plan'
 import { UsageInsights } from './UsageInsights'
 import { PackUseUpPlanner } from './PackUseUpPlanner'
 import { WeeklySnackPlans } from './WeeklySnackPlans'
+import { beginClipboardWrite, useClipboardPending } from './clipboard'
 
 export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, showWeekControls = true, onPurchaseDirtyChange, onPricingDirtyChange }: ScreenProps & { shiftWeek: (days: number) => void; showWeekControls?: boolean; onPurchaseDirtyChange: (dirty: boolean) => void; onPricingDirtyChange: (dirty: boolean) => void }) {
   const currentWeek = weekStarting(today)
@@ -26,6 +27,7 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, s
   const [copyResult, setCopyResult] = useState<{ text: string; message: string } | null>(null)
   const copyDetails = useRef<HTMLDetailsElement>(null)
   const copyAttempt = useRef<symbol|null>(null)
+  const clipboardPending=useClipboardPending()
   useLayoutEffect(() => () => { copyAttempt.current = null }, [text])
   const purchaseDrafts = useRef(new Set<string>())
   const [retained,setRetained]=useState<Record<string,ReturnType<typeof shoppingList>[number]>>({})
@@ -54,6 +56,9 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, s
     changeShoppingWeek(days)
   }
   async function copyList() {
+    const release=beginClipboardWrite()
+    if(!release)return
+    setCopyResult(null)
     const attempt = Symbol()
     copyAttempt.current = attempt
     try {
@@ -69,6 +74,8 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, s
         field?.focus({preventScroll:true})
         field?.scrollIntoView({block:'center'})
       }
+    } finally {
+      release()
     }
   }
 
@@ -81,9 +88,10 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, s
       </>}
       <div className="shopping-list-heading">
         <h2>買い物リスト（{items.length}品目）</h2>
-        {items.length > 0 && <button type="button" className="shopping-copy" onClick={()=>void copyList()}>買い物リストをコピー（{items.length}品目）</button>}
+        {items.length > 0 && <button type="button" className="shopping-copy" disabled={clipboardPending} onClick={()=>void copyList()}>買い物リストをコピー（{items.length}品目）</button>}
       </div>
-      {copyResult?.text === text && items.length>0 && <p role="status">{copyResult.message}</p>}
+      {clipboardPending&&items.length>0&&<p role="status">コピー処理中です。</p>}
+      {!clipboardPending&&copyResult?.text === text && items.length>0 && <p role="status">{copyResult.message}</p>}
       <p className="muted shopping-help">購入済みで目安量を在庫に追加。</p>
       {items.length === 0 && <p>この週の献立・追加予定に不足食材はありません。</p>}
       <ul className="clean-list shopping-items">{displayedItems.map((item) => {const missing=missingItems.some(row=>row.foodId===item.foodId);return <li className="summary-row shopping-item" key={item.foodId}>
