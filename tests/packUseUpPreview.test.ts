@@ -14,7 +14,7 @@ describe('purchase surplus preview',()=>{
  it('never records hypothetical stock or increases selected pack quantity',()=>{
   const state=fixture()
   const before=JSON.stringify(state)
-  const item=packSurpluses(state,today).find(row=>row.foodId==='rice')!
+  const item=packSurpluses(shoppingList(state,week,today)).find(row=>row.foodId==='rice')!
   expect(item.needed).toBe(100)
   expect(item.grams).toBe(500)
   const result=packUseUpPreview(state,today,'rice','2026-12-06')
@@ -38,7 +38,7 @@ describe('purchase surplus preview',()=>{
  it('excludes uncertain stock and refuses assumptions that cannot cover existing needs',()=>{
   const state=fixture()
   const unknown={...state,lots:[{id:'11111111-1111-4111-8111-111111111111',foodId:'rice' as const,grams:null,measured:false,location:'常温' as const,expiry:null,opened:null,source:'manual' as const,at:'2026-12-01T00:00:00Z'}]}
-  expect(packSurpluses(unknown,today)).toEqual([])
+  expect(packSurpluses(shoppingList(unknown,week,today))).toEqual([])
   const future=addSnackPlans(defaultState(),'m1','rice',100,['2026-12-05'],today)
   expect(()=>packUseUpPreview({...future,settings:state.settings},today,'rice',today)).toThrow()
  })

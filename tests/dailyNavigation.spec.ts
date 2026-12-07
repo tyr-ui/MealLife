@@ -60,6 +60,10 @@ test('買い物リストをコピー用表示で確認し購入済みを除外�
   await page.getByRole('button',{name:'買い物',exact:true}).click()
   const copy=page.getByRole('button',{name:'買い物リストをコピー（4品目）',exact:true})
   await expect(copy).toBeVisible()
+  const pack=page.getByText('購入パックの余りを使う献立',{exact:true})
+  await pack.click()
+  const packFood=pack.locator('..').getByLabel('食材')
+  await expect(packFood.getByRole('option',{name:'納豆（たれなし）：購入予定 120g ／ 余り 40g',exact:true})).toHaveCount(1)
   await page.evaluate(()=>{
     Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw Error('copy denied')}}})
   })

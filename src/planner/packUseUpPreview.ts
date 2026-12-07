@@ -4,15 +4,15 @@ import { expiryForecast, shoppingList } from '../domain/inventory'
 import type { State, Lot } from '../domain/state'
 import { useUpPreview } from './useUpPreview'
 
-export function packSurpluses(state:State,today:string){
- return shoppingList(state,weekStarting(today),today).filter(item=>!item.unknown&&item.grams>item.needed)
+export function packSurpluses(items:Readonly<ReturnType<typeof shoppingList>>){
+ return items.filter(item=>!item.unknown&&item.grams>item.needed)
 }
 
 export function packUseUpPreview(state:State,today:string,foodId:FoodId,deadline:string){
  const week=weekStarting(today)
  if(!/^\d{4}-\d{2}-\d{2}$/.test(deadline)||deadline<today||deadline>addDays(week,6)||
     addDays(deadline,0)!==deadline)throw Error('今日から今週日曜までの使い切り予定日を選んでください。')
- const item=packSurpluses(state,today).find(row=>row.foodId===foodId)
+ const item=packSurpluses(shoppingList(state,week,today)).find(row=>row.foodId===foodId)
  if(!item)throw Error('数量が分かる購入予定の余りを選んでください。')
  // This lot exists only within the simulation. Never persist it or record a purchase.
  let id='00000000-0000-4000-8000-000000000000'
