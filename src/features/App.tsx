@@ -162,14 +162,14 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
         <WeekNavigation week={week} shiftWeek={shiftWeek} disabled={busy || Boolean(dirtyMessage)} />
         {(screen === 'plan' ? date !== today : week !== weekStarting(today)) && <button type="button" disabled={busy || Boolean(dirtyMessage)} onClick={()=>setDate(today)}>{screen === 'plan' ? '今日に戻る' : '今週に戻る'}</button>}
       </section>}
-      {context && <fieldset className="screen-content" disabled={busy || sharedReadOnly}>
+      {context && <fieldset className="screen-content" disabled={busy || (sharedReadOnly && screen!=='stock')}>
         {screen === 'home' && <Home {...context} order={layout.home} openPlan={openPlan} openStock={() => navigate('stock')} openShopping={() => {
           setDate(today)
           navigate('shopping',true)
         }} />}
         {screen === 'plan' && <Plan {...context} date={date} meal={meal} showWeekControls={!cachedWeekTitle} selectSlot={selectPlanSlot} onRecipeDraftChange={setRecipeDirty} onRecipeReferenceDraftChange={setRecipeReferenceDirty} onExternalPlanDraftChange={setExternalPlanDirty} openShopping={()=>navigate('shopping')} />}
         {screen === 'shopping' && <Shopping {...context} shiftWeek={shiftWeek} showWeekControls={!cachedWeekTitle} onPurchaseDirtyChange={setShoppingDirty} onPricingDirtyChange={setPricingDirty} />}
-        {screen === 'stock' && <Stock {...context} dirty={stockDirty} onDirtyChange={setStockDirty} />}
+        {screen === 'stock' && <Stock {...context} readOnly={sharedReadOnly} dirty={stockDirty} onDirtyChange={setStockDirty} />}
         {screen === 'nutrition' && <Nutrition {...context} shiftWeek={shiftWeek} showWeekControls={!cachedWeekTitle} externalDirty={externalDirty} onExternalDirtyChange={setExternalDirty} activityDirty={activityDirty} onActivityDirtyChange={setActivityDirty} wellnessDirty={wellnessDirty} onWellnessDirtyChange={setWellnessDirty} />}
         {screen==='settings'&&openArchiveHistory&&<button type="button" onClick={openArchiveHistory}>月別履歴（試験版）を開く</button>}
         {screen === 'settings' && capacity && <Settings {...context} revision={saved.revision} capacity={capacity} onHouseholdDraftChange={setHouseholdDirty} dailyCutoff={dailyCutoff} archiveTrial={Boolean(openArchiveHistory)} />}

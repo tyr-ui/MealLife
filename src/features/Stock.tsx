@@ -307,7 +307,7 @@ function LotForm({ initial, packs, commit, done, cancel, dirty, stale, onDirtyCh
   </form>
 }
 
-export function Stock({ state, commit, today, dirty, onDirtyChange }: ScreenProps & {dirty:boolean;onDirtyChange:(dirty:boolean)=>void}) {
+export function Stock({ state, commit, today, dirty, onDirtyChange, readOnly = false }: ScreenProps & {dirty:boolean;onDirtyChange:(dirty:boolean)=>void;readOnly?:boolean}) {
   const [location, setLocation] = useState<typeof locations[number]>('冷蔵')
   const [edit, setEdit] = useState<'new' | Lot | null>(null)
   const [editGeneration,setEditGeneration]=useState(0)
@@ -322,7 +322,7 @@ export function Stock({ state, commit, today, dirty, onDirtyChange }: ScreenProp
   const [search, setSearch] = useState('')
   const [savedNotice,setSavedNotice]=useState('')
   function openEditor(next:'new'|Lot, place?:typeof locations[number]) {
-    if(edit===next || (typeof edit==='object'&&edit&&typeof next==='object'&&edit.id===next.id))return
+    if(readOnly||edit===next || (typeof edit==='object'&&edit&&typeof next==='object'&&edit.id===next.id))return
     if(dirty&&!window.confirm('未保存の在庫入力があります。破棄して編集対象を変更しますか？'))return
     onDirtyChange(false);if(place)setLocation(place);setEdit(next)
   }
@@ -353,7 +353,7 @@ export function Stock({ state, commit, today, dirty, onDirtyChange }: ScreenProp
       <ul className="clean-list">{forecast.map(({lot,left,assigned,passed})=><li className="summary-row" key={lot.id}>
         <div><strong>{foods[lot.foodId].name}</strong><p>{lot.location} ／ {lot.expiry!.kind} {formatDay(lot.expiry!.date)}</p>
         {passed?<p className="notice">表示日経過・献立割当対象外</p>:left===null?<p>数量不明・要確認</p>:<p>予定割当 {assigned} g ／ 期限までの残り見込み {left} g{left===0?'（予定上は使い切り）':''}</p>}
-        </div><button type="button" onClick={()=>openEditor(lot,lot.location)}>数量・期限を確認</button>
+        </div><button type="button" disabled={readOnly} onClick={()=>openEditor(lot,lot.location)}>数量・期限を確認</button>
       </li>)}</ul></details>
       <p className="muted">期限が近い食材は献立の「冷蔵庫・食材から料理を探す」で優先表示できます。消費期限を過ぎた食品の使用は勧めません。</p>
     </section>
@@ -361,7 +361,7 @@ export function Stock({ state, commit, today, dirty, onDirtyChange }: ScreenProp
       <div className="top-row">
         {!query && <div className="segmented" role="group" aria-label="保存場所">{locations.map((place) =>
           <button type="button" key={place} aria-pressed={place === location} onClick={() => {setLocation(place);setSavedNotice('')}}>{place}</button>)}</div>}
-        <button type="button" className="primary" onClick={() => openEditor('new')}>＋ 在庫追加</button>
+        <button type="button" className="primary" disabled={readOnly} onClick={() => openEditor('new')}>＋ 在庫追加</button>
       </div>
       {savedNotice&&<p role="status">{savedNotice}</p>}
       <label>在庫の食材名を検索<input type="search" value={search} placeholder="すべての保存場所から探す"
@@ -386,7 +386,7 @@ export function Stock({ state, commit, today, dirty, onDirtyChange }: ScreenProp
               { name: '十分', fraction: 1 }, { name: '半分', fraction: 0.5 },
               { name: '少ない', fraction: 0.25 }, { name: 'なし', fraction: 0 },
               { name: '不明', fraction: null },
-            ].map(({ name, fraction }) => <button key={name} type="button" onClick={() => void commit((latest) => {
+            ].map(({ name, fraction }) => <button key={name} type="button" disabled={readOnly} onClick={() => void commit((latest) => {
               const current = latest.lots.find(({ id }) => id === lot.id)
               if (JSON.stringify(current) !== JSON.stringify(lot)) throw new Error('在庫が更新されました。')
               const pack = latest.settings.packs[lot.foodId] ?? foods[lot.foodId].pack
@@ -401,15 +401,18 @@ export function Stock({ state, commit, today, dirty, onDirtyChange }: ScreenProp
           {lot.expiry && lot.expiry.date < today && <p className="notice">表示日を経過</p>}
           {lot.expiry?.date === today && <p className="notice">表示日は今日</p>}
         </div>
-        <button type="button" onClick={() => openEditor(lot)} aria-label={foods[lot.foodId].name + 'の在庫を編集'}>編集</button>
+        <button type="button" disabled={readOnly} onClick={() => openEditor(lot)} aria-label={foods[lot.foodId].name + 'の在庫を編集'}>編集</button>
       </li>)}</ul>
     </section>
     {edit && <section className="panel" ref={editPanel} tabIndex={-1}>
       <h2>{edit === 'new' ? '在庫を追加' : '在庫を編集'}</h2>
+      {readOnly&&<p role="status">接続が回復するまで在庫は保存できません。編集中の内容は保持しています。</p>}
+      <fieldset className="stock-editor-controls" disabled={readOnly}>
       {staleEdit&&<div className="notice"><p role="alert">{latestEdit?'共有データの在庫が更新されました。入力内容は保持しています。':'編集中の在庫が見つかりません。入力内容を控えて閉じてください。'}</p>
         {latestEdit&&<button type="button" onClick={reloadEdit}>最新の在庫を読み込む</button>}</div>}
       <LotForm key={(edit === 'new' ? edit : edit.id)+':'+editGeneration} initial={edit === 'new' ? undefined : edit} stale={staleEdit}
         packs={state.settings.packs} commit={commit} dirty={dirty} onDirtyChange={onDirtyChange} done={finishEditor} cancel={cancelEditor} />
+      </fieldset>
     </section>}
   </>
 }
