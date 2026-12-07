@@ -12,7 +12,7 @@ import { WeekNavigation } from './Plan'
 import { UsageInsights } from './UsageInsights'
 import { PackUseUpPlanner } from './PackUseUpPlanner'
 import { WeeklySnackPlans } from './WeeklySnackPlans'
-import { beginClipboardWrite, useClipboardPending } from './clipboard'
+import { beginClipboardWrite, useClipboardState } from './clipboard'
 
 export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, showWeekControls = true, onPurchaseDirtyChange, onPricingDirtyChange }: ScreenProps & { shiftWeek: (days: number) => void; showWeekControls?: boolean; onPurchaseDirtyChange: (dirty: boolean) => void; onPricingDirtyChange: (dirty: boolean) => void }) {
   const currentWeek = weekStarting(today)
@@ -24,10 +24,10 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, s
       future: shoppingList(state, addDays(week, 7), today),
     }
   }, [state, week, today])
-  const [copyResult, setCopyResult] = useState<{ text: string; message: string } | null>(null)
+  const [copyResult, setCopyResult] = useState<{ text: string; message: string; generation:number } | null>(null)
   const copyDetails = useRef<HTMLDetailsElement>(null)
   const copyAttempt = useRef<symbol|null>(null)
-  const clipboardPending=useClipboardPending()
+  const {pending:clipboardPending,generation:clipboardGeneration}=useClipboardState()
   useLayoutEffect(() => () => { copyAttempt.current = null }, [text])
   const purchaseDrafts = useRef(new Set<string>())
   const [retained,setRetained]=useState<Record<string,ReturnType<typeof shoppingList>[number]>>({})
@@ -56,18 +56,18 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, s
     changeShoppingWeek(days)
   }
   async function copyList() {
-    const release=beginClipboardWrite()
-    if(!release)return
+    const write=beginClipboardWrite()
+    if(!write)return
     setCopyResult(null)
     const attempt = Symbol()
     copyAttempt.current = attempt
     try {
       await navigator.clipboard.writeText(text)
       if (copyAttempt.current !== attempt) return
-      setCopyResult({ text, message: '買い物リストをコピーしました。' })
+      setCopyResult({ text, generation:write.generation, message: '買い物リストをコピーしました。' })
     } catch {
       if (copyAttempt.current !== attempt) return
-      setCopyResult({ text, message: 'コピーできませんでした。下の欄から手動でコピーしてください。' })
+      setCopyResult({ text, generation:write.generation, message: 'コピーできませんでした。下の欄から手動でコピーしてください。' })
       if(copyDetails.current){
         copyDetails.current.open=true
         const field=copyDetails.current.querySelector('textarea')
@@ -75,7 +75,7 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, s
         field?.scrollIntoView({block:'center'})
       }
     } finally {
-      release()
+      write.release()
     }
   }
 
@@ -91,7 +91,7 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, s
         {items.length > 0 && <button type="button" className="shopping-copy" disabled={clipboardPending} onClick={()=>void copyList()}>買い物リストをコピー（{items.length}品目）</button>}
       </div>
       {clipboardPending&&items.length>0&&<p role="status">コピー処理中です。</p>}
-      {!clipboardPending&&copyResult?.text === text && items.length>0 && <p role="status">{copyResult.message}</p>}
+      {!clipboardPending&&copyResult?.generation===clipboardGeneration&&copyResult.text === text && items.length>0 && <p role="status">{copyResult.message}</p>}
       <p className="muted shopping-help">購入済みで目安量を在庫に追加。</p>
       {items.length === 0 && <p>この週の献立・追加予定に不足食材はありません。</p>}
       <ul className="clean-list shopping-items">{displayedItems.map((item) => {const missing=missingItems.some(row=>row.foodId===item.foodId);return <li className="summary-row shopping-item" key={item.foodId}>
