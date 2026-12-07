@@ -79,16 +79,17 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
   }, [])
 
   useEffect(()=>{
-    const handleShortcut=()=>{
+    const handleShortcut=(event:HashChangeEvent)=>{
       if(window.location.hash!=='#health-import'||screen==='nutrition')return
+      if(busy){window.history.replaceState(window.history.state,'',event.oldURL);return}
       if(dirtyMessage&&!window.confirm(dirtyMessage+'破棄して移動しますか？'))return
       setStockDirty(false);setShoppingDirty(false);setPricingDirty(false);setExternalDirty(false);setActivityDirty(false);setWellnessDirty(false);setRecipeDirty(false);setRecipeReferenceDirty(false);setExternalPlanDirty(false);setHouseholdDirty(false);dismissSavedMessage();setScreen('nutrition')
     }
     const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue=''}
     window.addEventListener('hashchange',handleShortcut)
-    if(dirtyMessage)window.addEventListener('beforeunload',warn)
+    if(dirtyMessage||busy)window.addEventListener('beforeunload',warn)
     return ()=>{window.removeEventListener('hashchange',handleShortcut);window.removeEventListener('beforeunload',warn)}
-  },[dirtyMessage,screen,dismissSavedMessage])
+  },[dirtyMessage,screen,dismissSavedMessage,busy])
 
   useEffect(() => {
     if(screen!=='plan'||!jump)return
@@ -102,7 +103,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
   },[screen,jump,date,meal])
 
   function navigate(next: Tab | 'settings', reset=false) {
-    if(next!==screen&&!allowLeavingDraft())return
+    if(busy||(next!==screen&&!allowLeavingDraft()))return
     if(next!==screen){setStockDirty(false);setShoppingDirty(false);setPricingDirty(false);setExternalDirty(false);setActivityDirty(false);setWellnessDirty(false);setRecipeDirty(false);setRecipeReferenceDirty(false);setExternalPlanDirty(false);setHouseholdDirty(false)}
     setJump(null)
     if(next===screen){if(reset)window.scrollTo(0,0);return}
@@ -137,15 +138,15 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
   return <>
     <header className="app-header">
       <div className="app-header-inner">
-        <button type="button" className="brand" aria-label="MealLifeのホーム" onClick={() => navigate('home')}>MealLife<span>食事ノート</span></button>
-        <button type="button" className="settings-link" aria-current={screen === 'settings' ? 'page' : undefined}
+        <button type="button" className="brand" disabled={busy} aria-label="MealLifeのホーム" onClick={() => navigate('home')}>MealLife<span>食事ノート</span></button>
+        <button type="button" className="settings-link" disabled={busy} aria-current={screen === 'settings' ? 'page' : undefined}
           onClick={() => navigate('settings')}>設定</button>
       </div>
     </header>
     <main id="main" tabIndex={-1}>
       {cloudMember && <div className="top-row"><p>世帯共有モード</p><button type="button" disabled={busy} onClick={()=>{if(allowLeavingDraft())logout?.()}}>ログアウト</button></div>}
       {dailyCutoff&&<p className="notice">分割保存（試験版）：{dailyCutoff}以降の日常記録を操作できます。過去の記録は月別履歴から確認してください。集計・バックアップは全期間を含みません。</p>}
-      {returnToBeta && <button type="button" onClick={()=>{if(allowLeavingDraft())returnToBeta()}}>世帯共有に戻る</button>}
+      {returnToBeta && <button type="button" disabled={busy} onClick={()=>{if(allowLeavingDraft())returnToBeta()}}>世帯共有に戻る</button>}
       {sharedReadOnly && <p className="notice" role="status">接続を待っています。共有データは閲覧でき、編集は接続後に行えます。</p>}
       {offline && !cloudMember && <p className="notice" role="status">オフラインです。端末内で引き続き使えます。</p>}
       {workerFailed && <p className="notice" role="status">オフライン起動の準備に失敗しました。オンラインで再読み込みしてください。</p>}
@@ -153,7 +154,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
         {error && <p className="notice error" role="alert">{error}</p>}
         <div role="status">{busy ? (cloudMember ? '世帯に保存中…' : '端末に保存中…') : message && <p className="notice success">{message}</p>}</div>
       </div>
-      {capacity&&(capacity.alerts.length>0||capacity.cloudIssue)&&screen!=='settings'&&<div className="notice">{capacity.alerts.length>0&&<p>保存上限に近い記録があります（{capacity.alerts.length}項目）。</p>}{capacity.cloudIssue&&<p>共有データの保存容量を確認できませんでした。</p>}<button type="button" onClick={()=>navigate('settings')}>保存容量・バックアップを確認</button></div>}
+      {capacity&&(capacity.alerts.length>0||capacity.cloudIssue)&&screen!=='settings'&&<div className="notice">{capacity.alerts.length>0&&<p>保存上限に近い記録があります（{capacity.alerts.length}項目）。</p>}{capacity.cloudIssue&&<p>共有データの保存容量を確認できませんでした。</p>}<button type="button" disabled={busy} onClick={()=>navigate('settings')}>保存容量・バックアップを確認</button></div>}
       {!context && !error && <p role="status">端末内データを読み込んでいます…</p>}
       {context&&screen==='settings'&&<LayoutSettings layout={layout} apply={applyLayout} notice={layoutNotice}/>}
       {context && cachedWeekTitle && <section className="panel" aria-label={`同期済みの${cachedWeekTitle}の週`}>
@@ -171,12 +172,12 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
         {screen === 'shopping' && <Shopping {...context} shiftWeek={shiftWeek} showWeekControls={!cachedWeekTitle} onPurchaseDirtyChange={setShoppingDirty} onPricingDirtyChange={setPricingDirty} />}
         {screen === 'stock' && <Stock {...context} readOnly={sharedReadOnly} dirty={stockDirty} onDirtyChange={setStockDirty} />}
         {screen === 'nutrition' && <Nutrition {...context} shiftWeek={shiftWeek} showWeekControls={!cachedWeekTitle} externalDirty={externalDirty} onExternalDirtyChange={setExternalDirty} activityDirty={activityDirty} onActivityDirtyChange={setActivityDirty} wellnessDirty={wellnessDirty} onWellnessDirtyChange={setWellnessDirty} />}
-        {screen==='settings'&&openArchiveHistory&&<button type="button" onClick={openArchiveHistory}>月別履歴（試験版）を開く</button>}
+        {screen==='settings'&&openArchiveHistory&&<button type="button" disabled={busy} onClick={()=>{if(!busy&&allowLeavingDraft())openArchiveHistory()}}>月別履歴（試験版）を開く</button>}
         {screen === 'settings' && capacity && <Settings {...context} revision={saved.revision} capacity={capacity} onHouseholdDraftChange={setHouseholdDirty} dailyCutoff={dailyCutoff} archiveTrial={Boolean(openArchiveHistory)} />}
       </fieldset>}
     </main>
     <nav className="bottom-nav" aria-label="メインナビゲーション">
-      <div>{layout.tabs.map((tab) => <button key={tab} type="button" aria-current={screen === tab ? 'page' : undefined} onClick={() => navigate(tab)}>
+      <div>{layout.tabs.map((tab) => <button key={tab} type="button" disabled={busy} aria-current={screen === tab ? 'page' : undefined} onClick={() => navigate(tab)}>
         <span aria-hidden="true">{tabs[tab][1]}</span>{tabs[tab][0]}
       </button>)}</div>
     </nav>
