@@ -9,6 +9,7 @@ export function ExternalMeals({member,today,week,commit,onDraftChange}:{member:M
  const [editing,setEditing]=useState<ExternalMeal|null>(null)
  const [show,setShow]=useState(false)
  const [error,setError]=useState('')
+ const [savedOutsideWeek,setSavedOutsideWeek]=useState('')
  const [busy,setBusy]=useState(false)
  const draftForm=useRef<HTMLFormElement|null>(null)
  const draftBaseline=useRef('')
@@ -22,7 +23,7 @@ export function ExternalMeals({member,today,week,commit,onDraftChange}:{member:M
  function moveEditor(next:ExternalMeal|null){
   if(busy||(show&&editing?.id===next?.id))return
   if(hasDraft()&&!window.confirm('未保存の食事入力があります。破棄して編集対象を切り替えますか？'))return
-  setEditing(next);setShow(true);setError('')
+  setEditing(next);setShow(true);setError('');setSavedOutsideWeek('')
  }
  function requestClose(){
   if(busy)return
@@ -49,7 +50,10 @@ export function ExternalMeals({member,today,week,commit,onDraftChange}:{member:M
     if(!original&&currentRows.length>=365)throw Error('個人記録が365件に達しました。不要な記録を整理してください。')
     return {state:{...current,members:current.members.map(m=>m.id===member.id?{...m,externalMeals:[...currentRows.filter(r=>r.id!==record.id),record]}:m)}}
    })
-   if(saved)closeEditor()
+   if(saved){
+    setSavedOutsideWeek(record.date<week||record.date>weekEnd?record.date:'')
+    closeEditor()
+   }
    else setError('保存できませんでした。画面のエラーを確認してください。')
   }finally{setBusy(false)}
  }
@@ -58,7 +62,7 @@ export function ExternalMeals({member,today,week,commit,onDraftChange}:{member:M
   const deletingEdited=show&&editing?.id===row.id
   const question=row.stockUse?'栄養記録を削除しますか？ 使用済みの在庫は戻りません。実物が残っている場合は冷蔵庫で数量を補正してください。':'この食事記録を削除しますか？'
   if(!window.confirm(question+(deletingEdited&&hasDraft()?' 未保存の食事入力も破棄されます。':'')))return
-  setBusy(true);setError('')
+  setBusy(true);setError('');setSavedOutsideWeek('')
   try{const ok=await commit(current=>{
    const own=current.members.find(m=>m.id===member.id)
    if(JSON.stringify(own?.externalMeals?.find(r=>r.id===row.id))!==JSON.stringify(row))throw Error('別の端末で変更されました。')
@@ -71,6 +75,7 @@ export function ExternalMeals({member,today,week,commit,onDraftChange}:{member:M
   <button type="button" disabled={busy||futureWeek} onClick={()=>moveEditor(null)}>外食・間食を記録</button>
   {futureWeek&&<p className="muted">過去または今週を表示してから記録してください。</p>}
   {error&&<p className="notice error" role="alert">{error}</p>}
+  {savedOutsideWeek&&<p className="notice success" role="status">{formatDay(savedOutsideWeek)}の食事記録を保存しました。表示中とは別の週にあります。</p>}
   {show&&<form key={editing?.id??'new'} className="stacked-form" ref={rememberDraft} onChange={()=>onDraftChange(hasDraft())} onSubmit={submit}>
    <label>食べた日<input type="date" name="date" defaultValue={editing?.date??(today>=week&&today<=weekEnd?today:'')} max={today} required/></label>
    <label>食事名<input name="title" required maxLength={100} defaultValue={editing?.title??''}/></label>
