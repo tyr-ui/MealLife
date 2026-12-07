@@ -55,12 +55,17 @@ test('古いコピー操作の失敗で、新しい買い物リストや結果�
   await expect(rejected).toHaveCount(0)
 
   await copy.click()
+  await expect(copy).toBeDisabled()
+  await expect.poll(()=>page.evaluate(()=>(window as unknown as PendingCopies).pendingCopies.length)).toBe(1)
+  await finishOlderCopy()
+  await expect(copy).toBeEnabled()
+  await expect(rejected).toBeVisible()
+  await expect(manual).toBeVisible()
+  await page.getByText('コピー用テキストを表示',{exact:true}).click()
   await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
     configurable: true, value: { writeText: async () => {} },
   }))
   await copy.click()
-  await expect(success).toBeVisible()
-  await finishOlderCopy()
   await expect(success).toBeVisible()
   await expect(rejected).toHaveCount(0)
   await expect(manual).toBeHidden()
