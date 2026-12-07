@@ -28,4 +28,13 @@ describe('daily health activity summary', () => {
     expect(activeEnergyDifference(parse(row), '-1')).toBeNull()
     expect(activeEnergyDifference(parse({ ...row, activeKcal: null }), '300')).toBeNull()
   })
+  it('distinguishes a measured zero from missing active energy and a zero baseline', () => {
+    const zero = parse({ ...row, steps: null, activeKcal: 0 })
+    expect(zero.activeKcal).toBe(0)
+    expect(activeEnergyDifference(zero, '300')).toBe(-300)
+    expect(activeEnergyDifference(zero, '0')).toBe(0)
+    expect(activeEnergyDifference(parse(row), '0')).toBe(420)
+    expect(activeEnergyDifference(parse({ ...row, activeKcal: null }), '0')).toBeNull()
+    expect(activeEnergyDifference(zero, '   ')).toBeNull()
+  })
 })
