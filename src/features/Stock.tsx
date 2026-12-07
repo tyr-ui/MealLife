@@ -379,7 +379,7 @@ export function Stock({ state, commit, today, dirty, onDirtyChange, readOnly = f
       <p>今後7日以内に表示期限を迎え、予定後も残る可能性：{atRisk.length} ロット ／ 表示日経過：{forecast.filter(r=>r.passed).length} ロット</p>
       <p className="muted">全保存場所を対象に、登録済みの未調理献立・追加購入予定へ期限順に割り当てた試算です。実際の在庫は変更しません。期限未登録の食材は対象外です。開封・保存状態によっては表示日より前でも食べられない場合があります。</p>
       {forecast.length===0&&<p>この期間に表示期限のある残存在庫はありません。</p>}
-      <details><summary>期限別の内訳（{forecast.length}件）</summary>
+      <details id="stock-expiry"><summary>期限別の内訳（{forecast.length}件）</summary>
       <ul className="clean-list">{forecast.map(({lot,left,assigned,passed})=><li className="summary-row" key={lot.id}>
         <div><strong>{foods[lot.foodId].name}</strong><p>{lot.location} ／ {lot.expiry!.kind} {formatDay(lot.expiry!.date)}</p>
         {passed?<p className="notice">表示日経過・献立割当対象外</p>:left===null?<p>数量不明・要確認</p>:<p>予定割当 {assigned} g ／ 期限までの残り見込み {left} g{left===0?'（予定上は使い切り）':''}</p>}

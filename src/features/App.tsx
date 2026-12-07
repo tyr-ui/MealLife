@@ -42,7 +42,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
   const [today, setToday] = useState(todayJst)
   const [date, setDate] = useState(today)
   const [meal, setMeal] = useState<Meal>('dinner')
-  const [jump, setJump] = useState<'recipe-instructions' | 'meal-record' | 'daily-plan' | null>(null)
+  const [jump, setJump] = useState<'recipe-instructions' | 'meal-record' | 'daily-plan' | 'stock-expiry' | null>(null)
   const [offline, setOffline] = useState(!navigator.onLine)
   const [workerFailed, setWorkerFailed] = useState(false)
   const [stockDirty,setStockDirty]=useState(false)
@@ -93,8 +93,8 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
   },[dirtyMessage,screen,dismissSavedMessage,busy])
 
   useEffect(() => {
-    if(screen!=='plan'||!jump)return
-    const target=document.getElementById(jump)??document.getElementById('daily-plan')
+    if(!jump||(jump==='stock-expiry'?screen!=='stock':screen!=='plan'))return
+    const target=document.getElementById(jump)??(screen==='plan'?document.getElementById('daily-plan'):null)
     if(!target)return
     if(target instanceof HTMLDetailsElement)target.open=true
     const focus=target instanceof HTMLDetailsElement?target.querySelector<HTMLElement>('summary'):target
@@ -103,10 +103,10 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
     setJump(null)
   },[screen,jump,date,meal])
 
-  function navigate(next: Tab | 'settings', reset=false) {
+  function navigate(next: Tab | 'settings', reset=false, target?: 'stock-expiry') {
     if(busy||(next!==screen&&!allowLeavingDraft()))return
     if(next!==screen){setStockDirty(false);setShoppingDirty(false);setPricingDirty(false);setExternalDirty(false);setActivityDirty(false);setWellnessDirty(false);setRecipeDirty(false);setRecipeReferenceDirty(false);setExternalPlanDirty(false);setCookingDirty(false);setHouseholdDirty(false)}
-    setJump(null)
+    setJump(target??null)
     if(next===screen){if(reset)window.scrollTo(0,0);return}
     dismissSavedMessage()
     scrollPositions.current[screen]=window.scrollY
@@ -167,7 +167,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
         {(screen === 'plan' ? date !== today : week !== weekStarting(today)) && <button type="button" disabled={busy || Boolean(dirtyMessage)} onClick={()=>setDate(today)}>{screen === 'plan' ? '今日に戻る' : '今週に戻る'}</button>}
       </section>}
       {context && <fieldset className="screen-content" disabled={busy || (sharedReadOnly && screen!=='stock')}>
-        {screen === 'home' && <Home {...context} order={layout.home} openPlan={openPlan} openStock={() => navigate('stock')} openShopping={() => {
+        {screen === 'home' && <Home {...context} order={layout.home} openPlan={openPlan} openStock={target => navigate('stock',Boolean(target),target)} openShopping={() => {
           setDate(today)
           navigate('shopping',true)
         }} />}
