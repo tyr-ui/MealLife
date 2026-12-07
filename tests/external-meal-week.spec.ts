@@ -23,6 +23,7 @@ test('過去週の外食記録は当日として誤登録せず、選んだ日�
   await date.fill('2026-11-21')
   await external.getByRole('button', { name: '食事記録を保存' }).click()
   await expect(external.getByRole('article').filter({ hasText: '架空の前週の外食' })).toBeVisible()
+  await expect(external.getByText(/表示中とは別の週にあります/)).toHaveCount(0)
 
   await next.click()
   await open.click()
@@ -33,4 +34,34 @@ test('過去週の外食記録は当日として誤登録せず、選んだ日�
   await expect(date).toHaveCount(0)
   await expect(open).toBeDisabled()
   await expect(external.getByText('過去または今週を表示してから記録してください。')).toBeVisible()
+})
+
+test('外食を表示中とは別の週に保存したら、記録日を案内して表示週を維持する', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-11-25T10:00:00Z'))
+  await page.goto('/')
+  await page.getByRole('button', { name: '栄養', exact: true }).click()
+  const external = page.getByRole('heading', { name: /外食・間食・コンビニ食/ }).locator('..')
+  const date = external.getByLabel('食べた日')
+  const save = external.getByRole('button', { name: '食事記録を保存' })
+  const title = '架空の先週の外食'
+  const row = external.getByRole('article').filter({ hasText: title })
+
+  await external.getByRole('button', { name: '外食・間食を記録' }).click()
+  await external.getByLabel('食事名').fill(title)
+  await date.fill('2026-11-21')
+  await save.click()
+  await expect(date).toHaveCount(0)
+  await expect(row).toHaveCount(0)
+  await expect(page.getByText('11月21日の食事記録を保存しました。表示中とは別の週にあります。', { exact: true })).toBeVisible({ timeout: 1500 })
+  await page.getByRole('button', { name: '前の週', exact: true }).click()
+  await expect(row).toBeVisible()
+
+  await row.getByRole('button', { name: '編集', exact: true }).click()
+  await date.fill('2026-11-25')
+  await save.click()
+  await expect(date).toHaveCount(0)
+  await expect(page.getByText('11月25日の食事記録を保存しました。表示中とは別の週にあります。', { exact: true })).toBeVisible()
+  await expect(row).toHaveCount(0)
+  await page.getByRole('button', { name: '次の週', exact: true }).click()
+  await expect(row).toBeVisible()
 })
