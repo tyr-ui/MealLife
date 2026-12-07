@@ -82,6 +82,50 @@ test('狭い画面に収まり、キーボードで移動できる', async ({ pa
   }
 })
 
+test('保存が保留中は画面移動とヘルスケアのショートカットを抑止する',async({page})=>{
+  const nav=page.getByRole('navigation')
+  await nav.getByRole('button',{name:'冷蔵庫',exact:true}).click()
+  await page.getByRole('button',{name:/在庫追加/}).click()
+  await page.getByRole('combobox',{name:'食材',exact:true}).selectOption('egg')
+  await page.getByLabel('正味の数量（g）').fill('150')
+  // Keep an earlier real IndexedDB transaction active until the test releases it.
+  // This queues the app write without replacing the application's commit code.
+  await page.evaluate(()=>new Promise<void>((resolve,reject)=>{
+    const request=indexedDB.open('meallife-local',1)
+    request.onerror=()=>reject(request.error)
+    request.onsuccess=()=>{
+      const db=request.result
+      const tx=db.transaction('household','readwrite')
+      const store=tx.objectStore('household')
+      let hold=true
+      document.addEventListener('test-release-stock-write',()=>{hold=false},{once:true})
+      tx.oncomplete=()=>db.close()
+      tx.onabort=()=>db.close()
+      const loop=()=>{
+        const get=store.get('state')
+        get.onsuccess=()=>{if(hold)loop()}
+      }
+      loop();resolve()
+    }
+  }))
+  try{
+    await page.getByRole('button',{name:'在庫を保存',exact:true}).click()
+    await expect(page.getByText('端末に保存中…',{exact:true})).toBeVisible()
+    await expect(nav.getByRole('button',{name:'ホーム',exact:true})).toBeDisabled()
+    await expect(page.getByRole('button',{name:'設定',exact:true})).toBeDisabled()
+    await expect(page.getByRole('button',{name:'MealLifeのホーム',exact:true})).toBeDisabled()
+    await page.evaluate(()=>{location.hash='health-import'})
+    await expect.poll(()=>page.evaluate(()=>location.hash)).toBe('')
+    await expect(page.getByLabel('正味の数量（g）')).toHaveValue('150')
+  }finally{
+    await page.evaluate(()=>document.dispatchEvent(new Event('test-release-stock-write')))
+  }
+  await expect(page.getByText('150 g（概算）',{exact:true})).toBeVisible()
+  await expect(nav.getByRole('button',{name:'ホーム',exact:true})).toBeEnabled()
+  await nav.getByRole('button',{name:'ホーム',exact:true}).click()
+  await expect(page.getByRole('heading',{name:'今日の食卓'})).toBeVisible()
+})
+
 test('JSONの形式検証、書き出し、復元を端末で行える', async ({ page }) => {
   await page.getByRole('button', { name: '設定', exact: true }).click()
   const input = page.getByLabel('JSONを読み込む')
