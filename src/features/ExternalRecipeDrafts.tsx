@@ -33,6 +33,10 @@ function DraftForm({initial,commit,done,suggestedTitle,status,removing,onDraftCh
   const fields=new FormData(event.currentTarget)
   const parsed=externalRecipeDraftSchema.safeParse({id:initial?.id??crypto.randomUUID(),title:fields.get('title'),url:fields.get('url'),sourceServings:Number(fields.get('servings')),ingredients:rows.map(r=>({food:r.food,grams:Number(r.grams)}))})
   if(!parsed.success){setIssue('料理名・URL・元の人数・各食材の正味量を確認してください。同じ食材は合計して1行で入力します。');return}
+  if(ingredientDraft||jsonDraft){
+   const pending=ingredientDraft&&jsonDraft?'材料一覧とレシピJSON':ingredientDraft?'材料一覧':'レシピJSON'
+   if(!window.confirm('未反映の'+pending+'があります。破棄して、登録欄に反映済みの内容だけを保存しますか？'))return
+  }
   const draft={...parsed.data,url:new URL(parsed.data.url).href}
   setBusy(true);setIssue('')
   try{
