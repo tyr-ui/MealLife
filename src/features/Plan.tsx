@@ -73,7 +73,7 @@ export function Home({ state, today, openPlan, openShopping, openStock, order }:
   return <>{normalizeOrder(order,Object.keys(homeSections) as HomeSection[]).map(key=>sections[key])}</>
 }
 
-export function Plan({ state, commit, today, week, cloudMember, date, meal, showWeekControls, selectSlot, openShopping, onRecipeDraftChange, onRecipeReferenceDraftChange, onExternalPlanDraftChange }: ScreenProps & {
+export function Plan({ state, commit, today, week, cloudMember, date, meal, showWeekControls, selectSlot, openShopping, onRecipeDraftChange, onRecipeReferenceDraftChange, onExternalPlanDraftChange, onCookingDraftChange }: ScreenProps & {
   date: string
   meal: Meal
   selectSlot: (date: string, meal: Meal) => boolean
@@ -82,6 +82,7 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, show
   onRecipeDraftChange: (dirty: boolean) => void
   onRecipeReferenceDraftChange: (dirty: boolean) => void
   onExternalPlanDraftChange: (dirty: boolean) => void
+  onCookingDraftChange: (dirty: boolean) => void
 }) {
   const slot = getSlot(state, date, meal)
   const recipe = resolveSlotRecipe(slot)
@@ -357,7 +358,7 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, show
               })
             }} />来客全員に食事制限を確認し、この料理の材料・調理条件を確認した</label>}
         {!slot.preparation && date === today && !reasons.length && (!slot.guests || slot.guestsApprovedFor === recipe.id) && <CookingCompletion key={date+meal+recipe.id+(slot.componentIds??[]).join(',')+total}
-          onComplete={minutes => void commit((latest) => {
+          onDraftChange={onCookingDraftChange} onComplete={minutes => void commit((latest) => {
             const current = getSlot(latest, date, meal)
             return current.preparation
               ? { state: latest, message: 'この食事はすでに調理済みです。在庫は変更していません。' }
