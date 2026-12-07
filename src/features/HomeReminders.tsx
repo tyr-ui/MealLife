@@ -3,7 +3,7 @@ import { formatDay } from '../domain/dates'
 import { homeReminders } from '../domain/homeReminders'
 import type { State } from '../domain/state'
 
-export function HomeReminders({state,today,openPlan,openShopping,openStock}:{state:State;today:string;openPlan:(meal:Meal,target?:'recipe-instructions'|'meal-record'|'daily-plan')=>void;openShopping:()=>void;openStock:()=>void}){
+export function HomeReminders({state,today,openPlan,openShopping,openStock}:{state:State;today:string;openPlan:(meal:Meal,target?:'recipe-instructions'|'meal-record'|'daily-plan')=>void;openShopping:()=>void;openStock:(target:'stock-expiry')=>void}){
  const {expired,expiring,shortages,mealsToCheck,mealsToPrepare,ending}=homeReminders(state,today)
  const due=expiring.filter(lot=>lot.expiry!.date===today)
  const later=expiring.filter(lot=>lot.expiry!.date>today)
@@ -17,7 +17,7 @@ export function HomeReminders({state,today,openPlan,openShopping,openStock}:{sta
    <ul>{urgent.slice(0,3).map(lot=><li key={lot.id}>{foods[lot.foodId].name}：{lot.expiry!.kind} {formatDay(lot.expiry!.date)}（{lot.expiry!.date<today?'経過':'今日'}）{lot.grams===null?' ／ 数量不明':''}</li>)}</ul>
    {urgent.length>3&&<p>ほか {urgent.length-3}件</p>}
    <p className="muted">期限だけでは安全性は判断できません。商品表示・保存状態を確認してください。</p>
-   <button type="button" onClick={openStock}>冷蔵庫で期限を確認</button>
+   <button type="button" onClick={()=>openStock('stock-expiry')}>冷蔵庫で期限を確認</button>
   </section>}
   {shortages.length>0&&<section className="home-task">
    <h3>今日の不足食材 {shortages.length}品</h3>
@@ -41,7 +41,7 @@ export function HomeReminders({state,today,openPlan,openShopping,openStock}:{sta
     <ul>{later.slice(0,5).map(lot=><li key={lot.id}>{foods[lot.foodId].name}：{lot.expiry!.kind} {formatDay(lot.expiry!.date)}{lot.grams===null?' ／ 数量不明':''}</li>)}</ul>
     {later.length>5&&<p>ほか {later.length-5}件</p>}
     <p className="muted">商品表示・保存状態を確認してください。</p>
-    <button type="button" onClick={openStock}>冷蔵庫で今後の期限を確認</button>
+    <button type="button" onClick={()=>openStock('stock-expiry')}>冷蔵庫で今後の期限を確認</button>
    </section>}
    {ending.length>0&&<section>
     <h3>追加購入予定の確認</h3>

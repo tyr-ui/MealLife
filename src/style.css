@@ -155,7 +155,7 @@ button { min-width: 44px; max-width: 100%; overflow-wrap: anywhere; }
 label:has(> input[type="checkbox"]) { min-height: 44px; }
 .summary-row > div { min-width: 0; overflow-wrap: anywhere; }
 .summary-row button { max-width: 48%; white-space: normal; }
-#recipe-instructions, #meal-record, #daily-plan { scroll-margin-top: 4rem; }
+#recipe-instructions, #meal-record, #daily-plan, #stock-expiry { scroll-margin-top: 4rem; }
 .table-scroll { max-width: 100%; overflow-x: auto; }
 .table-scroll table { min-width: 22rem; }
 @media (max-width: 420px) {
