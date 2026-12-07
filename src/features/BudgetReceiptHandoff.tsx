@@ -4,7 +4,7 @@ import { formatLedgerTransfer } from '../domain/ledgerTransfer'
 import { foods } from '../domain/catalog'
 import type { Lot, State } from '../domain/state'
 
-import { beginClipboardWrite, useClipboardPending } from './clipboard'
+import { beginClipboardWrite, useClipboardState } from './clipboard'
 
 export function BudgetReceiptHandoff({state,records,week,onDraftChange}:{state:State;records:Lot[];week:string;onDraftChange:(key:string,dirty:boolean)=>void}){
  const [selected,setSelected]=useState<string[]>([])
@@ -13,7 +13,9 @@ export function BudgetReceiptHandoff({state,records,week,onDraftChange}:{state:S
  const [issue,setIssue]=useState('')
  const [copied,setCopied]=useState('')
  const [copying,setCopying]=useState(false)
- const clipboardPending=useClipboardPending()
+ const {pending:clipboardPending,generation:clipboardGeneration}=useClipboardState()
+ const [resultGeneration,setResultGeneration]=useState(-1)
+ const currentResult=resultGeneration===clipboardGeneration
  const rows=records.filter(r=>r.purchase?.storeId&&r.purchase.spent!==null)
  const selectedRows=rows.filter(row=>selected.includes(row.id))
  const selectionMissing=selectedRows.length!==selected.length
@@ -35,7 +37,7 @@ export function BudgetReceiptHandoff({state,records,week,onDraftChange}:{state:S
  const copyAttempt=useRef(0)
  useEffect(()=>{copyAttempt.current++;setReviewed(false);setConfirmedSignature('');setCopied('');setCopiedSignature('');setIssue('')},[signature,week])
  useEffect(()=>()=>{copyAttempt.current++},[])
- const dirty=copying||(Boolean(selected.length||total.trim())&&!(confirmed&&copiedSignature===signature))
+ const dirty=copying||(Boolean(selected.length||total.trim())&&!(confirmed&&currentResult&&copiedSignature===signature))
  const draftKey='receipt-handoff:'+week
  useEffect(()=>{onDraftChange(draftKey,dirty)},[draftKey,dirty,onDraftChange])
  useEffect(()=>()=>onDraftChange(draftKey,false),[draftKey,onDraftChange])
@@ -43,14 +45,14 @@ export function BudgetReceiptHandoff({state,records,week,onDraftChange}:{state:S
  function clear(){setSelected([]);setTotal('');setConfirmedSignature('');invalidateCopy()}
  async function copy(value:string,label:string,complete=false){
   if(!confirmed)return
-  const release=beginClipboardWrite()
-  if(!release){setIssue('前のコピー処理が終わってから再試行してください。');return}
-  setCopying(true)
+  const write=beginClipboardWrite()
+  if(!write){setIssue('前のコピー処理が終わってから再試行してください。');return}
+  setCopying(true);setResultGeneration(write.generation)
   const attempt=++copyAttempt.current
   setIssue('');setCopied('');setCopiedSignature('')
   try{await navigator.clipboard.writeText(value);if(copyAttempt.current!==attempt)return;setCopied(label+'をコピーしました。');if(complete)setCopiedSignature(signature)}
   catch{if(copyAttempt.current===attempt)setIssue('コピーできませんでした。表示欄を長押しして手動でコピーしてください。')}
-  finally{release();setCopying(false)}
+  finally{write.release();setCopying(false)}
  }
  return <details>
   <summary>共通家計簿へレシート情報を渡す</summary>
@@ -69,9 +71,9 @@ export function BudgetReceiptHandoff({state,records,week,onDraftChange}:{state:S
    {confirmed&&<>
     {transfer&&<>
     <button type="button" className="primary" disabled={clipboardPending} onClick={()=>void copy(transfer,'日付・店舗・支払総額・食費内訳',true)}>家計簿連携データを一括コピー</button>
-    {!clipboardPending&&<><p className="muted">コピー後、下のリンクで家計簿の受付を開き、レシート欄に貼り付け、「アプリ連携データを確認」を選びます。既存のカード明細があればそちらを開いてから貼り付けてください。</p>
+    {!clipboardPending&&<><p className="muted">一括コピーの直後に、下のリンクで家計簿の受付を開き、レシート欄に貼り付け、「アプリ連携データを確認」を選びます。既存のカード明細があればそちらを開いてから貼り付けてください。</p>
     <p><a href="https://futarikakeibo-f281b.web.app/#receipt-import" target="_blank" rel="noopener noreferrer">家計簿のレシート受付を開く（別画面）</a></p>
-    <details open={Boolean(issue)}><summary>連携用テキストを表示</summary><label>一括連携用データ<textarea readOnly rows={4} value={transfer}/></label></details></>}</>}
+    <details open={currentResult&&Boolean(issue)}><summary>連携用テキストを表示</summary><label>一括連携用データ<textarea readOnly rows={4} value={transfer}/></label></details></>}</>}
     {!clipboardPending&&<details open={!transfer||undefined}><summary>個別コピー・旧方式</summary>
     <label>家計簿のレシート文字認識欄用<textarea readOnly rows={2} value={draft.text}/></label>
     <button type="button" onClick={()=>void copy(draft.text,'日付・支払総額')}>日付・支払総額をコピー</button>
@@ -81,7 +83,7 @@ export function BudgetReceiptHandoff({state,records,week,onDraftChange}:{state:S
    </>}
   </>}
   {clipboardPending&&confirmed&&<p role="status">コピー処理中です。完了後に現在の内容を確認してください。</p>}
-  {confirmed&&copied&&<p role="status">{copied} 家計簿への登録は未確認です。</p>}{confirmed&&issue&&<p role="alert">{issue}</p>}
-  <p className="muted">家計簿へ直接保存する機能ではありません。コピーした内容を家計簿で確認し、店舗名・費目・金額を確定してください。日用品等を含む場合は残額も正しく分類してください。コピー内容はOSのクリップボードに残る場合があります。</p>
+  {confirmed&&currentResult&&!clipboardPending&&copied&&<p role="status">{copied} 家計簿への登録は未確認です。</p>}{confirmed&&currentResult&&!clipboardPending&&issue&&<p role="alert">{issue}</p>}
+  <p className="muted">家計簿へ直接保存する機能ではありません。コピーした内容を家計簿で確認し、店舗名・費目・金額を確定してください。日用品等を含む場合は残額も正しく分類してください。コピー内容はOSのクリップボードに残る場合があります。他のコピー操作をした場合は、家計簿連携データを再コピーしてください。</p>
  </details>
 }
