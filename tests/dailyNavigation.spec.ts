@@ -73,3 +73,36 @@ test('買い物リストをコピー用表示で確認し購入済みを除外�
   await expect(preview).not.toHaveValue(/パックごはん/)
   await expect(page.getByRole('button',{name:'買い物リストをコピー（3品目）',exact:true})).toBeVisible()
 })
+
+test('実際の調理時間は食事・画面の移動を取り消すと保持される',async({page})=>{
+ await page.clock.setFixedTime(new Date('2026-11-23T10:00:00Z'))
+ await page.goto('/')
+ await page.getByRole('button',{name:'夕食の予定を開く'}).click()
+ await page.getByLabel('主菜・一皿料理').selectOption('natto-rice')
+ const duration=page.getByLabel('実際の調理時間（任意・分）')
+ const lunch=page.getByRole('group',{name:'食事区分'}).getByRole('button',{name:'昼食',exact:true})
+ const shopping=page.getByRole('navigation',{name:'メインナビゲーション'}).getByRole('button',{name:'買い物',exact:true})
+ const messages:string[]=[]
+ let approve=false
+ page.on('dialog',async dialog=>{messages.push(dialog.message());if(approve)await dialog.accept();else await dialog.dismiss()})
+ await duration.fill('12')
+ await lunch.click()
+ expect(messages).toHaveLength(1)
+ expect(messages[0]).toContain('未保存の調理時間')
+ await expect(duration).toHaveValue('12')
+ await shopping.click()
+ expect(messages).toHaveLength(2)
+ expect(messages[1]).toContain('未保存の調理時間')
+ await expect(duration).toHaveValue('12')
+
+ approve=true
+ await lunch.click()
+ expect(messages).toHaveLength(3)
+ await page.getByRole('group',{name:'食事区分'}).getByRole('button',{name:'夕食',exact:true}).click()
+ await expect(duration).toHaveValue('')
+ await duration.fill('15')
+ await duration.clear()
+ await shopping.click()
+ expect(messages).toHaveLength(3)
+ await expect(page.getByRole('heading',{name:'買い物',exact:true,level:1})).toBeVisible()
+})
