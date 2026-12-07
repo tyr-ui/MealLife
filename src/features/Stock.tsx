@@ -329,8 +329,29 @@ export function Stock({ state, commit, today, dirty, onDirtyChange, readOnly = f
   const [showEmpty, setShowEmpty] = useState(false)
   const [search, setSearch] = useState('')
   const [savedNotice,setSavedNotice]=useState('')
+  const [quickSaving,setQuickSaving]=useState(false)
+  const quickLock=useRef(false)
+  async function adjustStock(lot:Lot,fraction:number|null){
+    if(readOnly||quickLock.current||(edit&&edit!=='new'&&edit.id===lot.id))return
+    quickLock.current=true;setQuickSaving(true);setSavedNotice('')
+    let grams:number|null=null
+    try{
+      const saved=await commit(latest=>{
+        const current=latest.lots.find(({id})=>id===lot.id)
+        if(JSON.stringify(current)!==JSON.stringify(lot))throw new Error('在庫が更新されました。')
+        const pack=latest.settings.packs[lot.foodId]??foods[lot.foodId].pack
+        grams=fraction===null?null:pack*fraction
+        if(grams===null&&latest.slots.some(slot=>slot.preparation?.uses.some(({lotId})=>lotId===lot.id))){
+          throw new Error('調理の履歴がある在庫には数量を入力してください。')
+        }
+        return {state:{...latest,lots:latest.lots.map(item=>item.id!==lot.id?item:
+          {...item,grams,measured:false,measurement:undefined,countId:crypto.randomUUID()})}}
+      })
+      if(saved)setSavedNotice(foods[lot.foodId].name+'（'+lot.location+'）の在庫を'+(grams===null?'数量不明':grams+' g（概算）')+'に更新しました。'+(grams===0?'一覧で確認するには「0 gのロットを表示」を選んでください。':''))
+    }finally{quickLock.current=false;setQuickSaving(false)}
+  }
   function openEditor(next:'new'|Lot, place?:typeof locations[number]) {
-    if(readOnly||edit===next || (typeof edit==='object'&&edit&&typeof next==='object'&&edit.id===next.id))return
+    if(readOnly||quickLock.current||edit===next || (typeof edit==='object'&&edit&&typeof next==='object'&&edit.id===next.id))return
     if(dirty&&!window.confirm('未保存の在庫入力があります。破棄して編集対象を変更しますか？'))return
     onDirtyChange(false);if(place)setLocation(place);setEdit(next)
   }
@@ -394,17 +415,8 @@ export function Stock({ state, commit, today, dirty, onDirtyChange, readOnly = f
               { name: '十分', fraction: 1 }, { name: '半分', fraction: 0.5 },
               { name: '少ない', fraction: 0.25 }, { name: 'なし', fraction: 0 },
               { name: '不明', fraction: null },
-            ].map(({ name, fraction }) => <button key={name} type="button" disabled={readOnly} onClick={() => void commit((latest) => {
-              const current = latest.lots.find(({ id }) => id === lot.id)
-              if (JSON.stringify(current) !== JSON.stringify(lot)) throw new Error('在庫が更新されました。')
-              const pack = latest.settings.packs[lot.foodId] ?? foods[lot.foodId].pack
-              const grams = fraction === null ? null : pack * fraction
-              if (grams === null && latest.slots.some((slot) => slot.preparation?.uses.some(({ lotId }) => lotId === lot.id))) {
-                throw new Error('調理の履歴がある在庫には数量を入力してください。')
-              }
-              return { state: { ...latest, lots: latest.lots.map((item) => item.id !== lot.id ? item :
-                { ...item, grams, measured: false, measurement: undefined, countId: crypto.randomUUID() }) } }
-            })}>{name}</button>)}</div>
+            ].map(({ name, fraction }) => <button key={name} type="button" disabled={readOnly||quickSaving||Boolean(edit&&edit!=='new'&&edit.id===lot.id)} onClick={() => void adjustStock(lot,fraction)}>{name}</button>)}</div>
+            {edit&&edit!=='new'&&edit.id===lot.id&&<p className="muted">この在庫は編集中です。数量は編集欄で変更してください。</p>}
           </details>
           {lot.expiry && lot.expiry.date < today && <p className="notice">表示日を経過</p>}
           {lot.expiry?.date === today && <p className="notice">表示日は今日</p>}
