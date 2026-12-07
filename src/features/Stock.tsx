@@ -122,7 +122,9 @@ function ActualPurchase({item,missing,week,today,commit,onDraftChange,onRetain}:
   const [open,setOpen]=useState(false)
   const [dirty,setDirty]=useState(false)
   const [draft,setDraft]=useState<{expectedGrams:number;expectedNeeded:number;grams:string;spent:string}|null>(null)
-  const stale=missing||Boolean(draft&&(draft.expectedGrams!==item.grams||draft.expectedNeeded!==item.needed))
+  const currentDraft={expectedGrams:item.grams,expectedNeeded:item.needed,grams:String(item.grams),spent:''}
+  const activeDraft=dirty&&draft?draft:currentDraft
+  const stale=missing||(dirty&&(activeDraft.expectedGrams!==item.grams||activeDraft.expectedNeeded!==item.needed))
   const running=useRef(false)
   const details=useRef<HTMLDetailsElement>(null)
   const draftKey=week+':'+item.foodId
@@ -133,8 +135,8 @@ function ActualPurchase({item,missing,week,today,commit,onDraftChange,onRetain}:
     onRetain(draftKey,value?item:null)
   }
   async function save(grams?:number,spent?:number|null){
-    if(running.current||missing||(grams!==undefined&&(!draft||stale)))return false
-    const expected=grams===undefined?{expectedGrams:item.grams,expectedNeeded:item.needed}:draft!
+    if(running.current||missing||(grams!==undefined&&stale))return false
+    const expected=grams===undefined?currentDraft:activeDraft
     running.current=true;setBusy(true)
     const id=crypto.randomUUID(),at=new Date().toISOString()
     try{
@@ -151,11 +153,10 @@ function ActualPurchase({item,missing,week,today,commit,onDraftChange,onRetain}:
   }
   function toggle(opened:boolean){
     setOpen(opened)
-    if(opened)setDraft(old=>old??{expectedGrams:item.grams,expectedNeeded:item.needed,grams:String(item.grams),spent:''})
-    else if(!dirty)setDraft(null)
+    if(!opened&&!dirty)setDraft(null)
   }
   function editDraft(key:'grams'|'spent',value:string){
-    const next={...(draft??{expectedGrams:item.grams,expectedNeeded:item.needed,grams:String(item.grams),spent:''}),[key]:value}
+    const next={...activeDraft,[key]:value}
     setDraft(next)
     changeDirty(next.grams!==String(next.expectedGrams)||next.spent!=='')
   }
@@ -176,10 +177,10 @@ function ActualPurchase({item,missing,week,today,commit,onDraftChange,onRetain}:
       <form className="stacked-form" onSubmit={event=>void submit(event)}>
         {stale&&<p role="alert">買い物リストの不足量が変わりました。入力内容を控え、取り消して最新の不足量を確認してください。</p>}
         <fieldset disabled={busy}>
-          <label>購入した可食部の量（g）<input name="grams" type="number" min="0.25" max="1000000" step="0.25" required inputMode="decimal" value={draft?.grams??String(item.grams)} onChange={event=>editDraft('grams',event.currentTarget.value)}/></label>
-          <label>支払った商品代（税込円・任意）<input name="spent" type="number" min="0" max="1000000" step="1" inputMode="numeric" value={draft?.spent??''} onChange={event=>editDraft('spent',event.currentTarget.value)}/></label>
+          <label>購入した可食部の量（g）<input name="grams" type="number" min="0.25" max="1000000" step="0.25" required inputMode="decimal" value={activeDraft.grams} onChange={event=>editDraft('grams',event.currentTarget.value)}/></label>
+          <label>支払った商品代（税込円・任意）<input name="spent" type="number" min="0" max="1000000" step="1" inputMode="numeric" value={activeDraft.spent} onChange={event=>editDraft('spent',event.currentTarget.value)}/></label>
           <p className="muted">購入量だけ在庫に加えます。不足が残る場合は買い物リストに残ります。商品代が不明なら空欄にしてください。</p>
-          <button type="submit" disabled={stale||!draft}>{busy?'登録中…':'入力した購入量で登録'}</button>
+          <button type="submit" disabled={stale}>{busy?'登録中…':'入力した購入量で登録'}</button>
           {(dirty||stale)&&<button type="button" onClick={clear}>入力を取り消す</button>}
         </fieldset>
       </form>
