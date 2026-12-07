@@ -8,7 +8,8 @@ import {IngredientPaste} from './IngredientPaste'
 import {StructuredRecipeImport} from './StructuredRecipeImport'
 
 type DraftStatus={dirty:boolean;busy:boolean}
-function DraftForm({initial,commit,done,suggestedTitle,status,removing,onDraftChange}:{initial?:ExternalRecipeDraft;commit:ScreenProps['commit'];done:()=>void;suggestedTitle?:string;status:Ref<DraftStatus>;removing:boolean;onDraftChange:(dirty:boolean)=>void}){
+type DraftStale='updated'|'deleted'|null
+function DraftForm({initial,commit,done,suggestedTitle,status,removing,stale,reload,onDraftChange}:{initial?:ExternalRecipeDraft;commit:ScreenProps['commit'];done:()=>void;suggestedTitle?:string;status:Ref<DraftStatus>;removing:boolean;stale:DraftStale;reload:()=>void;onDraftChange:(dirty:boolean)=>void}){
  const [rows,setRows]=useState<{food:FoodId|'';grams:string}[]>(initial?.ingredients.map(r=>({food:r.food,grams:String(r.grams)}))??[{food:'',grams:''}])
  const [title,setTitle]=useState(initial?.title??suggestedTitle??'')
  const [url,setUrl]=useState(initial?.url??'')
@@ -29,7 +30,7 @@ function DraftForm({initial,commit,done,suggestedTitle,status,removing,onDraftCh
  }
  function patch(index:number,change:Partial<typeof rows[number]>){setRows(old=>old.map((r,i)=>i===index?{...r,...change}:r))}
  async function save(event:FormEvent<HTMLFormElement>){
-  event.preventDefault();if(busy||removing)return
+  event.preventDefault();if(busy||removing||stale)return
   const fields=new FormData(event.currentTarget)
   const parsed=externalRecipeDraftSchema.safeParse({id:initial?.id??crypto.randomUUID(),title:fields.get('title'),url:fields.get('url'),sourceServings:Number(fields.get('servings')),ingredients:rows.map(r=>({food:r.food,grams:Number(r.grams)}))})
   if(!parsed.success){setIssue('料理名・URL・元の人数・各食材の正味量を確認してください。同じ食材は合計して1行で入力します。');return}
@@ -50,6 +51,13 @@ function DraftForm({initial,commit,done,suggestedTitle,status,removing,onDraftCh
   }finally{setBusy(false)}
  }
  return <form className="stacked-form" onSubmit={save}>
+  {stale&&<div className="notice">
+   <p role="alert">{stale==='updated'?'別の画面でこのレシピが更新されました。編集中の内容は保持しています。':'編集中のレシピは削除されました。入力を控えてから閉じてください。'}</p>
+   {stale==='updated'&&<button type="button" disabled={busy||removing} onClick={()=>{
+    if(!dirty||window.confirm('未保存のレシピ入力を破棄して最新の内容を読み込みますか？'))reload()
+   }}>最新のレシピを読み込む</button>}
+  </div>}
+
   <StructuredRecipeImport onDraftChange={setJsonDraft} apply={data=>{setTitle(data.title);setUrl(data.url);setSourceServings(data.servings);setRows([{food:'',grams:''}]);setImported(old=>({key:old.key+1,raw:data.ingredients}));setIssue('')}}/>
   <label>参照料理名<input name="title" required maxLength={80} value={title} onChange={e=>setTitle(e.currentTarget.value)}/></label>
   <label>レシピの参照URL<input name="url" type="url" required maxLength={2048} value={url} onChange={e=>setUrl(e.currentTarget.value)}/></label>
@@ -65,7 +73,7 @@ function DraftForm({initial,commit,done,suggestedTitle,status,removing,onDraftCh
   <button type="button" disabled={rows.length>=20} onClick={()=>setRows(old=>[...old,{food:'',grams:''}])}>＋ 材料を追加</button>
   <p className="muted">料理名・URL・材料・重量は2人で共有されます。個人用のアクセス情報や秘密を含むURL、第三者の写真・調理手順の転載は登録しないでください。</p>
   {issue&&<p role="alert">{issue}</p>}
-  <div className="button-row"><button type="submit" disabled={busy||removing}>材料の下書きを保存</button><button type="button" disabled={busy||removing} onClick={close}>閉じる</button></div>
+  <div className="button-row"><button type="submit" disabled={busy||removing||Boolean(stale)}>材料の下書きを保存</button><button type="button" disabled={busy||removing} onClick={close}>閉じる</button></div>
  </form>
 }
 function Preview({draft}:{draft:ExternalRecipeDraft}){
@@ -82,10 +90,17 @@ function Preview({draft}:{draft:ExternalRecipeDraft}){
 export function ExternalRecipeDrafts({state,commit,onDraftChange}:Pick<ScreenProps,'state'|'commit'>&{onDraftChange:(dirty:boolean)=>void}){
  const [editing,setEditing]=useState<'new'|ExternalRecipeDraft|null>(null)
  const drafts=state.externalRecipeDrafts??[]
+ const latestEdit=editing&&editing!=='new'?drafts.find(d=>d.id===editing.id):undefined
+ const stale:DraftStale=!editing||editing==='new'?null:!latestEdit?'deleted':JSON.stringify(latestEdit)!==JSON.stringify(editing)?'updated':null
+
  const [suggestedTitle,setSuggestedTitle]=useState('')
  const [formKey,setFormKey]=useState(0)
  const [removing,setRemoving]=useState<string|null>(null)
  const status=useRef<DraftStatus>(null)
+ function reload(){
+  if(stale!=='updated'||!latestEdit)return
+  setEditing(latestEdit);setFormKey(k=>k+1)
+ }
  function maySwitch(){
   return !removing&&!status.current?.busy&&(!status.current?.dirty||window.confirm('未保存のレシピ入力があります。破棄して編集対象を切り替えますか？'))
  }
@@ -116,7 +131,7 @@ export function ExternalRecipeDrafts({state,commit,onDraftChange}:Pick<ScreenPro
  <p>参照先と確認済みの材料・重量を共有し、人数変更と栄養を試算します。保存後、献立画面の外部レシピ選択から利用できます。URLの内容は自動取得しません。</p>
  <ExternalRecipeSearch register={openNew}/>
  <button type="button" onClick={()=>openNew()}>＋ 参照レシピの材料を登録</button>
- {editing&&<DraftForm key={editing==='new'?'new-'+formKey:editing.id} suggestedTitle={suggestedTitle} initial={editing==='new'?undefined:editing} commit={commit} done={()=>setEditing(null)} status={status} onDraftChange={onDraftChange} removing={Boolean(editing!=='new'&&removing===editing.id)}/>}
+ {editing&&<DraftForm key={(editing==='new'?'new':editing.id)+':'+formKey} suggestedTitle={suggestedTitle} initial={editing==='new'?undefined:editing} commit={commit} done={()=>setEditing(null)} status={status} stale={stale} reload={reload} onDraftChange={onDraftChange} removing={Boolean(editing!=='new'&&removing===editing.id)}/>}
  <p>{drafts.length} / 50件</p>
  {drafts.map(d=><details key={d.id}><summary>{d.title}</summary><p><a href={d.url} target="_blank" rel="noreferrer noopener">元のレシピを開く（{new URL(d.url).hostname}）</a> ／ 元の分量 {d.sourceServings}人分</p>
  <Preview draft={d}/>
