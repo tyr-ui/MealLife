@@ -21,13 +21,23 @@ type PurchaseTarget = { id: string; foodId: FoodId; missingAmount: boolean }
 // Suggest a row only when exactly one receipt candidate and one purchase target
 // exist for that food, including already-recorded targets in the ambiguity check.
 export function uniqueReceiptMatches(candidates: ReceiptCandidate[], targets: PurchaseTarget[]) {
-  const matches: { targetId: string; candidate: ReceiptCandidate }[] = []
+  // A null entry is ambiguous even if one matching purchase already has a price.
+  const byFood = new Map<FoodId, ReceiptCandidate | null>()
   for (const candidate of candidates) {
     const food = receiptFood(candidate.name)
-    if (!food || candidates.filter(c => receiptFood(c.name) === food).length !== 1) continue
-    const possible = targets.filter(t => t.foodId === food)
-    const target = possible[0]
-    if (possible.length === 1 && target?.missingAmount) matches.push({ targetId: target.id, candidate })
+    if (food) byFood.set(food, byFood.has(food) ? null : candidate)
+  }
+  if (!byFood.size) return []
+  const targetByFood = new Map<FoodId, PurchaseTarget | null>()
+  for (const target of targets) {
+    if (!byFood.get(target.foodId)) continue
+    targetByFood.set(target.foodId, targetByFood.has(target.foodId) ? null : target)
+  }
+
+  const matches: { targetId: string; candidate: ReceiptCandidate }[] = []
+  for (const [food, candidate] of byFood) {
+    const target = targetByFood.get(food)
+    if (candidate && target?.missingAmount) matches.push({ targetId: target.id, candidate })
   }
   return matches
 }
