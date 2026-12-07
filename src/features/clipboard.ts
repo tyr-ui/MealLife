@@ -1,28 +1,31 @@
 import { useSyncExternalStore } from 'react'
 
-// One in-flight OS clipboard write per JavaScript environment.
-// Do not queue writes: a later click must retain its own user activation.
-let pending=false
+// A generation identifies the most recent attempted write in this JS environment.
+// A failed attempt is also invalidating: we cannot guarantee clipboard contents.
+type ClipboardState={pending:boolean;generation:number}
+const initial:ClipboardState={pending:false,generation:0}
+let state=initial
 const listeners=new Set<()=>void>()
 const subscribe=(listener:()=>void)=>{
   listeners.add(listener)
   return ()=>{listeners.delete(listener)}
 }
-const snapshot=()=>pending
-function publish(value:boolean){
-  pending=value
+const snapshot=()=>state
+function publish(next:ClipboardState){
+  state=next
   for(const listener of listeners)listener()
 }
-export function useClipboardPending(){
-  return useSyncExternalStore(subscribe,snapshot,()=>false)
+export function useClipboardState(){
+  return useSyncExternalStore(subscribe,snapshot,()=>initial)
 }
 export function beginClipboardWrite(){
-  if(pending)return null
-  publish(true)
+  if(state.pending)return null
+  const generation=state.generation+1
+  publish({pending:true,generation})
   let released=false
-  return ()=>{
+  return {generation,release:()=>{
     if(released)return
     released=true
-    publish(false)
-  }
+    publish({pending:false,generation})
+  }}
 }
