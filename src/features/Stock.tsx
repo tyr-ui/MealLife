@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { foodIds, foods, locations } from '../domain/catalog'
 import { foodNameMatches } from '../domain/recipeQuery'
-import { addDays, formatDay, weekStarting } from '../domain/dates'
+import { formatDay, weekStarting } from '../domain/dates'
 import { recordPurchase, shoppingList, shoppingListText, earlierShoppingShortfall, expiryForecast } from '../domain/inventory'
 import { stockGrams, stockUnits, type StockUnit } from '../domain/units'
 import { lotSchema, type Lot } from '../domain/state'
@@ -16,12 +16,11 @@ import { beginClipboardWrite, useClipboardState } from './clipboard'
 
 export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, showWeekControls = true, onPurchaseDirtyChange, onPricingDirtyChange }: ScreenProps & { shiftWeek: (days: number) => void; showWeekControls?: boolean; onPurchaseDirtyChange: (dirty: boolean) => void; onPricingDirtyChange: (dirty: boolean) => void }) {
   const currentWeek = weekStarting(today)
-  const { items, text, future } = useMemo(() => {
+  const { items, text } = useMemo(() => {
     const items = shoppingList(state, week, today)
     return {
       items,
       text: shoppingListText(items, week, today),
-      future: shoppingList(state, addDays(week, 7), today),
     }
   }, [state, week, today])
   const [copyResult, setCopyResult] = useState<{ text: string; message: string; generation:number } | null>(null)
@@ -109,7 +108,7 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, s
         </details>
       </>}
     </section>
-    <PriceComparison state={state} commit={commit} week={week} today={today} needs={items} future={future} onPricingDirtyChange={onPricingDirtyChange} />
+    <PriceComparison state={state} commit={commit} week={week} today={today} needs={items} onPricingDirtyChange={onPricingDirtyChange} />
     <PackUseUpPlanner state={state} today={today} week={week} commit={commit} items={items}/>
     <WeeklySnackPlans state={state} commit={commit} week={week} today={today} cloudMember={cloudMember} onDraftChange={markPurchaseDraft}/>
     <PurchaseHistory key={week} state={state} commit={commit} week={week} onDraftChange={markPurchaseDraft} />
