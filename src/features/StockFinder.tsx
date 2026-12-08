@@ -1,4 +1,4 @@
-import {useState} from 'react'
+import {useMemo,useState} from 'react'
 import {foodIds,foods,type FoodId} from '../domain/catalog'
 import type {State,Slot} from '../domain/state'
 import {stockRecipeCandidates} from '../planner/stockFinder'
@@ -18,12 +18,20 @@ export function StockFinder({state,slot,today,choose}:{state:State;slot:Slot;tod
  const [criteria,setCriteria]=useState<RecipeQuery|undefined>()
  const parsed=parseRecipeQuery(phrase)
  const recognized=parsed.foods.length>0||parsed.maxMinutes!==null||parsed.minProtein!==null||parsed.highProtein||parsed.onlyStock||parsed.preferExpiry||parsed.preferTimed
- const effectiveFoods=[...new Set([...required,...(criteria?.foods??[])])]
+ const phraseFoods=criteria?.foods
+ const effectiveFoods=useMemo(()=>[...new Set([...required,...(phraseFoods??[])])],[required,phraseFoods])
  const effectiveStock=onlyStock||!!criteria?.onlyStock
  const effectiveExpiry=preferExpiry||!!criteria?.preferExpiry
  const effectiveTimed=!effectiveStock&&(preferTimed||!!criteria?.preferTimed)
- const rows=show?stockRecipeCandidates(state,slot,today,effectiveFoods,effectiveStock,effectiveExpiry,allowAlternatives,effectiveTimed).filter(r=>recipeNameMatches(r.recipe,name)&&(!criteria||queryMatches(r.recipe,criteria))):[]
- if(criteria?.highProtein)rows.sort((a,b)=>a.dailyMissing-b.dailyMissing||proteinRank(b.recipe)-proteinRank(a.recipe))
+ // Allocation and scoring depend on committed criteria, not the search drafts,
+ // the recipe-name filter, or the visible page size.
+ const scored=useMemo(()=>show?stockRecipeCandidates(state,slot,today,effectiveFoods,effectiveStock,effectiveExpiry,allowAlternatives,effectiveTimed):[],
+  [show,state,slot,today,effectiveFoods,effectiveStock,effectiveExpiry,allowAlternatives,effectiveTimed])
+ const rows=useMemo(()=>{
+  const filtered=scored.filter(r=>recipeNameMatches(r.recipe,name)&&(!criteria||queryMatches(r.recipe,criteria)))
+  if(criteria?.highProtein)filtered.sort((a,b)=>a.dailyMissing-b.dailyMissing||proteinRank(b.recipe)-proteinRank(a.recipe))
+  return filtered
+ },[scored,name,criteria])
  const options=foodIds().filter(id=>!required.includes(id)&&foodNameMatches(id,query))
  const selected=(id:FoodId)=>{setRequired(old=>old.includes(id)?old:[...old,id]);setQuery('');setLimit(8)}
  const stocked=foodIds().filter(id=>!effectiveFoods.includes(id)&&state.lots.some(l=>l.foodId===id&&l.grams!==null&&l.grams>0&&(!l.expiry||l.expiry.date>=slot.date)))
