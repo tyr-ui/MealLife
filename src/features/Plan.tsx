@@ -32,7 +32,7 @@ export function WeekNavigation({ week, shiftWeek, disabled = false }: { week: st
 
 export function Home({ state, today, openPlan, openShopping, openStock, order }: Pick<ScreenProps, 'state' | 'today'> & {
   openPlan: (meal?: Meal, target?: 'recipe-instructions' | 'meal-record' | 'daily-plan') => void
-  openShopping: () => void
+  openShopping: (endingDate?:string) => void
   openStock: (target?: 'stock-expiry') => void
   order?: HomeSection[]
 }) {
@@ -44,7 +44,7 @@ export function Home({ state, today, openPlan, openShopping, openStock, order }:
       <h1>今日の食卓</h1>
       <div className="home-actions">
         <button type="button" className="primary" onClick={() => openPlan()}>献立を開く <span aria-hidden="true">→</span></button>
-        <button type="button" onClick={openShopping}>今週の買い物</button>
+        <button type="button" onClick={()=>openShopping()}>今週の買い物</button>
         <button type="button" onClick={() => openStock()}>在庫を確認</button>
       </div>
     </section>,

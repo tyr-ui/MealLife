@@ -3,7 +3,7 @@ import { formatDay } from '../domain/dates'
 import { homeReminders } from '../domain/homeReminders'
 import type { State } from '../domain/state'
 
-export function HomeReminders({state,today,openPlan,openShopping,openStock}:{state:State;today:string;openPlan:(meal:Meal,target?:'recipe-instructions'|'meal-record'|'daily-plan')=>void;openShopping:()=>void;openStock:(target:'stock-expiry')=>void}){
+export function HomeReminders({state,today,openPlan,openShopping,openStock}:{state:State;today:string;openPlan:(meal:Meal,target?:'recipe-instructions'|'meal-record'|'daily-plan')=>void;openShopping:(endingDate?:string)=>void;openStock:(target:'stock-expiry')=>void}){
  const {expired,expiring,shortages,mealsToCheck,mealsToPrepare,ending}=homeReminders(state,today)
  const due=expiring.filter(lot=>lot.expiry!.date===today)
  const later=expiring.filter(lot=>lot.expiry!.date>today)
@@ -24,7 +24,7 @@ export function HomeReminders({state,today,openPlan,openShopping,openStock}:{sta
    <ul>{shortages.slice(0,3).map(row=><li key={row.foodId}>{foods[row.foodId].name} {row.grams}g{row.unknown?'（数量不明の在庫あり・要確認）':''}</li>)}</ul>
    {shortages.length>3&&<p>ほか {shortages.length-3}品</p>}
    <p className="muted">確定した献立と補食予定の不足分です。</p>
-   <button type="button" onClick={openShopping}>今日の不足食材を買い物で確認</button>
+   <button type="button" onClick={()=>openShopping()}>今日の不足食材を買い物で確認</button>
   </section>}
   {mealsToCheck.length>0&&<section className="home-task">
    <h3>今日の献立を確認</h3>
@@ -47,8 +47,8 @@ export function HomeReminders({state,today,openPlan,openShopping,openStock}:{sta
     <h3>追加購入予定の確認</h3>
     <ul>{ending.slice(0,5).map(row=><li key={row.memberId+row.foodId}>{state.members.find(m=>m.id===row.memberId)?.name}：{foods[row.foodId].name}（現在の残り予定の最終日 {formatDay(row.date)}）</li>)}</ul>
     {ending.length>5&&<p>ほか {ending.length-5}件</p>}
-    <p className="muted">7日以内に最終予定日を迎える食材です。必要な場合は買い物画面で追加登録してください。</p>
-    <button type="button" onClick={openShopping}>補食予定を確認</button>
+    <p className="muted">7日以内に最終予定日を迎える食材です。最も早く終わる予定がある週を開きます。必要な場合は追加登録してください。</p>
+    <button type="button" onClick={()=>openShopping(ending[0]?.date)}>補食予定を確認</button>
    </section>}
   </details>}
   <details><summary>確認事項の集計について</summary><p className="muted">登録情報に基づく表示です。未登録の食材や未確定予定は含みません。解凍や下ごしらえの所要時間は自動判定しません。端末へのプッシュ通知や自動保存は行いません。</p></details>

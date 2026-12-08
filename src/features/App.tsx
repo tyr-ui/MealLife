@@ -42,7 +42,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
   const [today, setToday] = useState(todayJst)
   const [date, setDate] = useState(today)
   const [meal, setMeal] = useState<Meal>('dinner')
-  const [jump, setJump] = useState<'recipe-instructions' | 'meal-record' | 'daily-plan' | 'stock-expiry' | null>(null)
+  const [jump, setJump] = useState<'recipe-instructions' | 'meal-record' | 'daily-plan' | 'stock-expiry' | 'snack-plans' | null>(null)
   const [offline, setOffline] = useState(!navigator.onLine)
   const [workerFailed, setWorkerFailed] = useState(false)
   const [stockDirty,setStockDirty]=useState(false)
@@ -93,7 +93,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
   },[dirtyMessage,screen,dismissSavedMessage,busy])
 
   useEffect(() => {
-    if(!jump||(jump==='stock-expiry'?screen!=='stock':screen!=='plan'))return
+    if(!jump||screen!==(jump==='stock-expiry'?'stock':jump==='snack-plans'?'shopping':'plan'))return
     const target=document.getElementById(jump)??(screen==='plan'?document.getElementById('daily-plan'):null)
     if(!target)return
     if(target instanceof HTMLDetailsElement)target.open=true
@@ -103,7 +103,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
     setJump(null)
   },[screen,jump,date,meal])
 
-  function navigate(next: Tab | 'settings', reset=false, target?: 'stock-expiry') {
+  function navigate(next: Tab | 'settings', reset=false, target?: 'stock-expiry' | 'snack-plans') {
     if(busy||(next!==screen&&!allowLeavingDraft()))return
     if(next!==screen){setStockDirty(false);setShoppingDirty(false);setPricingDirty(false);setExternalDirty(false);setActivityDirty(false);setWellnessDirty(false);setRecipeDirty(false);setRecipeReferenceDirty(false);setExternalPlanDirty(false);setCookingDirty(false);setHouseholdDirty(false)}
     setJump(target??null)
@@ -167,9 +167,9 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
         {(screen === 'plan' ? date !== today : week !== weekStarting(today)) && <button type="button" disabled={busy || Boolean(dirtyMessage)} onClick={()=>setDate(today)}>{screen === 'plan' ? '今日に戻る' : '今週に戻る'}</button>}
       </section>}
       {context && <fieldset className="screen-content" disabled={busy || (sharedReadOnly && screen!=='stock')}>
-        {screen === 'home' && <Home {...context} order={layout.home} openPlan={openPlan} openStock={target => navigate('stock',Boolean(target),target)} openShopping={() => {
-          setDate(today)
-          navigate('shopping',true)
+        {screen === 'home' && <Home {...context} order={layout.home} openPlan={openPlan} openStock={target => navigate('stock',Boolean(target),target)} openShopping={endingDate => {
+          setDate(endingDate??today)
+          navigate('shopping',true,endingDate?'snack-plans':undefined)
         }} />}
         {screen === 'plan' && <Plan {...context} date={date} meal={meal} showWeekControls={!cachedWeekTitle} selectSlot={selectPlanSlot} onRecipeDraftChange={setRecipeDirty} onRecipeReferenceDraftChange={setRecipeReferenceDirty} onExternalPlanDraftChange={setExternalPlanDirty} onCookingDraftChange={setCookingDirty} openShopping={()=>navigate('shopping')} />}
         {screen === 'shopping' && <Shopping {...context} shiftWeek={shiftWeek} showWeekControls={!cachedWeekTitle} onPurchaseDirtyChange={setShoppingDirty} onPricingDirtyChange={setPricingDirty} />}
