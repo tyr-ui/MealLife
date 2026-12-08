@@ -82,8 +82,11 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
   useEffect(()=>{
     const handleShortcut=(event:HashChangeEvent)=>{
       if(window.location.hash!=='#health-import'||screen==='nutrition')return
-      if(busy){window.history.replaceState(window.history.state,'',event.oldURL);return}
-      if(dirtyMessage&&!window.confirm(dirtyMessage+'破棄して移動しますか？'))return
+      if(busy||(dirtyMessage&&!window.confirm(dirtyMessage+'破棄して移動しますか？'))){
+        // Keep the same shortcut actionable if the user declines this visit.
+        window.history.replaceState(window.history.state,'',event.oldURL)
+        return
+      }
       setStockDirty(false);setShoppingDirty(false);setPricingDirty(false);setExternalDirty(false);setActivityDirty(false);setWellnessDirty(false);setRecipeDirty(false);setRecipeReferenceDirty(false);setExternalPlanDirty(false);setCookingDirty(false);setHouseholdDirty(false);dismissSavedMessage();setScreen('nutrition')
     }
     const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue=''}
@@ -109,6 +112,11 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
     if(next!==screen){setStockDirty(false);setShoppingDirty(false);setPricingDirty(false);setExternalDirty(false);setActivityDirty(false);setWellnessDirty(false);setRecipeDirty(false);setRecipeReferenceDirty(false);setExternalPlanDirty(false);setCookingDirty(false);setHouseholdDirty(false)}
     setJump(target??null)
     if(next===screen){if(reset)window.scrollTo(0,0);return}
+    if(screen==='nutrition'&&window.location.hash==='#health-import'){
+      const url=new URL(window.location.href)
+      url.hash=''
+      window.history.replaceState(window.history.state,'',url)
+    }
     dismissSavedMessage()
     scrollPositions.current[screen]=window.scrollY
     pendingScroll.current=reset?0:(scrollPositions.current[next]??0)
