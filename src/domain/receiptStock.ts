@@ -4,10 +4,22 @@ import { lotSchema, type State } from './state'
 export type ReceiptStockRow = { id: string; foodId: FoodId | ''; grams: string; spent: string }
 export const purchaseDay = (at: string) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo', dateStyle: 'short' }).format(new Date(at))
 
+export function duplicateReceiptFoodIssue(rows: readonly Pick<ReceiptStockRow, 'foodId'>[]): string {
+  const seen = new Set<FoodId>()
+  for (const { foodId } of rows) {
+    if (!foodId || !Object.hasOwn(foods, foodId)) continue
+    if (seen.has(foodId)) return '同じ食材が複数行で選択されています（' + foods[foodId].name + '）。重複する行の選択を外してください。別々に購入した分をまとめる場合は、レシートを確認して1行の量と金額を合計してください。'
+    seen.add(foodId)
+  }
+  return ''
+}
+
 // A deliberately conservative first version: refuse existing same-day purchase records
 // rather than silently combining purchases or adding an already recorded receipt.
 export function addReceiptStock(state: State, rows: ReceiptStockRow[], storeId: string | null, at: string): State {
   if (!rows.length || rows.length > 50) throw Error('登録対象は1〜50件です。')
+  const duplicateIssue = duplicateReceiptFoodIssue(rows)
+  if (duplicateIssue) throw Error(duplicateIssue)
   if (storeId && !(state.stores ?? []).some(s => s.id === storeId)) throw Error('購入先を確認してください。')
   if (state.lots.length + rows.length > 20000) throw Error('在庫登録数の上限に達します。')
   const ids = new Set(state.lots.map(lot => lot.id))

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { foodIds, foods, type FoodId } from '../domain/catalog'
 import { receiptFood } from '../domain/receiptFoodMatch'
 import type { ReceiptCandidate } from '../domain/receiptText'
-import { addReceiptStock, purchaseDay, type ReceiptStockRow } from '../domain/receiptStock'
+import { addReceiptStock, duplicateReceiptFoodIssue, purchaseDay, type ReceiptStockRow } from '../domain/receiptStock'
 import type { ScreenProps } from './context'
 
 type Props = Pick<ScreenProps, 'state' | 'commit'> & {
@@ -58,6 +58,8 @@ export function ReceiptStockImport({ candidates, reservedLines, state, commit, d
       grams: String(fields.get('grams-' + c.line) ?? ''),
       spent: String(fields.get('spent-' + c.line) ?? ''),
     }))
+    const duplicateIssue = duplicateReceiptFoodIssue(rows)
+    if (duplicateIssue) { setIssue(duplicateIssue); return }
     const store = String(fields.get('store') || '') || null
     const at = new Date().toISOString()
     if (purchaseDay(at) !== today) {
