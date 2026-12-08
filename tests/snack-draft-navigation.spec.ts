@@ -43,3 +43,28 @@ test('外食入力を閉じても別の補食下書きはメンバー・タブ�
   await expect(food).toHaveValue('')
   await expect(grams).toHaveValue('')
 })
+
+test('補食の食材を変えるときは別の食材に入力済みの量を流用しない',async({page})=>{
+ await page.goto('/')
+ await page.getByRole('button',{name:'栄養',exact:true}).click()
+ await page.getByText('在庫から食べた補食を記録',{exact:true}).click()
+ const food=page.getByRole('combobox',{name:'補食の食材',exact:true})
+ const grams=page.getByLabel('実際に食べた可食部（g）',{exact:true})
+ const prompts:string[]=[]
+ let accept=false
+ page.on('dialog',async d=>{prompts.push(d.message());await (accept?d.accept():d.dismiss())})
+ await food.selectOption('rice')
+ await food.selectOption('banana')
+ expect(prompts).toEqual([])
+ await grams.fill('50')
+ await food.selectOption('rice')
+ expect(prompts).toEqual([expect.stringContaining('入力した可食部の量')])
+ await expect(food).toHaveValue('banana')
+ await expect(grams).toHaveValue('50')
+ accept=true
+ await food.selectOption('rice')
+ expect(prompts).toHaveLength(2)
+ await expect(food).toHaveValue('rice')
+ await expect(grams).toHaveValue('')
+ await expect(page.getByRole('button',{name:'補食を記録して在庫を減らす',exact:true})).toBeDisabled()
+})
