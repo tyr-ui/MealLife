@@ -130,3 +130,56 @@ test('JSONファイルの読み取り失敗・置き換えの取消では貼り�
   await expect(page.getByText('料理名：架空のファイル料理',{exact:true})).toBeVisible()
   await expect(page.getByRole('textbox',{name:'参照料理名',exact:true})).toHaveValue('')
 })
+
+test('ファイル読取中は以前のJSONを反映できず、破棄して閉じた後は確認が出ない', async ({page})=>{
+  await page.addInitScript(()=>{
+    const callbacks:Array<()=>void>=[]
+    const real=File.prototype.text
+    Object.defineProperty(File.prototype,'text',{value:async function(this:File){
+      const text=await real.call(this)
+      if(this.name==='slow-recipe.json')await new Promise<void>(resolve=>callbacks.push(resolve))
+      return text
+    }})
+    Object.defineProperty(window,'pendingRecipeRead',{value:()=>callbacks.length})
+    Object.defineProperty(window,'finishRecipeRead',{value:()=>callbacks.shift()?.()})
+  })
+  const finish=async()=>{
+    await expect.poll(()=>page.evaluate(()=>Reflect.get(window,'pendingRecipeRead')())).toBe(1)
+    await page.evaluate(()=>Reflect.get(window,'finishRecipeRead')())
+  }
+  await page.goto('/')
+  await page.getByRole('button',{name:'献立を開く'}).click()
+  await page.getByRole('button',{name:'＋ 参照レシピの材料を登録'}).click()
+  await page.getByText('構造化レシピデータを取り込む（JSON）',{exact:true}).click()
+  const json=page.getByRole('textbox',{name:'レシピJSON',exact:true})
+  const original=JSON.stringify({'@type':'Recipe',name:'架空の元レシピ',recipeIngredient:['トマト 60g']})
+  const replacement=JSON.stringify({'@type':'Recipe',name:'架空の新レシピ',recipeIngredient:['キャベツ 80g']})
+  const upload=()=>page.getByLabel('JSONファイル',{exact:true}).setInputFiles({name:'slow-recipe.json',mimeType:'application/json',buffer:Buffer.from(replacement)})
+  await json.fill(original)
+  await page.getByRole('button',{name:'JSONを読み取る',exact:true}).click()
+  const apply=page.getByRole('button',{name:'登録欄と材料確認へ反映',exact:true})
+  const title=page.getByRole('textbox',{name:'参照料理名',exact:true})
+  await upload()
+  await expect(json).toBeDisabled()
+  await expect(apply).toBeDisabled({timeout:1500})
+  await expect(page.getByText('JSONファイルを読み取っています。',{exact:true})).toBeVisible()
+  const prompts:string[]=[]
+  let discard=false
+  page.on('dialog',async d=>{prompts.push(d.message());await (discard?d.accept():d.dismiss())})
+  await finish()
+  await expect(json).toBeEnabled()
+  expect(prompts).toEqual([expect.stringContaining('現在のJSON入力と読取結果')])
+  await expect(json).toHaveValue(original)
+  await expect(apply).toBeEnabled()
+  await expect(title).toHaveValue('')
+  await upload()
+  await expect(apply).toBeDisabled()
+  discard=true
+  await page.getByRole('button',{name:'閉じる',exact:true}).click()
+  await expect(json).toHaveCount(0)
+  discard=false
+  await finish()
+  await page.getByRole('button',{name:'＋ 参照レシピの材料を登録'}).click()
+  await expect(title).toHaveValue('')
+  expect(prompts).toEqual([expect.stringContaining('現在のJSON入力と読取結果'),expect.stringContaining('破棄して閉じますか')])
+})
