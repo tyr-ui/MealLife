@@ -14,10 +14,12 @@ export function UseUpPlanner({state,today,commit}:Pick<ScreenProps,'state'|'toda
  const [snapshot,setSnapshot]=useState<{source:typeof state;today:string;avoidTargetPurchase:boolean;preview:Preview}|null>(null)
  const [issue,setIssue]=useState('')
  const [busy,setBusy]=useState(false)
- const lotId=targets.some(row=>row.lot.id===selected)?selected:targets[0]?.lot.id??''
+ const unavailable=Boolean(selected&&!targets.some(row=>row.lot.id===selected))
+ const lotId=unavailable?'':selected||targets[0]?.lot.id||''
  const preview=snapshot?.source===state&&snapshot.today===today&&snapshot.avoidTargetPurchase===avoidTargetPurchase&&snapshot.preview.lotId===lotId?snapshot.preview:null
  function calculate(){
-  setIssue('')
+  if(!lotId)return
+  setSelected(lotId);setIssue('')
   try{setSnapshot({source:state,today,avoidTargetPurchase,preview:useUpPreview(state,today,lotId,today,avoidTargetPurchase?0:Infinity).preview})}
   catch(error){setSnapshot(null);setIssue(error instanceof Error?error.message:'提案を作れませんでした。')}
  }
@@ -38,12 +40,13 @@ export function UseUpPlanner({state,today,commit}:Pick<ScreenProps,'state'|'toda
  return <details>
   <summary>期限が近い食材を使い切る献立</summary>
   <p className="muted">今日から7日以内に期限を迎える、予定後も数量が残る食材を対象に、期限までの空き食事枠へ最大3食を試算します。既存献立は変更せず、食事制約と栄養上限を考慮します。主料理のみを提案します。</p>
+  {unavailable&&<p role="status">選んだ食材は使い切り対象から外れました。候補がある場合は選び直してください。</p>}
   {targets.length===0?<p>対象となる数量・期限が分かる食材はありません。</p>:<>
-   <label>使い切りたい食材<select value={lotId} disabled={busy} onChange={event=>{setSelected(event.currentTarget.value);setSnapshot(null);setIssue('')}}>{targets.map(row=><option key={row.lot.id} value={row.lot.id}>{foods[row.lot.foodId].name} ／ {formatDay(row.lot.expiry!.date)} ／ 残り見込み {row.left}g</option>)}</select></label>
+   <label>使い切りたい食材<select value={lotId} disabled={busy} onChange={event=>{setSelected(event.currentTarget.value);setSnapshot(null);setIssue('')}}>{unavailable&&<option value="" disabled>食材を選び直す</option>}{targets.map(row=><option key={row.lot.id} value={row.lot.id}>{foods[row.lot.foodId].name} ／ {formatDay(row.lot.expiry!.date)} ／ 残り見込み {row.left}g</option>)}</select></label>
    <label className="check"><input type="checkbox" checked={avoidTargetPurchase} disabled={busy} onChange={event=>{setAvoidTargetPurchase(event.currentTarget.checked);setSnapshot(null);setIssue('')}}/>対象食材の買い足しを増やさない</label>
    <p className="muted">初期設定では対象食材の追加不足量を増やさない献立だけを提案します。他の食材は買い足しが必要な場合があります。少量の残りで候補がない場合は、チェックを外して試算し直せます。</p>
-   <button type="button" disabled={busy} onClick={calculate}>使い切り献立を試算</button>
-   {snapshot&&!preview&&<p>データが変わりました。再試算してください。</p>}
+   <button type="button" disabled={busy||!lotId} onClick={calculate}>使い切り献立を試算</button>
+   {snapshot&&!preview&&!unavailable&&<p>データが変わりました。再試算してください。</p>}
    {preview&&<>
     <p>期限までの残り見込み：{preview.before}g → {preview.after}g</p>
     {!preview.proposed.length?<p>現在の空き枠・食事条件・買い足し条件では、残量を減らせる主料理が見つかりませんでした。</p>:<>
