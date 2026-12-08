@@ -13,6 +13,7 @@ export function StockSnack({state,member,today,commit,onDraftChange}:{state:Stat
  const [issue,setIssue]=useState('')
  const [busy,setBusy]=useState(false)
  const pending=useRef(false)
+ const amountInput=useRef<HTMLInputElement>(null)
  const savedFood=useRef<FoodId|''>('')
  useEffect(()=>()=>onDraftChange(false),[onDraftChange])
  const attempt=useRef<{key:string;id:string}|null>(null)
@@ -41,9 +42,16 @@ export function StockSnack({state,member,today,commit,onDraftChange}:{state:Stat
   <form className="stacked-form" onSubmit={save}>
    <label>補食の食材<select value={food} disabled={busy} onChange={e=>{
     const next=e.currentTarget.value as FoodId|''
-    setFood(next);onDraftChange(next!==savedFood.current||grams!=='')
+    if(next===food)return
+    const input=amountInput.current
+    if((grams!==''||input?.validity.badInput)&&!window.confirm('食材を変えると、入力した可食部の量が空欄になります。食材を変更しますか？')){
+     e.currentTarget.value=food
+     return
+    }
+    if(input)input.value=''
+    setFood(next);setGrams('');setIssue('');onDraftChange(next!==savedFood.current)
    }}><option value="">選択する</option>{choices.map(id=><option key={id} value={id}>{foods[id].name}</option>)}</select></label>
-   <label>実際に食べた可食部（g）<input type="number" min={10} max={250} step={0.25} required disabled={busy} value={grams} onChange={e=>{
+   <label>実際に食べた可食部（g）<input ref={amountInput} type="number" min={10} max={250} step={0.25} required disabled={busy} value={grams} onChange={e=>{
     const next=e.currentTarget.value
     setGrams(next);onDraftChange(food!==savedFood.current||next!==''||e.currentTarget.validity.badInput)
    }}/></label>
