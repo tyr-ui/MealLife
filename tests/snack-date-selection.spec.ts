@@ -98,3 +98,25 @@ test('日付をまたいでも補食の入力を保ち、過去になった日�
   await expect(page.getByText(/バナナ 125g/)).toHaveCount(1)
   await expect(page.getByText(/バナナ 125g/)).not.toContainText('過去')
 })
+
+test('補食予定の数量が未入力・範囲外・刻み不正なら登録前に案内する',async({page})=>{
+  await page.clock.setFixedTime(new Date('2026-11-24T10:00:00Z'))
+  await page.goto('/')
+  await page.getByRole('button',{name:'買い物',exact:true}).click()
+  await page.getByText('補食・主食の追加購入予定',{exact:true}).click()
+  await page.getByLabel('追加する食材').selectOption('banana')
+  const amount=page.getByLabel('1日当たりの可食部（g）')
+  const save=page.getByRole('button',{name:'追加購入予定を登録'})
+  for(const value of ['','9','251','100.1']){
+    await amount.fill(value)
+    await expect(save).toBeDisabled()
+    await expect(page.getByText('1日当たりの可食部は10〜250gの範囲で、0.25g刻みで入力してください。')).toBeVisible()
+    await expect(page.getByText(/合計 6日 ／ 数量未確定/)).toBeVisible()
+  }
+  await amount.fill('100.25')
+  await expect(save).toBeEnabled()
+  await expect(page.getByText(/合計 6日 ／ 601.5g/)).toBeVisible()
+  page.once('dialog',dialog=>void dialog.accept())
+  await save.click()
+  await expect(page.getByRole('button',{name:'バナナの今後の予定を一括取消（6件）'})).toBeVisible()
+})
