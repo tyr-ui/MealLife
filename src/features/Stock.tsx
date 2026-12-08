@@ -118,6 +118,7 @@ export function Shopping({ state, commit, week, today, cloudMember, shiftWeek, s
 
 function ActualPurchase({item,missing,week,today,commit,onDraftChange,onRetain}:{item:ReturnType<typeof shoppingList>[number];missing:boolean;week:string;today:string;commit:ScreenProps['commit'];onDraftChange:(key:string,dirty:boolean)=>void;onRetain:(key:string,item:ReturnType<typeof shoppingList>[number]|null)=>void}){
   const [busy,setBusy]=useState(false)
+  const [saveIssue,setSaveIssue]=useState<'estimate'|'actual'|null>(null)
   const [open,setOpen]=useState(false)
   const [dirty,setDirty]=useState(false)
   const [draft,setDraft]=useState<{expectedGrams:number;expectedNeeded:number;grams:string;spent:string}|null>(null)
@@ -136,16 +137,19 @@ function ActualPurchase({item,missing,week,today,commit,onDraftChange,onRetain}:
   async function save(grams?:number,spent?:number|null){
     if(running.current||missing||(grams!==undefined&&stale))return false
     const expected=grams===undefined?currentDraft:activeDraft
-    running.current=true;setBusy(true)
+    running.current=true;setBusy(true);setSaveIssue(null)
     const id=crypto.randomUUID(),at=new Date().toISOString()
     try{
-      return await commit(latest=>({
+      const saved=await commit(latest=>({
         state:recordPurchase(latest,week,today,item.foodId,expected.expectedGrams,id,at,expected.expectedNeeded,grams===undefined?undefined:{grams,spent:spent??null}),
         message:grams===undefined?'購入分を概算の在庫として登録しました。':'実際の購入量・金額を登録しました。',
       }))
+      if(!saved)setSaveIssue(grams===undefined?'estimate':'actual')
+      return saved
     }finally{running.current=false;setBusy(false)}
   }
   function clear(){
+    setSaveIssue(null)
     setDraft(null)
     changeDirty(false)
     if(details.current)details.current.open=false
@@ -155,6 +159,7 @@ function ActualPurchase({item,missing,week,today,commit,onDraftChange,onRetain}:
     if(!opened&&!dirty)setDraft(null)
   }
   function editDraft(key:'grams'|'spent',value:string){
+    setSaveIssue(null)
     const next={...activeDraft,[key]:value}
     setDraft(next)
     changeDirty(next.grams!==String(next.expectedGrams)||next.spent!=='')
@@ -171,6 +176,7 @@ function ActualPurchase({item,missing,week,today,commit,onDraftChange,onRetain}:
         if(details.current?.open||dirty||missing)return
         void save()
       }}>購入済み<span className="purchase-estimate" id={'purchase-estimate-'+item.foodId}>目安 {item.grams} g</span></button>
+    {saveIssue==='estimate'&&<p className="notice error" role="alert">購入登録を確認できませんでした。不足量と画面上部の案内を確認して、もう一度お試しください。</p>}
     <details className="actual-purchase" ref={details} onToggle={event=>toggle(event.currentTarget.open)}>
       <summary>実際の購入量・金額を入力{dirty&&!open?'（未保存）':''}</summary>
       <form className="stacked-form" onSubmit={event=>void submit(event)}>
@@ -179,6 +185,7 @@ function ActualPurchase({item,missing,week,today,commit,onDraftChange,onRetain}:
           <label>購入した可食部の量（g）<input name="grams" type="number" min="0.25" max="1000000" step="0.25" required inputMode="decimal" value={activeDraft.grams} onChange={event=>editDraft('grams',event.currentTarget.value)}/></label>
           <label>支払った商品代（税込円・任意）<input name="spent" type="number" min="0" max="1000000" step="1" inputMode="numeric" value={activeDraft.spent} onChange={event=>editDraft('spent',event.currentTarget.value)}/></label>
           <p className="muted">購入量だけ在庫に加えます。不足が残る場合は買い物リストに残ります。商品代が不明なら空欄にしてください。</p>
+          {saveIssue==='actual'&&!stale&&<p className="notice error" role="alert">購入登録を確認できませんでした。入力は保持しています。画面上部の案内を確認してください。</p>}
           <button type="submit" disabled={stale}>{busy?'登録中…':'入力した購入量で登録'}</button>
           {(dirty||stale)&&<button type="button" onClick={clear}>入力を取り消す</button>}
         </fieldset>

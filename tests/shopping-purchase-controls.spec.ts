@@ -160,3 +160,45 @@ test('未入力の購入欄は別画面で一部購入した後に最新の数�
   await expect(row).toHaveCount(0)
  }finally{await partner.close()}
 })
+
+test('購入登録に失敗した箇所が分かり、実購入量と金額を残して再試行できる',async({page})=>{
+ await page.clock.setFixedTime(new Date('2026-11-23T10:00:00Z'))
+ await page.goto('/')
+ await page.getByRole('button',{name:'献立を開く'}).click()
+ await page.getByLabel('主菜・一皿料理').selectOption('natto-rice')
+ await expect(page.locator('.feedback').getByText('保存しました。',{exact:true})).toBeVisible()
+ await page.getByRole('button',{name:'買い物',exact:true}).click()
+ const quick=page.getByRole('button',{name:'パックごはんを購入済みにする'})
+ const row=page.locator('li.shopping-item').filter({has:quick})
+ await page.evaluate(()=>{
+  const transaction=IDBDatabase.prototype.transaction
+  let failures=2
+  IDBDatabase.prototype.transaction=function(...args:Parameters<IDBDatabase['transaction']>){
+   if(args[1]==='readwrite'&&this.name==='meallife-local'&&failures>0){
+    failures--
+    throw Error('架空の保存エラー')
+   }
+   return transaction.apply(this,args)
+  }
+ })
+ await quick.click()
+ await expect(row.getByRole('alert')).toContainText('購入登録を確認できませんでした',{timeout:2000})
+ await expect(quick).toBeEnabled()
+ await row.getByText('実際の購入量・金額を入力',{exact:true}).click()
+ const grams=row.getByLabel('購入した可食部の量（g）')
+ const spent=row.getByLabel('支払った商品代（税込円・任意）')
+ await grams.fill('50')
+ await spent.fill('98')
+ const save=row.getByRole('button',{name:'入力した購入量で登録'})
+ await save.click()
+ const issue=row.getByRole('alert')
+ await expect(issue).toContainText('入力は保持しています')
+ await expect(issue).toBeInViewport()
+ await expect(grams).toHaveValue('50')
+ await expect(spent).toHaveValue('98')
+ await expect(save).toBeEnabled()
+ await save.click()
+ await expect(page.getByText(/入力済みの食材支出 98円/)).toBeVisible()
+ await expect(row.getByRole('alert')).toHaveCount(0)
+ await expect(spent).toBeHidden()
+})
