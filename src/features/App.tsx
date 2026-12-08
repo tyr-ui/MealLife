@@ -42,7 +42,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
   const [today, setToday] = useState(todayJst)
   const [date, setDate] = useState(today)
   const [meal, setMeal] = useState<Meal>('dinner')
-  const [jump, setJump] = useState<'recipe-instructions' | 'meal-record' | 'daily-plan' | 'stock-expiry' | 'snack-plans' | null>(null)
+  const [jump, setJump] = useState<'recipe-instructions' | 'meal-record' | 'daily-plan' | 'stock-expiry' | 'stock-expiry-upcoming' | 'snack-plans' | null>(null)
   const [offline, setOffline] = useState(!navigator.onLine)
   const [workerFailed, setWorkerFailed] = useState(false)
   const [stockDirty,setStockDirty]=useState(false)
@@ -93,17 +93,18 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
   },[dirtyMessage,screen,dismissSavedMessage,busy])
 
   useEffect(() => {
-    if(!jump||screen!==(jump==='stock-expiry'?'stock':jump==='snack-plans'?'shopping':'plan'))return
-    const target=document.getElementById(jump)??(screen==='plan'?document.getElementById('daily-plan'):null)
+    if(!jump||screen!==((jump==='stock-expiry'||jump==='stock-expiry-upcoming')?'stock':jump==='snack-plans'?'shopping':'plan'))return
+    const target=document.getElementById(jump)??(screen==='plan'?document.getElementById('daily-plan'):jump==='stock-expiry-upcoming'?document.getElementById('stock-expiry'):null)
     if(!target)return
-    if(target instanceof HTMLDetailsElement)target.open=true
+    const details=target.closest('details')
+    if(details)details.open=true
     const focus=target instanceof HTMLDetailsElement?target.querySelector<HTMLElement>('summary'):target
     focus?.focus({preventScroll:true})
     target.scrollIntoView({block:'start'})
     setJump(null)
   },[screen,jump,date,meal])
 
-  function navigate(next: Tab | 'settings', reset=false, target?: 'stock-expiry' | 'snack-plans') {
+  function navigate(next: Tab | 'settings', reset=false, target?: 'stock-expiry' | 'stock-expiry-upcoming' | 'snack-plans') {
     if(busy||(next!==screen&&!allowLeavingDraft()))return
     if(next!==screen){setStockDirty(false);setShoppingDirty(false);setPricingDirty(false);setExternalDirty(false);setActivityDirty(false);setWellnessDirty(false);setRecipeDirty(false);setRecipeReferenceDirty(false);setExternalPlanDirty(false);setCookingDirty(false);setHouseholdDirty(false)}
     setJump(target??null)

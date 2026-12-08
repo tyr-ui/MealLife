@@ -33,7 +33,7 @@ export function WeekNavigation({ week, shiftWeek, disabled = false }: { week: st
 export function Home({ state, today, openPlan, openShopping, openStock, order }: Pick<ScreenProps, 'state' | 'today'> & {
   openPlan: (meal?: Meal, target?: 'recipe-instructions' | 'meal-record' | 'daily-plan') => void
   openShopping: (endingDate?:string) => void
-  openStock: (target?: 'stock-expiry') => void
+  openStock: (target?: 'stock-expiry' | 'stock-expiry-upcoming') => void
   order?: HomeSection[]
 }) {
   const todayMeals = meals.map((meal) => getSlot(state, today, meal))

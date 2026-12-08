@@ -3,7 +3,7 @@ import { formatDay } from '../domain/dates'
 import { homeReminders } from '../domain/homeReminders'
 import type { State } from '../domain/state'
 
-export function HomeReminders({state,today,openPlan,openShopping,openStock}:{state:State;today:string;openPlan:(meal:Meal,target?:'recipe-instructions'|'meal-record'|'daily-plan')=>void;openShopping:(endingDate?:string)=>void;openStock:(target:'stock-expiry')=>void}){
+export function HomeReminders({state,today,openPlan,openShopping,openStock}:{state:State;today:string;openPlan:(meal:Meal,target?:'recipe-instructions'|'meal-record'|'daily-plan')=>void;openShopping:(endingDate?:string)=>void;openStock:(target:'stock-expiry'|'stock-expiry-upcoming')=>void}){
  const {expired,expiring,shortages,mealsToCheck,mealsToPrepare,ending}=homeReminders(state,today)
  const due=expiring.filter(lot=>lot.expiry!.date===today)
  const later=expiring.filter(lot=>lot.expiry!.date>today)
@@ -41,7 +41,7 @@ export function HomeReminders({state,today,openPlan,openShopping,openStock}:{sta
     <ul>{later.slice(0,5).map(lot=><li key={lot.id}>{foods[lot.foodId].name}：{lot.expiry!.kind} {formatDay(lot.expiry!.date)}{lot.grams===null?' ／ 数量不明':''}</li>)}</ul>
     {later.length>5&&<p>ほか {later.length-5}件</p>}
     <p className="muted">商品表示・保存状態を確認してください。</p>
-    <button type="button" onClick={()=>openStock('stock-expiry')}>冷蔵庫で今後の期限を確認</button>
+    <button type="button" onClick={()=>openStock('stock-expiry-upcoming')}>冷蔵庫で今後の期限を確認</button>
    </section>}
    {ending.length>0&&<section>
     <h3>追加購入予定の確認</h3>

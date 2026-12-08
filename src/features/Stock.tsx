@@ -372,6 +372,7 @@ export function Stock({ state, commit, today, dirty, onDirtyChange, readOnly = f
   const lots = state.lots.filter((lot) => (showEmpty || lot.grams !== 0) &&
     (query ? foodNameMatches(lot.foodId,query) : lot.location === location))
   const forecast=useMemo(()=>expiryForecast(state,today),[state,today])
+  const firstUpcoming=forecast.find(({lot})=>lot.expiry!.date>today)?.lot.id
   const atRisk=forecast.filter(r=>!r.passed&&(r.left===null||r.left>0))
   return <>
     <header className="screen-title"><h1>冷蔵庫</h1><p>食材を保存場所とロットで管理</p></header>
@@ -381,7 +382,7 @@ export function Stock({ state, commit, today, dirty, onDirtyChange, readOnly = f
       <p className="muted">全保存場所を対象に、登録済みの未調理献立・追加購入予定へ期限順に割り当てた試算です。実際の在庫は変更しません。期限未登録の食材は対象外です。開封・保存状態によっては表示日より前でも食べられない場合があります。</p>
       {forecast.length===0&&<p>この期間に表示期限のある残存在庫はありません。</p>}
       <details id="stock-expiry"><summary>期限別の内訳（{forecast.length}件）</summary>
-      <ul className="clean-list">{forecast.map(({lot,left,assigned,passed})=><li className="summary-row" key={lot.id}>
+      <ul className="clean-list">{forecast.map(({lot,left,assigned,passed})=><li className="summary-row" key={lot.id} id={lot.id===firstUpcoming?'stock-expiry-upcoming':undefined} tabIndex={lot.id===firstUpcoming?-1:undefined}>
         <div><strong>{foods[lot.foodId].name}</strong><p>{lot.location} ／ {lot.expiry!.kind} {formatDay(lot.expiry!.date)}</p>
         {passed?<p className="notice">表示日経過・献立割当対象外</p>:left===null?<p>数量不明・要確認</p>:<p>予定割当 {assigned} g ／ 期限までの残り見込み {left} g{left===0?'（予定上は使い切り）':''}</p>}
         </div><button type="button" disabled={readOnly} onClick={()=>openEditor(lot,lot.location)}>数量・期限を確認</button>
