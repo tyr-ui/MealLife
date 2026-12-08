@@ -94,10 +94,10 @@ export function MealPreferences({ state, today, commit, cloudMember }: Pick<Scre
           <legend>2025年版の成人向け参考値</legend>
           <p className="muted">たんぱく質とカルシウムの推奨量、食物繊維の目標量を空欄に補います。妊娠・授乳中や医療上の指示がある場合は個別に設定してください。</p>
           <div className="two-columns">
-            <label>年齢区分<select name="referenceAge"><option value="">選択なし</option>
+            <label>年齢区分<select name="referenceAge" onChange={()=>setReferenceStatus('')}><option value="">選択なし</option>
               {adultAgeBands.map((value) => <option key={value}>{value}</option>)}
             </select></label>
-            <label>基準表の性別<select name="referenceSex"><option value="">選択なし</option>
+            <label>基準表の性別<select name="referenceSex" onChange={()=>setReferenceStatus('')}><option value="">選択なし</option>
               {referenceSexes.map((value) => <option key={value}>{value}</option>)}
             </select></label>
           </div>
@@ -107,15 +107,22 @@ export function MealPreferences({ state, today, commit, cloudMember }: Pick<Scre
             const values = new FormData(form)
             const reference = adultReference(String(values.get('referenceAge')), String(values.get('referenceSex')))
             if (!reference) { setReferenceStatus('年齢区分と基準表の性別を選んでください。'); return }
+            let filled = 0, capped = 0
             for (const [key, amount] of Object.entries(reference)) {
               const low = form.elements.namedItem(key + '-min')
               const high = form.elements.namedItem(key + '-max')
-              if (low instanceof HTMLInputElement && !low.value &&
-                  !(high instanceof HTMLInputElement && high.value && Number(high.value) < amount)) {
-                low.value = String(amount)
+              if (!(low instanceof HTMLInputElement) || low.value) continue
+              if (high instanceof HTMLInputElement && high.value && Number(high.value) < amount) {
+                capped++
+                continue
               }
+              low.value = String(amount)
+              filled++
             }
-            setReferenceStatus('参考値を反映しました。値を確認し、栄養目標を保存してください。')
+            const skipped = capped ? `上限を超える${capped}項目は入力していません。` : ''
+            setReferenceStatus(filled
+              ? `${filled}項目に参考値を入力しました。${skipped}値を確認し、必要なら保存してください。`
+              : `入力できる空欄がないため、今回は変更していません。${skipped}`)
           }}>空欄に参考値を入れる</button>
           {referenceStatus && <p role="status">{referenceStatus}</p>}
         </fieldset>
