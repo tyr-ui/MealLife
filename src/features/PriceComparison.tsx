@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { foodIds, foods, type FoodId } from '../domain/catalog'
 import { addDays } from '../domain/dates'
+import { shoppingList } from '../domain/inventory'
 import { compareAdvancePurchase, compareBaskets, isShelfStaple, offerSchema, pricesWithHistory, storeSchema, type Offer, type Store, type BasketPriority } from '../domain/pricing'
 import type { ScreenProps } from './context'
 import { appendOfferFeed, parseOfferFeed } from '../domain/offerFeed'
@@ -24,7 +25,7 @@ const storeFields = {
 
 type Need = { foodId: FoodId; needed: number }
 
-export function PriceComparison({ state, commit, week, today, needs, future, onPricingDirtyChange }: ScreenProps & { needs: Need[]; future: Need[]; onPricingDirtyChange: (dirty: boolean) => void }) {
+export function PriceComparison({ state, commit, week, today, needs, onPricingDirtyChange }: ScreenProps & { needs: Need[]; onPricingDirtyChange: (dirty: boolean) => void }) {
   const stores = state.stores ?? []
   const offers = state.priceOffers ?? []
   const [editing, setEditing] = useState('')
@@ -85,9 +86,10 @@ export function PriceComparison({ state, commit, week, today, needs, future, onP
   const quotes = useMemo(() => pricesWithHistory(offers, state.lots, today), [offers, state.lots, today])
   const selectedStores=useMemo(()=>stores.filter(s=>!excluded.includes(s.id)&&(channel==='all'||s.channel===channel)),[stores,excluded,channel])
   const choices = useMemo(() => show ? compareBaskets(needs, selectedStores, quotes, today,priority,confirmedOnly) : null, [needs, selectedStores, quotes, today, show,priority,confirmedOnly])
-  const staples = quotes.filter((offer) => offer.confirmed && isShelfStaple(offer.foodId) &&
+  const future = useMemo(() => show ? shoppingList(state, addDays(week, 7), today) : [], [show, state, week, today])
+  const staples = show ? quotes.filter((offer) => offer.confirmed && isShelfStaple(offer.foodId) &&
     selectedStores.some((store) => store.id === offer.storeId && store.channel === 'delivery' && store.freeDeliveryAt !== null) &&
-    future.some((need) => need.foodId === offer.foodId))
+    future.some((need) => need.foodId === offer.foodId)) : []
   const early = staples.find(({ id }) => id === staple)
   const futureNeed = early && future.find(({ foodId }) => foodId === early.foodId)
   const advance = choices && early && futureNeed && expiry ? choices.options.flatMap((plan) => {
