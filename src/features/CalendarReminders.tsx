@@ -1,13 +1,23 @@
-import { useState } from 'react'
+import { useEffect, useReducer, useState } from 'react'
 import { firstReminderDate, reminderCalendar, reminderPeriods, reminderTimes } from '../domain/reminderCalendar'
 import { formatDay, todayJst } from '../domain/dates'
 
-export function CalendarReminders({today}:{today:string}){
+export function CalendarReminders(){
  const [time,setTime]=useState('18:00')
  const [days,setDays]=useState(30)
  const [message,setMessage]=useState('')
  const [busy,setBusy]=useState(false)
- const first=firstReminderDate(today,time,new Date())
+ const [open,setOpen]=useState(false)
+ const [,refreshClock]=useReducer(n=>n+1,0)
+ const first=firstReminderDate(todayJst(),time,new Date())
+ useEffect(()=>{
+  if(!open)return
+  const boundary=new Date(first+'T'+time+':00+09:00').getTime()
+  const timer=window.setTimeout(refreshClock,Math.max(1,boundary-Date.now()+1))
+  function resume(){if(document.visibilityState==='visible')refreshClock()}
+  document.addEventListener('visibilitychange',resume)
+  return ()=>{window.clearTimeout(timer);document.removeEventListener('visibilitychange',resume)}
+ },[first,open,time])
  async function exportCalendar(share:boolean){
   if(busy)return
   setBusy(true);setMessage('')
@@ -25,14 +35,14 @@ export function CalendarReminders({today}:{today:string}){
     const link=document.createElement('a');link.href=url;link.download=file.name
     document.body.append(link);link.click();link.remove()
     window.setTimeout(()=>URL.revokeObjectURL(url),30000)
-    setMessage('ファイルの保存を開始しました。カレンダーに登録できたか確認してください。')
+    setMessage('ファイルの保存を開始しました。開始日：'+formatDay(start,true)+' '+time+'。カレンダーに登録できたか確認してください。')
    }
   }catch(error){
    if(error instanceof DOMException&&error.name==='AbortError')setMessage('共有を取り消しました。')
    else setMessage(error instanceof Error?error.message:'ファイルを作成できませんでした。')
   }finally{setBusy(false)}
  }
- return <details>
+ return <details onToggle={event=>setOpen(event.currentTarget.open)}>
   <summary>iPhoneで定時リマインダーを受け取る</summary>
   <p>MealLifeを確認する時刻を登録します。食材や健康情報を含まない固定の通知です。最新の確認事項はアプリを開いて確認してください。</p>
   <label>通知時刻（日本時間）<select value={time} onChange={e=>setTime(e.currentTarget.value)} disabled={busy}>{reminderTimes.map(t=><option key={t}>{t}</option>)}</select></label>

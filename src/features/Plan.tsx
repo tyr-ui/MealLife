@@ -68,7 +68,7 @@ export function Home({ state, today, openPlan, openShopping, openStock, order }:
       })}</ul>
     </section>,
     reminders:<HomeReminders key="reminders" state={state} today={today} openPlan={openPlan} openShopping={openShopping} openStock={openStock} />,
-    notifications:<section key="notifications" className="panel home-notifications" aria-label="通知の設定"><CalendarReminders today={today}/></section>,
+    notifications:<section key="notifications" className="panel home-notifications" aria-label="通知の設定"><CalendarReminders/></section>,
   }
   return <>{normalizeOrder(order,Object.keys(homeSections) as HomeSection[]).map(key=>sections[key])}</>
 }
