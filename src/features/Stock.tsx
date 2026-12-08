@@ -193,7 +193,8 @@ function LotForm({ initial, packs, commit, done, cancel, dirty, stale, onDirtyCh
   const [foodId, setFood] = useState(initial?.foodId ?? 'rice')
   const [foodSearch,setFoodSearch]=useState('')
   const matchingFoods=foodIds().filter(id=>foodNameMatches(id,foodSearch))
-  const [location, setLocation] = useState<string>(initial?.location ?? foods[foodId].location)
+  const [chosenLocation, setChosenLocation] = useState<string>()
+  const location = chosenLocation ?? initial?.location ?? foods[foodId].location
   const [unit, setUnit] = useState<StockUnit>('g')
   const quantityInput=useRef<HTMLInputElement>(null)
   const conversionInput=useRef<HTMLInputElement>(null)
@@ -274,7 +275,7 @@ function LotForm({ initial, packs, commit, done, cancel, dirty, stale, onDirtyCh
         packPreset.current=false
         unitDrafts.current={}
         if(conversionInput.current)conversionInput.current.value=''
-        setFood(next); setLocation(foods[next].location)
+        setFood(next)
       }
     }}>{!matchingFoods.includes(foodId)&&<option value={foodId}>{foods[foodId].name}（現在の選択）</option>}{matchingFoods.map((food) => <option key={food} value={food}>{foods[food].name}</option>)}</select></label>
     <p className="muted">{foods[foodId].basis}。数量が分からない場合は空欄にします。</p>
@@ -298,7 +299,7 @@ function LotForm({ initial, packs, commit, done, cancel, dirty, stale, onDirtyCh
       unit !== 'g' && <label>1 {unit}当たりの可食部（g）<input ref={conversionInput} key={unit} type="number" name="gramsPerUnit" min="0.01" max="1000000" step="any" inputMode="decimal" defaultValue={unitDrafts.current[unit]?.conversion??''} /></label>}
     <label className="check" hidden={unit!=='g'} style={unit!=='g'?{display:'none'}:undefined}><input ref={measuredInput} type="checkbox" name="measured" disabled={unit!=='g'} defaultChecked={initial?.measured} /> 実測した量</label>
     {unit!=='g'&&<p className="muted">単位から換算した数量は概算として保存します。実測した重量は g で入力してください。</p>}
-    <label>保存場所<select value={location} onChange={(event) => setLocation(event.currentTarget.value)}>
+    <label>保存場所<select value={location} onChange={(event) => setChosenLocation(event.currentTarget.value)}>
       {locations.map((place) => <option key={place}>{place}</option>)}
     </select></label>
     <div className="two-columns">
