@@ -28,14 +28,17 @@ export function HealthActivityImport({ today, onDate, target, goal, onScenario }
     return () => { mounted.current = false; window.removeEventListener('hashchange', openFromShortcut) }
   }, [])
   function review(raw: string) {
-    setIssue(''); setRow(null); setComplete(false); setRate(0)
-    try { setRow(parseHealthActivity(raw, today)); setText('') }
+    setIssue('')
+    try {
+      const next = parseHealthActivity(raw, today)
+      setRow(next); setText(''); setComplete(false); setRate(0)
+    }
     catch (e) { setIssue(e instanceof Error ? e.message : '集計を確認してください。') }
   }
   async function readClipboard() {
     if (pending.current) return
     pending.current = true
-    setReading(true); setIssue(''); setRow(null)
+    setReading(true); setIssue('')
     try {
       if (!navigator.clipboard?.readText) throw Error('Clipboard API unavailable')
       const raw = await navigator.clipboard.readText()
@@ -69,12 +72,12 @@ export function HealthActivityImport({ today, onDate, target, goal, onScenario }
         <label>普段を超えた活動消費のうち試算に使う割合<select value={rate} onChange={e => setRate(Number(e.currentTarget.value) as ScenarioRate)}>{scenarioRates.map(r => <option key={r} value={r}>{r}%</option>)}</select></label>
         <p>割合は本人が選ぶ試算条件で、生活目標別の推奨値ではありません。負の差では摂取目標を自動減額しません。</p>
         {scenario && <><p>追加 {scenario.extra} kcal ／ 試算後 {targetText(scenario.adjusted, 'kcal')}{scenario.capped ? '（追加量の入力上限1000 kcal）' : ''}</p>
-          <button type="button" onClick={() => onScenario(row.date, scenario.extra)}>試算値を活動フォームへ反映（未保存）</button></>}
+          <button type="button" disabled={reading} onClick={() => onScenario(row.date, scenario.extra)}>試算値を活動フォームへ反映（未保存）</button></>}
       </>}
-      <button type="button" onClick={() => onDate(row.date)}>この日付を活動フォームで開く</button>
+      <button type="button" disabled={reading} onClick={() => onDate(row.date)}>この日付を活動フォームで開く</button>
     </>}
     <button type="button" disabled={reading} onClick={() => { setText(''); setRow(null); setUsual(''); setIssue(''); setComplete(false); setRate(0) }}>取込データを消去</button>
-    {issue && <p role="alert">{issue}</p>}
+    {issue && <p role="alert">{issue}{row && ' 前に確認した集計を表示しています。'}</p>}
     <p className="muted">歩数・消費量・原文はこの画面の一時表示のみで保存・送信しません。活動フォームで保存する日別調整値は従来どおり本人の個人記録です。</p>
   </details>
 }

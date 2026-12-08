@@ -36,3 +36,42 @@ test('clipboard rejection leaves manual input available', async ({ page }) => {
   await panel.getByRole('button', { name: '活動データを確認', exact: true }).click()
   await expect(panel.getByText('8,500歩', { exact: false })).toBeVisible()
 })
+
+test('a failed shortcut re-import keeps the confirmed activity and its comparison inputs', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-01T10:00:00Z'))
+  await page.addInitScript(() => {
+    let attempt = 0
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      readText: async () => {
+        attempt += 1
+        if (attempt === 1) throw Error('denied')
+        if (attempt === 2) return 'not a daily summary'
+        return JSON.stringify({ version: 1, date: '2026-12-01', steps: 9000, activeKcal: 500 })
+      },
+    } })
+  })
+  await page.goto('/#health-import')
+  const panel = page.locator('#health-import-panel')
+  await panel.getByLabel('日別活動集計JSON').fill(JSON.stringify({ version: 1, date: '2026-11-30', steps: 8500, activeKcal: 420 }))
+  await panel.getByRole('button', { name: '活動データを確認', exact: true }).click()
+  const previous = panel.getByText('2026-11-30：歩数 8,500歩', { exact: false })
+  const usual = panel.getByLabel('普段のアクティブエネルギー', { exact: false })
+  const complete = panel.getByRole('checkbox', { name: '同じ条件で比較できる1日分の集計であることを確認した' })
+  const read = panel.getByRole('button', { name: 'クリップボードから活動データを確認' })
+  await usual.fill('300')
+  await complete.check()
+  for (const detail of ['手動でペースト', 'JSON形式を確認']) {
+    await read.click()
+    await expect(panel.getByRole('alert')).toContainText(detail)
+    await expect(previous).toBeVisible({ timeout: 1500 })
+    await expect(usual).toHaveValue('300')
+    await expect(complete).toBeChecked()
+    await expect(panel.getByRole('alert')).toContainText('前に確認した集計を表示しています')
+  }
+  await read.click()
+  await expect(previous).toHaveCount(0)
+  await expect(panel.getByText('2026-12-01：歩数 9,000歩', { exact: false })).toBeVisible()
+  await expect(usual).toHaveValue('300')
+  await expect(complete).not.toBeChecked()
+  await expect(panel.getByRole('alert')).toHaveCount(0)
+})
