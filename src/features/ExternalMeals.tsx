@@ -7,6 +7,9 @@ import type {Commit} from '../data/useHousehold'
 const draftSignature=(form:HTMLFormElement)=>JSON.stringify(Array.from(new FormData(form).entries()))
 export function ExternalMeals({member,today,week,commit,onDraftChange}:{member:Member;today:string;week:string;commit:Commit;onDraftChange:(dirty:boolean)=>void}){
  const [editing,setEditing]=useState<ExternalMeal|null>(null)
+ const [editorRevision,setEditorRevision]=useState(0)
+ const latestEdit=editing?member.externalMeals?.find(row=>row.id===editing.id):undefined
+ const stale=editing!==null&&JSON.stringify(editing)!==JSON.stringify(latestEdit)
  const [show,setShow]=useState(false)
  const [error,setError]=useState('')
  const [savedOutsideWeek,setSavedOutsideWeek]=useState('')
@@ -30,11 +33,16 @@ export function ExternalMeals({member,today,week,commit,onDraftChange}:{member:M
   if(hasDraft()&&!window.confirm('未保存の食事入力があります。破棄して閉じますか？'))return
   closeEditor()
  }
+ function reloadEditor(){
+  if(busy||!stale||!latestEdit||latestEdit.stockUse)return
+  if(hasDraft()&&!window.confirm('未保存の食事入力を破棄して最新の食事記録を読み込みますか？'))return
+  setEditing(latestEdit);setEditorRevision(n=>n+1);setError('')
+ }
  const weekEnd=addDays(week,6)
  const futureWeek=week>today
  const rows=(member.externalMeals??[]).filter(r=>r.date>=week&&r.date<=weekEnd).sort((a,b)=>b.date.localeCompare(a.date))
  async function submit(e:FormEvent<HTMLFormElement>){
-  e.preventDefault();if(busy||editing?.stockUse)return;setError('')
+  e.preventDefault();if(busy||stale||editing?.stockUse)return;setError('')
   const form=new FormData(e.currentTarget)
   const amounts=Object.fromEntries(nutrients.flatMap(k=>{const v=String(form.get(k)??'').trim();return v===''?[]:[[k,Number(v)]]}))
   const parsed=externalMealSchema.safeParse({id:editing?.id??crypto.randomUUID(),date:form.get('date'),title:form.get('title'),kind:form.get('kind'),accuracy:form.get('accuracy'),amounts})
@@ -74,16 +82,20 @@ export function ExternalMeals({member,today,week,commit,onDraftChange}:{member:M
   <p className="muted">自宅の食事記録とは別に、実際に食べたものを登録します。同じ食事を二重登録しないでください。共有モードでは本人だけが閲覧できます。栄養量が分からない項目は空欄にしてください。</p>
   <button type="button" disabled={busy||futureWeek} onClick={()=>moveEditor(null)}>外食・間食を記録</button>
   {futureWeek&&<p className="muted">過去または今週を表示してから記録してください。</p>}
-  {error&&<p className="notice error" role="alert">{error}</p>}
+  {error&&!stale&&<p className="notice error" role="alert">{error}</p>}
   {savedOutsideWeek&&<p className="notice success" role="status">{formatDay(savedOutsideWeek)}の食事記録を保存しました。表示中とは別の週にあります。</p>}
-  {show&&<form key={editing?.id??'new'} className="stacked-form" ref={rememberDraft} onChange={()=>onDraftChange(hasDraft())} onSubmit={submit}>
+  {stale&&<div className="notice">
+   <p role="alert">{latestEdit?'この食事記録が別の画面で変更されました。入力内容は保持しています。':'編集中の食事記録が見つかりません。入力内容を控えて閉じてください。'}</p>
+   {latestEdit&&!latestEdit.stockUse&&<button type="button" disabled={busy} onClick={reloadEditor}>最新の食事記録を読み込む</button>}
+  </div>}
+  {show&&<form key={(editing?.id??'new')+':'+editorRevision} className="stacked-form" ref={rememberDraft} onChange={()=>onDraftChange(hasDraft())} onSubmit={submit}>
    <label>食べた日<input type="date" name="date" defaultValue={editing?.date??(today>=week&&today<=weekEnd?today:'')} max={today} required/></label>
    <label>食事名<input name="title" required maxLength={100} defaultValue={editing?.title??''}/></label>
    <label>種類<select name="kind" defaultValue={editing?.kind??'restaurant'}>{externalKinds.map(k=><option key={k} value={k}>{externalLabels[k]}</option>)}</select></label>
    <label>栄養量の出典<select name="accuracy" defaultValue={editing?.accuracy??'estimate'}><option value="estimate">概算・不明</option><option value="label">商品表示・公式栄養情報</option></select></label>
    {(['kcal','protein','fat','carb'] as const).map(k=><label key={k}>{nutrientLabels[k][0]}（{nutrientLabels[k][1]}）<input name={k} type="number" min={0} max={20000} step="any" defaultValue={editing?.amounts[k]??''}/></label>)}
    <details><summary>その他の栄養素</summary>{nutrients.filter(k=>!['kcal','protein','fat','carb'].includes(k)).map(k=><label key={k}>{nutrientLabels[k][0]}（{nutrientLabels[k][1]}）<input name={k} type="number" min={0} max={20000} step="any" defaultValue={editing?.amounts[k]??''}/></label>)}</details>
-   <div className="button-row"><button type="submit" className="primary" disabled={busy}>食事記録を保存</button><button type="button" disabled={busy} onClick={requestClose}>閉じる</button></div>
+   <div className="button-row"><button type="submit" className="primary" disabled={busy||stale}>食事記録を保存</button><button type="button" disabled={busy} onClick={requestClose}>閉じる</button></div>
   </form>}
   {rows.map(row=><article key={row.id} className="panel"><strong>{row.title}</strong><p>{formatDay(row.date)} ・ {externalLabels[row.kind]} ・ {row.accuracy==='label'?'表示値':'概算'}</p><p>{row.amounts.kcal===undefined?'エネルギー不明':row.amounts.kcal+' kcal'} ／ {row.amounts.protein===undefined?'たんぱく質不明':row.amounts.protein+' g'}</p>{row.stockUse&&<p>在庫連携済み：{row.stockUse.grams}g。編集・自動在庫復元はできません。</p>}<div className="button-row">{!row.stockUse&&<button type="button" disabled={busy} onClick={()=>moveEditor(row)}>編集</button>}<button type="button" disabled={busy} onClick={()=>void remove(row)}>削除</button></div></article>)}
   <p className="muted">記録上限365件（本人ごと）。通常の手入力は共有献立・在庫・買い物リストには反映しません。在庫連携済み補食は別途在庫を減らしています。記録の自動取得は未対応です。本人の設定目標がある栄養素について、分かる範囲で献立評価に反映します。共有献立の選択結果は相手にも見えますが、食事名・栄養記録自体は共有しません。</p>
