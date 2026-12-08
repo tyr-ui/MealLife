@@ -29,7 +29,7 @@ test('ホームの期限確認から冷蔵庫の内訳を直接開ける', async
  await page.clock.setFixedTime(new Date('2026-12-07T10:00:00Z'))
  await page.goto('/')
  await page.getByRole('button',{name:'在庫を確認',exact:true}).click()
- for (const [food, expiry] of [['egg','2026-12-07'],['milk','2026-12-08']] as const) {
+ for (const [food, expiry] of [['egg','2026-12-04'],['tomato','2026-12-07'],['milk','2026-12-08']] as const) {
   await page.getByRole('button',{name:/在庫追加/}).click()
   await page.getByRole('combobox',{name:'食材',exact:true}).selectOption(food)
   await page.getByLabel('正味の数量（g）',{exact:true}).fill('150')
@@ -42,15 +42,17 @@ test('ホームの期限確認から冷蔵庫の内訳を直接開ける', async
  await expect(expiry.getByRole('button',{name:'数量・期限を確認'})).toHaveCount(0)
  await home.click()
  await page.getByRole('button',{name:'冷蔵庫で期限を確認',exact:true}).click()
- await expect(expiry.getByRole('button',{name:'数量・期限を確認'})).toHaveCount(2,{timeout:2000})
+ await expect(expiry.getByRole('button',{name:'数量・期限を確認'})).toHaveCount(3,{timeout:2000})
  await expect(summary).toBeFocused()
  await expect(summary).toBeInViewport()
 
  await home.click()
  await page.getByText(/数日先の確認（期限 1件/).click()
  await page.getByRole('button',{name:'冷蔵庫で今後の期限を確認',exact:true}).click()
- await expect(summary).toBeFocused()
- await expect(expiry.getByRole('button',{name:'数量・期限を確認'})).toHaveCount(2)
+ const upcoming=expiry.getByRole('listitem').filter({hasText:'牛乳'})
+ await expect(upcoming).toBeFocused()
+ await expect(upcoming).toBeInViewport()
+ await expect(expiry.getByRole('button',{name:'数量・期限を確認'})).toHaveCount(3)
 
  await home.click()
  await page.getByRole('button',{name:'在庫を確認',exact:true}).click()
