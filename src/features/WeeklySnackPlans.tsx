@@ -51,16 +51,19 @@ function SnackPlanForm({member,dates,today,commit,onDirtyChange}:{member:Member;
  const checked=selectedDates??selectableDays
  const pastSelection=checked.filter(date=>date<today).length
  const choices=easyFoods.filter(id=>canUseSnack(member,id))
+ const amount=Number(grams)
+ const validAmount=Number.isFinite(amount)&&amount>=10&&amount<=250&&Number.isInteger(amount*4)
+ const validFood=!!food&&choices.some(id=>id===food)
  let expanded:string[]=[]
  try{expanded=repeatSnackDates(checked,weeks,today)}catch{/* invalid range */}
  const existing=(row:SnackPlan)=>row.foodId===food&&expanded.includes(row.date)
  async function save(e:FormEvent<HTMLFormElement>){
-  e.preventDefault();if(busy||!food||!expanded.length)return
+  e.preventDefault();if(busy||!food||!validFood||!validAmount||!expanded.length||(member.snackPlans??[]).some(existing))return
   setIssue('')
   if(!window.confirm('選択した曜日・期間の追加購入予定を共有しますか？'))return
   setBusy(true)
   try{
-   const ok=await commit(latest=>({state:addSnackPlans(latest,member.id,food,Number(grams),checked,today,weeks),message:'追加購入予定を登録しました。'}))
+   const ok=await commit(latest=>({state:addSnackPlans(latest,member.id,food,amount,checked,today,weeks),message:'追加購入予定を登録しました。'}))
    if(ok){setSelectedDates([]);onDirtyChange(false);setIssue('登録しました。')}else setIssue('登録できませんでした。重複や入力値を確認してください。')
   }finally{setBusy(false)}
  }
@@ -80,9 +83,11 @@ function SnackPlanForm({member,dates,today,commit,onDirtyChange}:{member:Member;
   </fieldset>
   <label>繰り返し期間<select value={weeks} disabled={busy} onChange={e=>setWeeks(Number(e.currentTarget.value))}>{[1,2,4,8,12].map(n=><option key={n} value={n}>{n}週間</option>)}</select></label>
   {checked.length>0&&!pastSelection&&!expanded.length&&<p>今日から90日以内に収まる期間を選択してください。</p>}
-  <p>合計 {expanded.length}日 ／ {expanded.length*(Number(grams)||0)}g。期間終了後は自動延長しません。予定登録では在庫・実食記録を変更しません。</p>
+  {food&&!validFood&&<p role="status">食事制約が変わりました。追加する食材を選び直してください。</p>}
+  {!validAmount&&<p role="status">1日当たりの可食部は10〜250gの範囲で、0.25g刻みで入力してください。</p>}
+  <p>合計 {expanded.length}日 ／ {validAmount?expanded.length*amount+"g":"数量未確定"}。期間終了後は自動延長しません。予定登録では在庫・実食記録を変更しません。</p>
   {(member.snackPlans??[]).some(existing)&&<p>同じ日・食材の予定が存在します。変更は既存予定を取り消してから登録してください。</p>}
-  <button type="submit" disabled={busy||!food||!expanded.length||(member.snackPlans??[]).some(existing)}>追加購入予定を登録</button>
+  <button type="submit" disabled={busy||!validFood||!validAmount||!expanded.length||(member.snackPlans??[]).some(existing)}>追加購入予定を登録</button>
   {issue&&<p role="status">{issue}</p>}
  </form>
 }
