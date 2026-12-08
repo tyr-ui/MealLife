@@ -1,7 +1,7 @@
 import {useMemo,useState} from 'react'
 import {foodIds,foods,type FoodId} from '../domain/catalog'
 import type {State,Slot} from '../domain/state'
-import {stockRecipeCandidates} from '../planner/stockFinder'
+import {stockedFoodIds,stockRecipeCandidates} from '../planner/stockFinder'
 import {totalNutrient,nutrientLabels} from '../domain/composition'
 import {parseRecipeQuery,queryMatches,proteinRank,recipeNameMatches,foodNameMatches,type RecipeQuery} from '../domain/recipeQuery'
 export function StockFinder({state,slot,today,choose}:{state:State;slot:Slot;today:string;choose:(id:string,required:FoodId[],onlyStock:boolean,allowAlternatives:boolean,preferTimed:boolean,criteria?:RecipeQuery,name?:string)=>void}){
@@ -34,7 +34,8 @@ export function StockFinder({state,slot,today,choose}:{state:State;slot:Slot;tod
  },[scored,name,criteria])
  const options=foodIds().filter(id=>!required.includes(id)&&foodNameMatches(id,query))
  const selected=(id:FoodId)=>{setRequired(old=>old.includes(id)?old:[...old,id]);setQuery('');setLimit(8)}
- const stocked=foodIds().filter(id=>!effectiveFoods.includes(id)&&state.lots.some(l=>l.foodId===id&&l.grams!==null&&l.grams>0&&(!l.expiry||l.expiry.date>=slot.date)))
+ const stockedIds=useMemo(()=>show?stockedFoodIds(state.lots,slot.date):null,[show,state.lots,slot.date])
+ const stocked=stockedIds?foodIds().filter(id=>stockedIds.has(id)&&!effectiveFoods.includes(id)):[]
  const reset=()=>{setRequired([]);setQuery('');setName('');setPhrase('');setCriteria(undefined);setOnlyStock(false);setPreferExpiry(false);setAllowAlternatives(false);setPreferTimed(false);setLimit(8)}
  return <details onToggle={e=>setShow(e.currentTarget.open)}>
   <summary>冷蔵庫・食材から料理を探す</summary>

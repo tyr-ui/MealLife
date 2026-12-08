@@ -1,12 +1,19 @@
 import {allocate,inventoryPool} from '../domain/allocation'
 import {collectDemands} from '../domain/plannedDemands'
 import {foodIds,meals,type FoodId} from '../domain/catalog'
-import {portions,recipeAmounts,type Slot,type State} from '../domain/state'
+import {portions,recipeAmounts,type Lot,type Slot,type State} from '../domain/state'
 import {availableRecipes,plannedRecipe} from './planner'
 import {scoreContext,scoreRecipe,comparisonTolerance} from './score'
 import {weekStarting,addDays} from '../domain/dates'
 import {ingredientMatches} from '../domain/ingredientAlternatives'
 import {timedPurchaseOptions,timedRecipeOffers} from '../domain/timedPrices'
+
+// This is a UI selection aid, not the allocation used to score recipes.
+export function stockedFoodIds(lots: readonly Lot[], date: string): ReadonlySet<FoodId> {
+ const stocked=new Set<FoodId>()
+ for(const lot of lots)if(lot.grams!==null&&lot.grams>0&&(!lot.expiry||lot.expiry.date>=date))stocked.add(lot.foodId)
+ return stocked
+}
 
 export function stockRecipeCandidates(state:State,slot:Slot,today:string,required:FoodId[]=[],onlyStock=false,preferExpiry=false,allowAlternatives=false,preferTimed=false){
  if(slot.date<today||slot.fixed||slot.preparation||slot.guests||!portions(state,slot).total)return []
