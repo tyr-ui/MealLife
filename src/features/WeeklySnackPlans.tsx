@@ -19,7 +19,7 @@ export function WeeklySnackPlans({state,commit,week,today,cloudMember,onDraftCha
   setDirtyKey(value?draftKey:null)
   onDraftChange(draftKey,value)
  }
- return <details className="panel"><summary>補食・主食の追加購入予定</summary>
+ return <details id="snack-plans" className="panel"><summary>補食・主食の追加購入予定</summary>
   <p>通常の献立とは別に用意する量だけ登録します。2人の予定は共有され、通常の献立と同じ在庫から不足分を計算します。栄養目標や実食記録は共有しません。</p>
   {!cloudMember&&<label>対象者<select value={member?.id??''} onChange={e=>{
     const next=e.currentTarget.value as Member['id']
