@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { foodIds, foods, locations } from '../domain/catalog'
 import { foodNameMatches } from '../domain/recipeQuery'
 import { formatDay, weekStarting } from '../domain/dates'
-import { recordPurchase, shoppingList, shoppingListText, earlierShoppingShortfall, expiryForecast } from '../domain/inventory'
+import { recordPurchase, shoppingList, shoppingListText, earlierShoppingShortfall, expiryForecast, validPurchasedGrams, validPurchaseSpent } from '../domain/inventory'
 import { stockGrams, stockUnits, type StockUnit } from '../domain/units'
 import { lotSchema, type Lot } from '../domain/state'
 import type { ScreenProps } from './context'
@@ -124,6 +124,10 @@ function ActualPurchase({item,missing,week,today,commit,onDraftChange,onRetain}:
   const [draft,setDraft]=useState<{expectedGrams:number;expectedNeeded:number;grams:string;spent:string}|null>(null)
   const currentDraft={expectedGrams:item.grams,expectedNeeded:item.needed,grams:String(item.grams),spent:''}
   const activeDraft=dirty&&draft?draft:currentDraft
+  const gramsHint=useId(),spentHint=useId()
+  const validGrams=validPurchasedGrams(Number(activeDraft.grams))
+  const validSpent=validPurchaseSpent(activeDraft.spent.trim()===''?null:Number(activeDraft.spent))
+  const showGramsHint=activeDraft.grams!==''&&!validGrams
   const stale=missing||(dirty&&(activeDraft.expectedGrams!==item.grams||activeDraft.expectedNeeded!==item.needed))
   const running=useRef(false)
   const details=useRef<HTMLDetailsElement>(null)
@@ -182,11 +186,13 @@ function ActualPurchase({item,missing,week,today,commit,onDraftChange,onRetain}:
       <form className="stacked-form" onSubmit={event=>void submit(event)}>
         {stale&&<p role="alert">買い物リストの不足量が変わりました。入力内容を控え、取り消して最新の不足量を確認してください。</p>}
         <fieldset disabled={busy}>
-          <label>購入した可食部の量（g）<input name="grams" type="number" min="0.25" max="1000000" step="0.25" required inputMode="decimal" value={activeDraft.grams} onChange={event=>editDraft('grams',event.currentTarget.value)}/></label>
-          <label>支払った商品代（税込円・任意）<input name="spent" type="number" min="0" max="1000000" step="1" inputMode="numeric" value={activeDraft.spent} onChange={event=>editDraft('spent',event.currentTarget.value)}/></label>
+          <label>購入した可食部の量（g）<input name="grams" type="number" min="0.25" max="1000000" step="0.25" required inputMode="decimal" aria-invalid={showGramsHint||undefined} aria-describedby={showGramsHint?gramsHint:undefined} value={activeDraft.grams} onChange={event=>editDraft('grams',event.currentTarget.value)}/></label>
+          {showGramsHint&&<p id={gramsHint} className="notice">購入量は0.25〜1,000,000gの範囲で、0.25g刻みで入力してください。</p>}
+          <label>支払った商品代（税込円・任意）<input name="spent" type="number" min="0" max="1000000" step="1" inputMode="numeric" aria-invalid={!validSpent||undefined} aria-describedby={!validSpent?spentHint:undefined} value={activeDraft.spent} onChange={event=>editDraft('spent',event.currentTarget.value)}/></label>
+          {!validSpent&&<p id={spentHint} className="notice">商品代は0〜1,000,000円の整数で入力してください。不明なら空欄にできます。</p>}
           <p className="muted">購入量だけ在庫に加えます。不足が残る場合は買い物リストに残ります。商品代が不明なら空欄にしてください。</p>
           {saveIssue==='actual'&&!stale&&<p className="notice error" role="alert">購入登録を確認できませんでした。入力は保持しています。画面上部の案内を確認してください。</p>}
-          <button type="submit" disabled={stale}>{busy?'登録中…':'入力した購入量で登録'}</button>
+          <button type="submit" disabled={stale||!validGrams||!validSpent}>{busy?'登録中…':'入力した購入量で登録'}</button>
           {(dirty||stale)&&<button type="button" onClick={clear}>入力を取り消す</button>}
         </fieldset>
       </form>

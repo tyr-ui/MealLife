@@ -79,6 +79,13 @@ export function shoppingListText(items: ReturnType<typeof shoppingList>, week: s
     ...Array.from(groups, ([aisle, lines]) => ['【'+aisle+'】', ...lines].join('\n'))].join('\n')
 }
 
+export function validPurchasedGrams(grams:number){
+ return Number.isFinite(grams)&&grams>=0.25&&grams<=1_000_000&&Number.isInteger(grams*4)
+}
+export function validPurchaseSpent(spent:number|null){
+ return spent===null||Number.isSafeInteger(spent)&&spent>=0&&spent<=1_000_000
+}
+
 export function recordPurchase(state: State, start: string, today: string, foodId: FoodId, expectedGrams: number, id: string, at: string, expectedShortfall?: number, actual?: { grams: number; spent: number | null }) {
   if (state.lots.some((lot) => lot.id === id)) return state
   const item = shoppingList(state, start, today).find((item) => item.foodId === foodId)
@@ -89,8 +96,8 @@ export function recordPurchase(state: State, start: string, today: string, foodI
   if (item.grams !== expectedGrams || (expectedShortfall !== undefined && item.needed !== expectedShortfall)) throw new Error('不足量が変わりました。買い物リストを確認してください。')
   const grams = actual?.grams ?? item.grams
   const spent = actual?.spent ?? null
-  if (!Number.isFinite(grams) || grams < 0.25 || grams > 1_000_000 || !Number.isInteger(grams*4)) throw new Error('購入量は0.25〜1,000,000 gを0.25 g刻みで入力してください。')
-  if (spent !== null && (!Number.isSafeInteger(spent) || spent < 0 || spent > 1_000_000)) throw new Error('購入金額は0〜1,000,000円の整数で入力してください。')
+  if (!validPurchasedGrams(grams)) throw new Error('購入量は0.25〜1,000,000 gを0.25 g刻みで入力してください。')
+  if (!validPurchaseSpent(spent)) throw new Error('購入金額は0〜1,000,000円の整数で入力してください。')
   return { ...state, lots: [...state.lots, {
     id, foodId, grams, measured: false,
     location: foods[foodId].location, expiry: null, opened: null, source: 'purchase' as const, at,

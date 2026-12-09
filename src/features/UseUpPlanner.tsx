@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { foods, mealLabels } from '../domain/catalog'
 import { formatDay, todayJst } from '../domain/dates'
 import { expiryForecast } from '../domain/inventory'
@@ -8,7 +8,8 @@ import type { ScreenProps } from './context'
 type Preview=ReturnType<typeof useUpPreview>['preview']
 
 export function UseUpPlanner({state,today,commit}:Pick<ScreenProps,'state'|'today'|'commit'>){
- const targets=expiryForecast(state,today).filter(row=>!row.passed&&row.left!==null&&row.left>0)
+ const [expanded,setExpanded]=useState(false)
+ const targets=useMemo(()=>expanded?expiryForecast(state,today).filter(row=>!row.passed&&row.left!==null&&row.left>0):[],[expanded,state,today])
  const [selected,setSelected]=useState('')
  const [avoidTargetPurchase,setAvoidTargetPurchase]=useState(true)
  const [snapshot,setSnapshot]=useState<{source:typeof state;today:string;avoidTargetPurchase:boolean;preview:Preview}|null>(null)
@@ -37,8 +38,9 @@ export function UseUpPlanner({state,today,commit}:Pick<ScreenProps,'state'|'toda
    if(saved)setSnapshot(null)
   }finally{setBusy(false)}
  }
- return <details>
+ return <details onToggle={event=>{if(event.target===event.currentTarget)setExpanded(event.currentTarget.open)}}>
   <summary>期限が近い食材を使い切る献立</summary>
+  {expanded&&<>
   <p className="muted">今日から7日以内に期限を迎える、予定後も数量が残る食材を対象に、期限までの空き食事枠へ最大3食を試算します。既存献立は変更せず、食事制約と栄養上限を考慮します。主料理のみを提案します。</p>
   {unavailable&&<p role="status">選んだ食材は使い切り対象から外れました。候補がある場合は選び直してください。</p>}
   {targets.length===0?<p>対象となる数量・期限が分かる食材はありません。</p>:<>
@@ -59,5 +61,6 @@ export function UseUpPlanner({state,today,commit}:Pick<ScreenProps,'state'|'toda
   </>}
   {issue&&<p role="alert">{issue}</p>}
   <p className="muted">試算は登録された期限と数量に基づきます。食材の安全性を保証するものではありません。商品表示と保存状態を確認してください。実際の在庫減算は調理記録時に行います。</p>
+  </>}
  </details>
 }
