@@ -1,0 +1,20 @@
+import {expect,test} from '@playwright/test'
+
+test('閉じた体重・栄養の見直しは描画せず、開くと今日を除く2期間を表示する',async({page})=>{
+ await page.clock.setFixedTime(new Date('2026-11-23T10:00:00Z'))
+ await page.goto('/')
+ await page.getByRole('button',{name:'栄養',exact:true}).click()
+ const title=page.getByText('体重推移と栄養目標の見直し（直近14日）',{exact:true})
+ const panel=title.locator('..')
+ const recent=panel.getByRole('heading',{name:/直近7日/,includeHidden:true})
+ await expect(recent).toHaveCount(0)
+ await page.getByRole('button',{name:'前の週',exact:true}).click()
+ await expect(recent).toHaveCount(0)
+ await title.click()
+ await expect(recent).toBeVisible()
+ await expect(panel.getByRole('heading',{name:/前の7日/})).toBeVisible()
+ await expect(panel.getByText('今日を除く、完了した7日間ずつを比較します。')).toBeVisible()
+ await expect(panel.getByText('記録が不足しています。目標変更の判断に使う前に記録を確認してください。')).toBeVisible()
+ await title.click()
+ await expect(recent).toHaveCount(0)
+})
