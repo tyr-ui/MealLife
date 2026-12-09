@@ -86,9 +86,15 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
     } catch (error) { setOcrIssue(error instanceof Error ? error.message : '認識テキストを確認してください。') }
   }
   const { records, spent, missingAmountCount } = useMemo(() => weeklyPurchaseHistory(state.lots, week), [state.lots, week])
-  const suggestions = uniqueReceiptMatches(candidates, records.map(lot => ({
+  // Reuse matching until the analysed receipt or saved purchases change.
+  // Draft reservations remain a separate, up-to-date eligibility check.
+  const receiptMatches = useMemo(() => uniqueReceiptMatches(candidates, records.map(lot => ({
     id: lot.id, foodId: lot.foodId, missingAmount: lot.purchase?.spent == null,
-  }))).filter(({ targetId, candidate }) => !newPurchaseDraftLines.has(candidate.line) && !drafts[targetId] && !Object.values(drafts).some(d => d.line === candidate.line))
+  }))), [candidates, records])
+  const reservedLines = useMemo(() => new Set(Object.values(drafts).flatMap(d => d.line === undefined ? [] : [d.line])), [drafts])
+  const suggestions = receiptMatches.filter(({ targetId, candidate }) =>
+    !newPurchaseDraftLines.has(candidate.line) && !drafts[targetId] && !reservedLines.has(candidate.line))
+
   function fillSuggestions() {
     for(const {targetId} of suggestions){
       const lot=records.find(row=>row.id===targetId)
@@ -104,7 +110,6 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
       return next
     })
   }
-  const reservedLines = new Set(Object.values(drafts).flatMap(d => d.line === undefined ? [] : [d.line]))
   const stores = state.stores ?? []
   return <section className="panel">
     <h2>週の購入履歴</h2>

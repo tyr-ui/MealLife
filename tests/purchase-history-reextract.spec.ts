@@ -141,6 +141,12 @@ test('新規購入の入力がある候補は、別の購入履歴の金額で�
   const nattoPrice = natto.getByLabel('実際に支払った商品代（税込円）')
   const apply = page.getByRole('button', { name: /一意に一致した\d+件の金額を入力欄に反映/ })
   await expect(apply).toHaveText(/2件/)
+  const source=page.getByLabel('商品名と金額の認識テキスト')
+  for(const draft of ['編','編集中','編集中の別の文字']){
+    await source.fill(draft)
+    await expect(apply).toHaveText(/2件/)
+  }
+  await source.clear()
   await amount.fill('150')
   await expect(apply).toHaveText(/1件/, { timeout: 2000 })
   await expect(riceChoice.locator('option[value="1"]')).toHaveJSProperty('disabled', true)
