@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { foods, type FoodId } from '../domain/catalog'
 import { easyFoods } from '../domain/personalMealOptions'
 import { nutrientAmount } from '../domain/composition'
@@ -18,8 +18,11 @@ export function StockSnack({state,member,today,commit,onDraftChange}:{state:Stat
  useEffect(()=>()=>onDraftChange(false),[onDraftChange])
  const attempt=useRef<{key:string;id:string}|null>(null)
  const choices=easyFoods.filter(id=>canUseSnack(member,id))
+ const amountHintId=useId()
  const amount=Number(grams)
- const valid=!!food&&choices.some(id=>id===food)&&Number.isFinite(amount)&&amount>=10&&amount<=250&&Number.isInteger(amount*4)
+ const validAmount=Number.isFinite(amount)&&amount>=10&&amount<=250&&Number.isInteger(amount*4)
+ const showAmountHint=grams!==''&&!validAmount
+ const valid=!!food&&choices.some(id=>id===food)&&validAmount
  const available=food?snackAvailable(state,food,today):0
  const planned=member.snackPlans?.find(row=>row.date===today&&row.foodId===food)?.grams??0
  const energy=food&&valid?nutrientAmount(food,'kcal',amount):null
@@ -51,10 +54,11 @@ export function StockSnack({state,member,today,commit,onDraftChange}:{state:Stat
     if(input)input.value=''
     setFood(next);setGrams('');setIssue('');onDraftChange(next!==savedFood.current)
    }}><option value="">選択する</option>{choices.map(id=><option key={id} value={id}>{foods[id].name}</option>)}</select></label>
-   <label>実際に食べた可食部（g）<input ref={amountInput} type="number" min={10} max={250} step={0.25} required disabled={busy} value={grams} onChange={e=>{
+   <label>実際に食べた可食部（g）<input ref={amountInput} type="number" min={10} max={250} step={0.25} required disabled={busy} value={grams} aria-invalid={showAmountHint||undefined} aria-describedby={showAmountHint?amountHintId:undefined} onChange={e=>{
     const next=e.currentTarget.value
     setGrams(next);onDraftChange(food!==savedFood.current||next!==''||e.currentTarget.validity.badInput)
    }}/></label>
+   {showAmountHint&&<p id={amountHintId} role="status">可食部の量は10〜250gの範囲で、0.25g刻みで入力してください。</p>}
    {food&&<p>数量既知の期限内・期限未登録在庫：{available} g ／ {foods[food].basis}</p>}
    {planned>0&&<p>本日の残り追加予定：{planned}g。今回の実食記録後：{valid?Math.max(0,planned-amount):planned}g。</p>}
    {energy!==null&&<p>エネルギー：約{Math.round(energy)} kcal（概算）</p>}
