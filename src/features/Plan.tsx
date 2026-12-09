@@ -358,15 +358,24 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, show
               })
             }} />来客全員に食事制限を確認し、この料理の材料・調理条件を確認した</label>}
         {!slot.preparation && date === today && !reasons.length && (!slot.guests || slot.guestsApprovedFor === recipe.id) && <CookingCompletion key={date+meal+recipe.id+(slot.componentIds??[]).join(',')+total}
-          onDraftChange={onCookingDraftChange} onComplete={minutes => void commit((latest) => {
-            const current = getSlot(latest, date, meal)
-            return current.preparation
-              ? { state: latest, message: 'この食事はすでに調理済みです。在庫は変更していません。' }
-              : {
+          onDraftChange={onCookingDraftChange} onComplete={async minutes => {
+            let validationIssue = ''
+            const saved = await commit((latest) => {
+              validationIssue = ''
+              const current = getSlot(latest, date, meal)
+              if (current.preparation) return { state: latest, message: 'この食事はすでに調理済みです。在庫は変更していません。' }
+              try {
+                return {
                   state: finishCooking(latest, current, recipe.id, total, today, crypto.randomUUID(), new Date().toISOString(), people, slot.componentIds, minutes),
                   message: '調理済みとして記録しました。',
                 }
-          })}/>}
+              } catch (error) {
+                if (error instanceof Error) validationIssue = error.message
+                throw error
+              }
+            })
+            return saved ? '' : validationIssue || '調理完了の保存を確認できませんでした。入力した調理時間は保持しています。同期状態を確認して再試行してください。'
+          }}/>}
         {slot.preparation && (() => {
           const preparation = slot.preparation
           return <>
