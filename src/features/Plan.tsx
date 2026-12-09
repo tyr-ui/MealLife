@@ -359,7 +359,7 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, show
             }} />来客全員に食事制限を確認し、この料理の材料・調理条件を確認した</label>}
         {!slot.preparation && date === today && !reasons.length && (!slot.guests || slot.guestsApprovedFor === recipe.id) && <CookingCompletion key={date+meal+recipe.id+(slot.componentIds??[]).join(',')+total}
           onDraftChange={onCookingDraftChange} onComplete={async minutes => {
-            let validationIssue = ''
+            let validationIssue = '', saveFailure = ''
             const saved = await commit((latest) => {
               validationIssue = ''
               const current = getSlot(latest, date, meal)
@@ -373,8 +373,8 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, show
                 if (error instanceof Error) validationIssue = error.message
                 throw error
               }
-            })
-            return saved ? '' : validationIssue || '調理完了の保存を確認できませんでした。入力した調理時間は保持しています。同期状態を確認して再試行してください。'
+            }, undefined, message => { saveFailure = message })
+            return saved ? '' : validationIssue || ('調理完了の保存を確認できませんでした。入力した調理時間は保持しています。同期状態を確認して再試行してください。'+(saveFailure?' '+saveFailure:''))
           }}/>}
         {slot.preparation && (() => {
           const preparation = slot.preparation

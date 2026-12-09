@@ -46,7 +46,7 @@ export function useHousehold() {
     }
   }, [])
 
-  async function commit(update: Update, expectedRevision?: number) {
+  async function commit(update: Update, expectedRevision?: number, onFailure?: (message: string) => void) {
     if (!database.current || writing.current) return false
     writing.current = true
     setBusy(true)
@@ -59,7 +59,7 @@ export function useHousehold() {
       channel.current?.postMessage(result.revision)
       return true
     } catch (error) {
-      setError(errorText(error))
+      (onFailure ?? setError)(errorText(error))
       return false
     } finally {
       writing.current = false
