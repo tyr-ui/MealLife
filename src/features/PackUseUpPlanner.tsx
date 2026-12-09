@@ -14,11 +14,12 @@ export function PackUseUpPlanner({state,today,week,commit,items}:Pick<ScreenProp
  const [busy,setBusy]=useState(false)
  if(week!==weekStarting(today))return null
  const options=packSurpluses(items)
- const foodId=options.find(row=>row.foodId===selected)?.foodId??options[0]?.foodId
+ const unavailable=selected!==null&&!options.some(row=>row.foodId===selected)
+ const foodId=unavailable?null:selected??options[0]?.foodId
  const preview=snapshot?.source===state&&snapshot.today===today&&snapshot.preview.foodId===foodId&&snapshot.preview.deadline===deadline?snapshot.preview:null
  function calculate(){
   if(!foodId)return
-  setIssue('')
+  setSelected(foodId);setIssue('')
   try{setSnapshot({source:state,today,preview:packUseUpPreview(state,today,foodId,deadline).preview})}
   catch(error){setSnapshot(null);setIssue(error instanceof Error?error.message:'試算できませんでした。')}
  }
@@ -39,11 +40,12 @@ export function PackUseUpPlanner({state,today,week,commit,items}:Pick<ScreenProp
  return <section className="panel"><details>
   <summary>購入パックの余りを使う献立</summary>
   <p>今日購入すると仮定し、今週の不足量と購入パック量の差を空き食事枠で使う試算です。購入前の仮定であり、実在庫を増やしません。</p>
+  {unavailable&&<p role="status">選んだ食材（{selected&&foods[selected].name}）は試算対象から外れました。ほかの食材に自動で切り替えません。</p>}
   {!options.length?<p>数量が分かる購入予定にパックの余りはありません。</p>:<>
-   <label>食材<select value={foodId} disabled={busy} onChange={e=>{setSelected(options.find(r=>r.foodId===e.currentTarget.value)?.foodId??null);setSnapshot(null);setIssue('')}}>{options.map(row=><option key={row.foodId} value={row.foodId}>{foods[row.foodId].name}：購入予定 {row.grams}g ／ 余り {row.grams-row.needed}g</option>)}</select></label>
+   <label>食材<select value={foodId??''} disabled={busy} onChange={e=>{setSelected(options.find(r=>r.foodId===e.currentTarget.value)?.foodId??null);setSnapshot(null);setIssue('')}}>{unavailable&&<option value="" disabled>食材を選び直す</option>}{options.map(row=><option key={row.foodId} value={row.foodId}>{foods[row.foodId].name}：購入予定 {row.grams}g ／ 余り {row.grams-row.needed}g</option>)}</select></label>
    <label>使い切り予定日（購入時に商品表示を確認）<input type="date" value={deadline} min={today} max={addDays(weekStarting(today),6)} disabled={busy} onChange={e=>{setDeadline(e.currentTarget.value);setSnapshot(null)}}/></label>
-   <button type="button" disabled={busy} onClick={calculate}>購入前の使い切りを試算</button>
-   {snapshot&&!preview&&<p>在庫や予定が更新されました。再試算してください。</p>}
+   <button type="button" disabled={busy||!foodId} onClick={calculate}>購入前の使い切りを試算</button>
+   {snapshot&&!preview&&!unavailable&&<p>在庫や予定が更新されました。再試算してください。</p>}
    {preview&&<>
     <p>{foods[preview.foodId].name}：購入予定 {preview.pack}g × {preview.packs}、余り {preview.before}g → {preview.after}g</p>
     {preview.proposed.length?<><ul>{preview.proposed.map(row=><li key={row.date+row.meal}>{formatDay(row.date)} {mealLabels[row.meal]}：{row.name}（余りを{row.used}g減らす見込み）</li>)}</ul>
