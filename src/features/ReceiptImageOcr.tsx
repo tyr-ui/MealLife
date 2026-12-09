@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { imageWithKnownType, hasReceiptCandidates, receiptImageAccept, recognizeReceiptImage } from '../domain/receiptImageOcr'
 
-export function ReceiptImageOcr({ getCurrentText, onText, onDraftChange }: { getCurrentText: () => string; onText: (text: string) => void; onDraftChange: (dirty: boolean) => void }) {
+export function ReceiptImageOcr({ getCurrentText, onText, onDraftChange, focusText }: { getCurrentText: () => string; onText: (text: string) => void; onDraftChange: (dirty: boolean) => void; focusText: () => void }) {
   const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
   const [checking, setChecking] = useState(false)
@@ -80,6 +80,7 @@ export function ReceiptImageOcr({ getCurrentText, onText, onDraftChange }: { get
     {file && !busy && !checking && <button type="button" onClick={() => { setFile(null); setIssue(''); if(input.current)input.current.value='' }}>画像の選択を解除</button>}
     {busy && <><p role="status">文字認識中。端末や通信状況によって時間がかかります。</p><button type="button" onClick={() => { controller.current?.abort(); setIssue('読み取りを中止しました。') }}>中止</button></>}
     {issue && <p role="alert">{issue}</p>}
+    {issue && !busy && !checking && <button type="button" onClick={focusText}>文字の貼り付け欄へ移動</button>}
     <p>認識後は下のテキストを確認・修正してから候補抽出してください。HEICや読み取り失敗時は従来のテキスト貼り付けを利用できます。</p>
   </details>
 }
