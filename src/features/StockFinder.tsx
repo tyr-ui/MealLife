@@ -32,7 +32,8 @@ export function StockFinder({state,slot,today,choose}:{state:State;slot:Slot;tod
   if(criteria?.highProtein)filtered.sort((a,b)=>a.dailyMissing-b.dailyMissing||proteinRank(b.recipe)-proteinRank(a.recipe))
   return filtered
  },[scored,name,criteria])
- const options=foodIds().filter(id=>!required.includes(id)&&foodNameMatches(id,query))
+ const matches=useMemo(()=>show?foodIds().filter(id=>foodNameMatches(id,query)):[],[show,query])
+ const options=matches.filter(id=>!effectiveFoods.includes(id))
  const selected=(id:FoodId)=>{setRequired(old=>old.includes(id)?old:[...old,id]);setQuery('');setLimit(8)}
  const stockedIds=useMemo(()=>show?stockedFoodIds(state.lots,slot.date):null,[show,state.lots,slot.date])
  const stocked=stockedIds?foodIds().filter(id=>stockedIds.has(id)&&!effectiveFoods.includes(id)):[]
@@ -49,10 +50,11 @@ export function StockFinder({state,slot,today,choose}:{state:State;slot:Slot;tod
   {parsed.unknown&&<p className="notice">未対応の条件：{parsed.unknown}。内容を修正してください。</p>}
   <div className="button-row"><button type="button" disabled={!recognized||!!parsed.unknown} onClick={()=>{setCriteria(parsed);setLimit(8)}}>認識した条件で検索</button><button type="button" onClick={()=>{setPhrase('');setCriteria(undefined);setLimit(8)}}>文章条件を解除</button></div>
   {criteria&&<p>文章条件を適用中。手動条件と組み合わせます。変更後は再度検索ボタンを押してください。</p>}
+  {phraseFoods?.length?<p>文章から適用中の食材：{phraseFoods.map(id=>foods[id].name).join('、')}</p>:null}
   </fieldset>
   {stocked.length>0&&<fieldset><legend>登録済みの食材から選ぶ</legend><p className="muted">数量・期限の登録値から選べます。先の献立への割当後の残量は下の料理候補で確認してください。</p><div className="button-row">{stocked.map(id=><button type="button" key={id} onClick={()=>selected(id)}>{foods[id].name} を使う</button>)}</div></fieldset>}
   <label>使いたい食材の検索<input value={query} onChange={e=>setQuery(e.currentTarget.value)} placeholder="例：鶏むね、キャベツ"/></label>
-  {query.trim()&&!options.length&&<p role="status">追加できる食材が見つかりません。食材名を変えてください。</p>}
+  {query.trim()&&!options.length&&<p role="status">{matches.length?'一致する食材は条件に追加済みです。':'追加できる食材が見つかりません。食材名を変えてください。'}</p>}
   <label>使いたい食材（任意）<select value="" onChange={e=>{const id=options.find(x=>x===e.currentTarget.value);if(id)selected(id)}}><option value="">食材を追加</option>{options.map(id=><option key={id} value={id}>{foods[id].name}</option>)}</select></label>
   {required.map(id=><button key={id} type="button" onClick={()=>{setRequired(old=>old.filter(x=>x!==id));setLimit(8)}}>{foods[id].name} ×</button>)}
   <label className="check"><input type="checkbox" checked={allowAlternatives} onChange={e=>{setAllowAlternatives(e.currentTarget.checked);setLimit(8)}}/>似た食材を使う別の料理も探す</label>
