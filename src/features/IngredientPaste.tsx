@@ -8,6 +8,7 @@ export function IngredientPaste({apply,initialRaw='',onDraftChange}:{apply:(rows
  const [issue,setIssue]=useState('')
  const [reviewed,setReviewed]=useState(false)
  const [source,setSource]=useState<string|null>(null)
+ const [readVersion,setReadVersion]=useState(0)
  const stale=rows.length>0&&source!==raw
  useEffect(()=>{onDraftChange(Boolean(raw.trim()||rows.length))},[raw,rows.length,onDraftChange])
  function patch(i:number,update:Partial<PasteRow>){setRows(old=>old.map((r,index)=>index===i?{...r,...update}:r));setReviewed(false);setIssue('')}
@@ -18,7 +19,7 @@ export function IngredientPaste({apply,initialRaw='',onDraftChange}:{apply:(rows
    const next=parseIngredientPaste(raw)
    if(!next.length)throw Error('材料を貼り付けてください。')
    if(rows.length&&!window.confirm('現在の確認結果と編集内容を破棄し、新しい材料一覧を読み取りますか？'))return
-   setRows(next);setSource(raw);setReviewed(false)
+   setRows(next);setSource(raw);setReviewed(false);setReadVersion(v=>v+1)
   }catch(e){setIssue(e instanceof Error?e.message:'材料を読み取れませんでした。')}
  }
  function useRows(){if(!reviewed||stale)return;setIssue('');try{const result=confirmedPasteRows(rows);apply(result);setRaw('');setRows([]);setSource(null);setReviewed(false)}catch(e){setIssue(e instanceof Error?e.message:'材料を確認してください。')}}
@@ -30,7 +31,7 @@ export function IngredientPaste({apply,initialRaw='',onDraftChange}:{apply:(rows
  {stale&&<p role="status">材料一覧の文章が変わりました。再読み取りするか、元の文章に戻してから反映してください。確認済みの編集はまだ保持しています。</p>}
  {rows.length>0&&<>
  <p>読取 {rows.length}行 ／ 未入力 {unresolved}行 ／ 対象外 {rows.filter(r=>r.omit).length}行</p>
- {rows.map((r,i)=><fieldset key={i}><legend>確認 {i+1}</legend><p>{r.source}</p>
+ {rows.map((r,i)=><fieldset key={readVersion+':'+i}><legend>確認 {i+1}</legend><p>{r.source}</p>
  <label className="check"><input type="checkbox" checked={r.omit} onChange={e=>patch(i,{omit:e.currentTarget.checked})}/>対象外（例：水、見出し）</label>
  {!r.omit&&<>
  <label>対応する食材<select value={r.food} onChange={e=>patch(i,{food:e.currentTarget.value as FoodId|'',grams:''})}><option value="">選択してください</option>{foodIds().map(id=><option key={id} value={id}>{foods[id].name}</option>)}</select></label>
