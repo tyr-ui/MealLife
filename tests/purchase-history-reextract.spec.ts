@@ -302,3 +302,51 @@ test('同じ食材の候補を同時に選んでも重複登録せず、入力�
   await save.click()
   await expect(page.getByText('入力済みの食材支出 98円 ／ 金額未入力 0件',{exact:true})).toBeVisible()
 })
+
+test('レシートの一括保存に失敗してもボタン付近で分かり、入力を残して再試行できる',async({page})=>{
+  await page.clock.setFixedTime(new Date('2026-11-23T10:00:00Z'))
+  await page.goto('/')
+  await page.getByRole('button',{name:'買い物',exact:true}).click()
+  await page.getByText('レシートの認識テキストから金額を入力',{exact:true}).click()
+  await page.getByLabel('商品名と金額の認識テキスト').fill('絹豆腐 98円\n鶏むね 298円')
+  await page.getByRole('button',{name:'金額候補を抽出',exact:true}).click()
+  const summary=page.getByText('レシートから今日の新規購入・在庫をまとめて登録',{exact:true})
+  await summary.click()
+  const section=summary.locator('..')
+  const first=section.locator('fieldset:has(> label > select[name="food-1"])')
+  const grams=first.getByLabel('可食部の正味量（g）')
+  const price=first.getByLabel('実支払額（税込円）')
+  const include=first.getByLabel('この行を新規登録する')
+  const reviewed=section.getByLabel('選択した全行は今日の未登録購入で、食材・正味量・税込金額を確認した')
+  const save=section.getByRole('button',{name:'確認済みの購入と在庫を登録'})
+  await first.locator('select[name="food-1"]').selectOption('tofu')
+  await grams.fill('150')
+  await price.fill('108')
+  await include.check()
+  await reviewed.check()
+
+  await page.evaluate(()=>{
+    const transaction=IDBDatabase.prototype.transaction
+    let failOnce=true
+    IDBDatabase.prototype.transaction=function(...args:Parameters<IDBDatabase['transaction']>){
+      if(failOnce&&args[1]==='readwrite'&&this.name==='meallife-local'){
+        failOnce=false
+        throw Error('架空の一括保存エラー')
+      }
+      return transaction.apply(this,args)
+    }
+  })
+  await save.click()
+  await expect(section.getByRole('alert')).toContainText('一括登録を確認できませんでした',{timeout:2000})
+  await expect(section.getByRole('alert')).toBeInViewport()
+  await expect(grams).toHaveValue('150')
+  await expect(price).toHaveValue('108')
+  await expect(reviewed).toBeChecked()
+  await expect(include).toBeChecked()
+  await expect(save).toBeEnabled()
+  await expect(page.getByText('この週の購入記録はありません。',{exact:true})).toBeVisible()
+  await save.click()
+  await expect(first).toHaveCount(0)
+  await expect(section.getByRole('alert')).toHaveCount(0)
+  await expect(page.getByText('入力済みの食材支出 108円 ／ 金額未入力 0件',{exact:true})).toBeVisible()
+})

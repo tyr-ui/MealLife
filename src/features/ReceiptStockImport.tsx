@@ -74,6 +74,7 @@ export function ReceiptStockImport({ candidates, reservedLines, state, commit, d
         message: '購入履歴と在庫を一括登録しました。',
       }))
       if (saved) { setReviewed(false); onSaved(selected.map(c => c.line)) }
+      else setIssue('一括登録を確認できませんでした。入力は保持しています。購入履歴と画面上部のエラーを確認してから、必要なら再試行してください。')
     } finally {
       writing.current = false
       setBusy(false)
@@ -131,9 +132,9 @@ export function ReceiptStockImport({ candidates, reservedLines, state, commit, d
           </fieldset>
         })}
         <label className="check"><input type="checkbox" name="reviewed" checked={reviewed} onChange={e => setReviewed(e.currentTarget.checked)} disabled={!available.length} />選択した全行は今日の未登録購入で、食材・正味量・税込金額を確認した</label>
+        {issue && <p role="alert">{issue}</p>}
         <button type="submit" disabled={!available.length}>確認済みの購入と在庫を登録</button>
       </fieldset>
     </form>
-    {issue && <p role="alert">{issue}</p>}
   </details>
 }
