@@ -253,6 +253,7 @@ function LotForm({ initial, packs, commit, done, cancel, dirty, stale, onDirtyCh
       return { state: { ...latest, lots } }
     })
     if (saved) done(lot.data)
+    else setIssue('在庫の保存を確認できませんでした。入力は保持しています。画面上部の案内を確認して再試行してください。')
   }
 
   return <form className="stacked-form" onChangeCapture={event=>{if(!(event.target instanceof HTMLInputElement&&event.target.name==='foodSearch'))onDirtyChange(true)}} onSubmit={(event) => void save(event)}>
@@ -338,10 +339,11 @@ export function Stock({ state, commit, today, dirty, onDirtyChange, readOnly = f
   const [search, setSearch] = useState('')
   const [savedNotice,setSavedNotice]=useState('')
   const [quickSaving,setQuickSaving]=useState(false)
+  const [quickIssue,setQuickIssue]=useState<string|null>(null)
   const quickLock=useRef(false)
   async function adjustStock(lot:Lot,fraction:number|null){
     if(readOnly||quickLock.current||(edit&&edit!=='new'&&edit.id===lot.id))return
-    quickLock.current=true;setQuickSaving(true);setSavedNotice('')
+    quickLock.current=true;setQuickSaving(true);setSavedNotice('');setQuickIssue(null)
     let grams:number|null=null
     try{
       const saved=await commit(latest=>{
@@ -356,6 +358,7 @@ export function Stock({ state, commit, today, dirty, onDirtyChange, readOnly = f
           {...item,grams,measured:false,measurement:undefined,countId:crypto.randomUUID()})}}
       })
       if(saved)setSavedNotice(foods[lot.foodId].name+'（'+lot.location+'）の在庫を'+(grams===null?'数量不明':grams+' g（概算）')+'に更新しました。'+(grams===0?'一覧で確認するには「0 gのロットを表示」を選んでください。':''))
+      else setQuickIssue(lot.id)
     }finally{quickLock.current=false;setQuickSaving(false)}
   }
   function openEditor(next:'new'|Lot, place?:typeof locations[number]) {
@@ -365,6 +368,7 @@ export function Stock({ state, commit, today, dirty, onDirtyChange, readOnly = f
   }
   function closeEditor(){onDirtyChange(false);setEdit(null)}
   function finishEditor(lot:Lot){
+    setQuickIssue(old=>old===lot.id?null:old)
     const hiddenByQuery=Boolean(query)&&!foodNameMatches(lot.foodId,query)
     if(hiddenByQuery)setSearch('')
     if(!query||hiddenByQuery)setLocation(lot.location)
@@ -425,6 +429,7 @@ export function Stock({ state, commit, today, dirty, onDirtyChange, readOnly = f
               { name: '少ない', fraction: 0.25 }, { name: 'なし', fraction: 0 },
               { name: '不明', fraction: null },
             ].map(({ name, fraction }) => <button key={name} type="button" disabled={readOnly||quickSaving||Boolean(edit&&edit!=='new'&&edit.id===lot.id)} onClick={() => void adjustStock(lot,fraction)}>{name}</button>)}</div>
+            {quickIssue===lot.id&&<p className="notice error" role="alert">在庫の変更を確認できませんでした。現在の数量と画面上部の案内を確認して再試行してください。</p>}
             {edit&&edit!=='new'&&edit.id===lot.id&&<p className="muted">この在庫は編集中です。数量は編集欄で変更してください。</p>}
           </details>
           {lot.expiry && lot.expiry.date < today && <p className="notice">表示日を経過</p>}
