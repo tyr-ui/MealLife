@@ -35,6 +35,16 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
   const [drafts, setDrafts] = useState<Record<string, { amount: string; line?: number }>>({})
   const [editedForms,setEditedForms]=useState<string[]>([])
   const [baselines,setBaselines]=useState<Record<string,Lot>>({})
+  const [saveIssues,setSaveIssues]=useState<ReadonlySet<string>>(()=>new Set())
+  function markSaveIssue(id:string,failed:boolean){
+    setSaveIssues(old=>{
+      if(old.has(id)===failed)return old
+      const next=new Set(old)
+      if(failed)next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }
   function remember(lot:Lot){
     setBaselines(old=>old[lot.id]?old:{...old,[lot.id]:lot})
   }
@@ -57,6 +67,7 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
     setEditedForms(old=>old.filter(value=>value!==id))
     setDrafts(old=>{const next={...old};delete next[id];return next})
     forget(id)
+    markSaveIssue(id,false)
   }
   const draftKey=week+':purchase-history'
   const dirty=Boolean(imageDirty||ocrText.trim()||candidates.length||Object.keys(drafts).length||editedForms.length)
@@ -178,6 +189,7 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
           {stores.map(({ id, name }) => <option value={id} key={id}>{name}</option>)}
         </select></label>
         {lot.purchase?.spent != null && <p>購入実績 {(lot.purchase.spent * 100 / lot.purchase.grams).toLocaleString('ja-JP', { maximumFractionDigits: 1 })} 円／100 g</p>}
+        {!changed&&saveIssues.has(lot.id)&&<p role="alert" className="notice error">この購入実績を保存できませんでした。入力は残っています。もう一度保存してください。</p>}
         <button type="submit" disabled={changed}>購入実績を保存</button>
       </form>
     </details>})}
@@ -187,6 +199,7 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
     event.preventDefault()
     const fields = new FormData(event.currentTarget)
     const spent = String(fields.get('spent') ?? '')
+    markSaveIssue(original.id,false)
     const saved = await commit((latest) => {
       const current = latest.lots.find((lot) => lot.id === original.id)
       if (!current || JSON.stringify(original.purchase) !== JSON.stringify(current.purchase)) {
@@ -199,12 +212,11 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
       return { state: { ...latest, lots: latest.lots.map((lot) => lot.id === original.id ? decoded.data : lot) },
         message: '購入実績を保存しました。' }
     })
-    if (saved) {
-      setEditedForms(old=>old.filter(id=>id!==original.id))
-      forget(original.id)
-      const used = drafts[original.id]?.line
-      if (used !== undefined) setCandidates(old => old.filter(c => c.line !== used))
-      setDrafts(old => { const next = { ...old }; delete next[original.id]; return next })
-    }
+    if (!saved) {markSaveIssue(original.id,true);return}
+    setEditedForms(old=>old.filter(id=>id!==original.id))
+    forget(original.id)
+    const used = drafts[original.id]?.line
+    if (used !== undefined) setCandidates(old => old.filter(c => c.line !== used))
+    setDrafts(old => { const next = { ...old }; delete next[original.id]; return next })
   }
 }
