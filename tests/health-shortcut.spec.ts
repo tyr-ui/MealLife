@@ -129,3 +129,15 @@ test('活動データの読み取りを中止して再試行し、遅れて届�
  await expect(panel.getByText('2026-12-01：歩数 9,000歩',{exact:false})).toBeVisible();await expect(panel.getByText('1,234歩',{exact:false})).toHaveCount(0)
  await expect(read).toBeEnabled();await expect(panel.getByRole('alert')).toHaveCount(0)
 })
+
+
+test('手動入力が不正でも確認済み集計を保持し、新しい入力の確認前は反映しない',async({page})=>{
+ await page.clock.setFixedTime(new Date('2026-12-01T10:00:00Z'))
+ await page.goto('/#health-import')
+ const panel=page.locator('#health-import-panel'),input=panel.getByLabel('日別活動集計JSON'),review=panel.getByRole('button',{name:'活動データを確認',exact:true}),open=panel.getByRole('button',{name:'この日付を活動フォームで開く'}),old=panel.getByText('2026-11-30：歩数 8,500歩',{exact:false})
+ await input.fill(JSON.stringify({version:1,date:'2026-11-30',steps:8500,activeKcal:420}));await review.click();await expect(old).toBeVisible()
+ const usual=panel.getByLabel('普段のアクティブエネルギー',{exact:false}),complete=panel.getByRole('checkbox',{name:'同じ条件で比較できる1日分の集計であることを確認した'})
+ await usual.fill('300');await complete.check();await input.fill('不正な集計');await expect(open).toBeDisabled();await review.click();await expect(panel.getByRole('alert')).toContainText('JSON形式を確認');await expect(old).toBeVisible();await expect(usual).toHaveValue('300');await expect(complete).toBeChecked();await expect(open).toBeDisabled()
+ await input.fill('');await expect(open).toBeEnabled();await open.click();await expect(page.getByLabel('対象日',{exact:true})).toHaveValue('2026-11-30')
+ await input.fill(JSON.stringify({version:1,date:'2026-12-01',steps:9000,activeKcal:500}));await expect(open).toBeDisabled();await review.click();await expect(old).toHaveCount(0);await expect(panel.getByText('2026-12-01：歩数 9,000歩',{exact:false})).toBeVisible();await expect(complete).not.toBeChecked();await expect(open).toBeEnabled()
+})

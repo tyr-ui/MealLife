@@ -55,6 +55,7 @@ export function HealthActivityImport({ today, onDate, target, goal, onScenario }
   function cancelRead() {
     readEpoch.current += 1; pending.current = false; setReading(false); setIssue('読み取りを中止しました。再試行するか手動で貼り付けてください。')
   }
+  const unreviewed = Boolean(text.trim())
   const difference = row ? activeEnergyDifference(row, usual) : null
   const scenario = row ? activityEnergyScenario(row, usual, target, rate, complete) : null
   return <details ref={panel} id="health-import-panel">
@@ -65,9 +66,10 @@ export function HealthActivityImport({ today, onDate, target, goal, onScenario }
     <p>ショートカットで集計をクリップボードにコピーしてから、下のボタンを押します。iPhoneの貼り付け確認が出た場合は許可してください。URLに健康情報を含めないでください。</p>
     <button type="button" disabled={reading} onClick={() => void readClipboard()}>クリップボードから活動データを確認</button>
     {reading && <div className="button-row"><p role="status">クリップボードの応答を待っています。</p><button type="button" onClick={cancelRead}>読み取りを中止</button></div>}
-    <label>日別活動集計JSON<textarea disabled={reading} rows={4} maxLength={4000} value={text} onChange={e => { setText(e.currentTarget.value); setRow(null); setIssue('') }} /></label>
+    <label>日別活動集計JSON<textarea disabled={reading} rows={4} maxLength={4000} value={text} onChange={e => { setText(e.currentTarget.value); setIssue('') }} /></label>
     <button type="button" disabled={reading || !text.trim()} onClick={() => review(text)}>活動データを確認</button>
     {row && <>
+      {unreviewed && <p className="notice">上の入力は未確認です。前に確認した集計を残しています。新しい入力を確認するか、入力欄を空にすると活動フォームへ反映できます。</p>}
       <p>{row.date}：歩数 {row.steps === null ? '不明' : row.steps.toLocaleString('ja-JP') + '歩'} ／ アクティブエネルギー {row.activeKcal === null ? '不明' : row.activeKcal + ' kcal'}</p>
       <label>普段のアクティブエネルギー（kcal・任意）<input type="number" min="0" max="20000" step="any" value={usual} onChange={e => setUsual(e.currentTarget.value)} /></label>
       {difference !== null && <p>普段との差：{difference > 0 ? '+' : ''}{difference} kcal（参考値）</p>}
@@ -78,9 +80,9 @@ export function HealthActivityImport({ today, onDate, target, goal, onScenario }
         <label>普段を超えた活動消費のうち試算に使う割合<select value={rate} onChange={e => setRate(Number(e.currentTarget.value) as ScenarioRate)}>{scenarioRates.map(r => <option key={r} value={r}>{r}%</option>)}</select></label>
         <p>割合は本人が選ぶ試算条件で、生活目標別の推奨値ではありません。負の差では摂取目標を自動減額しません。</p>
         {scenario && <><p>追加 {scenario.extra} kcal ／ 試算後 {targetText(scenario.adjusted, 'kcal')}{scenario.capped ? '（追加量の入力上限1000 kcal）' : ''}</p>
-          <button type="button" disabled={reading} onClick={() => onScenario(row.date, scenario.extra)}>試算値を活動フォームへ反映（未保存）</button></>}
+          <button type="button" disabled={reading || unreviewed} onClick={() => onScenario(row.date, scenario.extra)}>試算値を活動フォームへ反映（未保存）</button></>}
       </>}
-      <button type="button" disabled={reading} onClick={() => onDate(row.date)}>この日付を活動フォームで開く</button>
+      <button type="button" disabled={reading || unreviewed} onClick={() => onDate(row.date)}>この日付を活動フォームで開く</button>
     </>}
     <button type="button" disabled={reading} onClick={() => { setText(''); setRow(null); setUsual(''); setIssue(''); setComplete(false); setRate(0) }}>取込データを消去</button>
     {issue && <p role="alert">{issue}{row && ' 前に確認した集計を表示しています。'}</p>}
