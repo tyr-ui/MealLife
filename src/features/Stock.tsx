@@ -339,26 +339,28 @@ export function Stock({ state, commit, today, dirty, onDirtyChange, readOnly = f
   const [search, setSearch] = useState('')
   const [savedNotice,setSavedNotice]=useState('')
   const [quickSaving,setQuickSaving]=useState(false)
-  const [quickIssue,setQuickIssue]=useState<string|null>(null)
+  const [quickIssue,setQuickIssue]=useState<{id:string;message:string}|null>(null)
   const quickLock=useRef(false)
   async function adjustStock(lot:Lot,fraction:number|null){
     if(readOnly||quickLock.current||(edit&&edit!=='new'&&edit.id===lot.id))return
     quickLock.current=true;setQuickSaving(true);setSavedNotice('');setQuickIssue(null)
-    let grams:number|null=null
+    const shownPack=state.settings.packs[lot.foodId]??foods[lot.foodId].pack
+    const grams=fraction===null?null:shownPack*fraction
+    let failure=''
     try{
       const saved=await commit(latest=>{
         const current=latest.lots.find(({id})=>id===lot.id)
         if(JSON.stringify(current)!==JSON.stringify(lot))throw new Error('在庫が更新されました。')
-        const pack=latest.settings.packs[lot.foodId]??foods[lot.foodId].pack
-        grams=fraction===null?null:pack*fraction
+        const currentPack=latest.settings.packs[lot.foodId]??foods[lot.foodId].pack
+        if(fraction&&currentPack!==shownPack)throw new Error('1パック量が更新されました。最新の量を確認してから再試行してください。')
         if(grams===null&&latest.slots.some(slot=>slot.preparation?.uses.some(({lotId})=>lotId===lot.id))){
           throw new Error('調理の履歴がある在庫には数量を入力してください。')
         }
         return {state:{...latest,lots:latest.lots.map(item=>item.id!==lot.id?item:
           {...item,grams,measured:false,measurement:undefined,countId:crypto.randomUUID()})}}
-      })
+      },undefined,message=>{failure=message})
       if(saved)setSavedNotice(foods[lot.foodId].name+'（'+lot.location+'）の在庫を'+(grams===null?'数量不明':grams+' g（概算）')+'に更新しました。'+(grams===0?'一覧で確認するには「0 gのロットを表示」を選んでください。':''))
-      else setQuickIssue(lot.id)
+      else setQuickIssue({id:lot.id,message:failure||'現在の数量と同期状態を確認して再試行してください。'})
     }finally{quickLock.current=false;setQuickSaving(false)}
   }
   function openEditor(next:'new'|Lot, place?:typeof locations[number]) {
@@ -368,7 +370,7 @@ export function Stock({ state, commit, today, dirty, onDirtyChange, readOnly = f
   }
   function closeEditor(){onDirtyChange(false);setEdit(null)}
   function finishEditor(lot:Lot){
-    setQuickIssue(old=>old===lot.id?null:old)
+    setQuickIssue(old=>old?.id===lot.id?null:old)
     const hiddenByQuery=Boolean(query)&&!foodNameMatches(lot.foodId,query)
     if(hiddenByQuery)setSearch('')
     if(!query||hiddenByQuery)setLocation(lot.location)
@@ -423,13 +425,19 @@ export function Stock({ state, commit, today, dirty, onDirtyChange, readOnly = f
           {lot.measurement && <p>登録時 {lot.measurement.amount} {lot.measurement.unit}（{lot.measurement.gramsPerUnit} g/{lot.measurement.unit}）</p>}
           <details>
             <summary>在庫の目安を変更</summary>
-            <p className="muted">1パックを基準に概算します。</p>
+            <p className="muted">1パック {state.settings.packs[lot.foodId]??foods[lot.foodId].pack} gを基準に、現在量を下の目安に置き換えます。</p>
             <div className="button-row">{[
               { name: '十分', fraction: 1 }, { name: '半分', fraction: 0.5 },
               { name: '少ない', fraction: 0.25 }, { name: 'なし', fraction: 0 },
               { name: '不明', fraction: null },
-            ].map(({ name, fraction }) => <button key={name} type="button" disabled={readOnly||quickSaving||Boolean(edit&&edit!=='new'&&edit.id===lot.id)} onClick={() => void adjustStock(lot,fraction)}>{name}</button>)}</div>
-            {quickIssue===lot.id&&<p className="notice error" role="alert">在庫の変更を確認できませんでした。現在の数量と画面上部の案内を確認して再試行してください。</p>}
+            ].map(({ name, fraction }) => {
+              const id='stock-quick-'+lot.id+'-'+name
+              const grams=fraction===null?null:(state.settings.packs[lot.foodId]??foods[lot.foodId].pack)*fraction
+              return <button key={name} type="button" aria-label={name} aria-describedby={id} disabled={readOnly||quickSaving||Boolean(edit&&edit!=='new'&&edit.id===lot.id)} onClick={() => void adjustStock(lot,fraction)}>
+                {name}<small className="purchase-estimate" id={id}>{grams===null?'数量不明に変更':grams+' gに変更'}</small>
+              </button>
+            })}</div>
+            {quickIssue?.id===lot.id&&<p className="notice error" role="alert">在庫の変更を確認できませんでした。{quickIssue.message}</p>}
             {edit&&edit!=='new'&&edit.id===lot.id&&<p className="muted">この在庫は編集中です。数量は編集欄で変更してください。</p>}
           </details>
           {lot.expiry && lot.expiry.date < today && <p className="notice">表示日を経過</p>}
