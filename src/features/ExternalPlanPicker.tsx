@@ -15,10 +15,14 @@ export function ExternalPlanPicker({state,meal,onDraftChange,apply}:{state:State
  useEffect(()=>()=>onDraftChange(false),[onDraftChange])
  const drafts=state.externalRecipeDrafts??[]
  const draft=drafts.find(d=>d.id===selected)
+ const missing=Boolean(selected&&!draft)
  const validMinutes=Number.isInteger(Number(minutes))&&Number(minutes)>=1&&Number(minutes)<=240
  const signature=draft&&validMinutes?JSON.stringify([draft,meal,Number(minutes),usedTools]):''
  const confirmed=signature!==''&&confirmedSignature===signature
- if(!drafts.length)return null
+ if(!drafts.length&&!missing)return null
+ function resetSelection(id:string){
+  setSelected(id);setConfirmedSignature('');setAppliedConditions('');setMinutes('');setUsedTools([]);setIssue('')
+ }
  function select(e:ChangeEvent<HTMLSelectElement>){
   const input=e.currentTarget
   if(input.value===selected)return
@@ -27,7 +31,7 @@ export function ExternalPlanPicker({state,meal,onDraftChange,apply}:{state:State
    input.value=selected
    return
   }
-  setSelected(input.value);setConfirmedSignature('');setAppliedConditions('');setMinutes('');setUsedTools([]);setIssue('')
+  resetSelection(input.value)
  }
  async function submit(e:FormEvent<HTMLFormElement>){
   e.preventDefault();setIssue('')
@@ -38,12 +42,16 @@ export function ExternalPlanPicker({state,meal,onDraftChange,apply}:{state:State
  }
  return <details><summary>登録した外部レシピを献立へ</summary>
  <form className="stacked-form" onSubmit={e=>void submit(e)}>
- <label>登録レシピ<select value={selected} required onChange={select}><option value="">選択してください</option>{drafts.map(d=><option key={d.id} value={d.id}>{d.title}</option>)}</select></label>
- {draft&&<>
- <p><a href={draft.url} target="_blank" rel="noreferrer noopener">元のレシピを確認</a></p>
+ <label>登録レシピ<select value={selected} required onChange={select}><option value="">選択してください</option>{missing&&<option value={selected}>選択中のレシピ（削除済み）</option>}{drafts.map(d=><option key={d.id} value={d.id}>{d.title}</option>)}</select></label>
+ {missing&&<div className="notice">
+  <p role="alert">選択中のレシピが削除されました。調理条件は確認できますが、献立には登録できません。</p>
+  <button type="button" onClick={()=>{if(!dirty||window.confirm('未登録の調理条件を破棄しますか？'))resetSelection('')}}>この調理条件を破棄</button>
+ </div>}
+ {(draft||missing)&&<>
+ {draft&&<p><a href={draft.url} target="_blank" rel="noreferrer noopener">元のレシピを確認</a></p>}
  <p className="muted">食材を省略すると栄養・買い物・アレルギー判定が不正確になります。全材料と商品表示を確認し、未対応食材を含む場合は登録しないでください。調理時間と必要な加熱器具も確認してください。</p>
- <label>調理時間（分）<input key={draft.id} name="minutes" type="number" min={1} max={240} step={1} value={minutes} onChange={e=>{setMinutes(e.currentTarget.value);setConfirmedSignature('')}} required/></label>
- <fieldset><legend>必要な加熱器具（不要なら未選択）</legend>{tools.map(t=><label className="check" key={t}><input type="checkbox" checked={usedTools.includes(t)} onChange={e=>{const checked=e.currentTarget.checked;setUsedTools(old=>checked?[...old,t]:old.filter(x=>x!==t));setConfirmedSignature('')}}/>{t}</label>)}</fieldset>
+ <label>調理時間（分）<input key={selected} name="minutes" readOnly={missing} type="number" min={1} max={240} step={1} value={minutes} onChange={e=>{setMinutes(e.currentTarget.value);setConfirmedSignature('')}} required/></label>
+ <fieldset disabled={missing}><legend>必要な加熱器具（不要なら未選択）</legend>{tools.map(t=><label className="check" key={t}><input type="checkbox" checked={usedTools.includes(t)} onChange={e=>{const checked=e.currentTarget.checked;setUsedTools(old=>checked?[...old,t]:old.filter(x=>x!==t));setConfirmedSignature('')}}/>{t}</label>)}</fieldset>
  <label className="check"><input type="checkbox" required disabled={!signature} checked={confirmed} onChange={e=>setConfirmedSignature(e.currentTarget.checked?signature:'')}/>全材料・正味量・原材料表示・調理条件を確認した</label>
  <button type="submit" disabled={!confirmed}>選択中の献立に登録</button>
  </>}
