@@ -53,3 +53,51 @@ test('定期補食の登録、購入、実食、残り予定、取消が連動�
   await expect(energyRow.getByRole('cell').nth(0)).toContainText('kcal')
   await expect(energyRow.getByRole('cell').nth(1)).toHaveText('—')
 })
+
+test('追加購入予定を取り消せないときは行と一括ボタンのそばで分かる',async({page})=>{
+  await page.clock.setFixedTime(new Date('2026-11-23T10:00:00Z'))
+  await page.goto('/')
+  await page.getByRole('navigation').getByRole('button',{name:'買い物'}).click()
+  const summary=page.getByText('補食・主食の追加購入予定',{exact:true})
+  await summary.click()
+  const panel=summary.locator('..')
+  await panel.getByLabel('追加する食材').selectOption('yogurt')
+  await panel.getByRole('button',{name:'選択をすべて解除'}).click()
+  const dayChecks=panel.getByRole('group',{name:'追加する日'}).getByRole('checkbox')
+  await dayChecks.nth(0).check()
+  await dayChecks.nth(1).check()
+  page.once('dialog',dialog=>dialog.accept())
+  await panel.getByRole('button',{name:'追加購入予定を登録'}).click()
+  const single=panel.getByRole('button',{name:'取消',exact:true}).first()
+  const row=single.locator('..')
+  await expect(panel.getByRole('button',{name:'取消',exact:true})).toHaveCount(2)
+
+  await page.evaluate(()=>{
+    const transaction=IDBDatabase.prototype.transaction
+    let tries=0
+    IDBDatabase.prototype.transaction=function(...args:Parameters<IDBDatabase['transaction']>){
+      if(args[1]==='readwrite'&&this.name==='meallife-local'&&[1,3].includes(++tries))throw Error('架空の保存失敗')
+      return transaction.apply(this,args)
+    }
+  })
+  page.once('dialog',dialog=>dialog.accept())
+  await single.click()
+  await expect(row.getByRole('alert')).toContainText('取り消しを確認できませんでした',{timeout:2000})
+  await expect(row.getByRole('alert')).toBeInViewport()
+  await expect(panel.getByRole('button',{name:'取消',exact:true})).toHaveCount(2)
+  page.once('dialog',dialog=>dialog.accept())
+  await single.click()
+  await expect(panel.getByRole('button',{name:'取消',exact:true})).toHaveCount(1)
+
+  const bulk=panel.getByRole('button',{name:'プレーンヨーグルトの今後の予定を一括取消（1件）'})
+  page.once('dialog',dialog=>dialog.accept())
+  await bulk.click()
+  await expect(bulk.locator('..').getByRole('alert')).toContainText('取り消しを確認できませんでした',{timeout:2000})
+  await expect(bulk.locator('..').getByRole('alert')).toBeInViewport()
+  await expect(panel.getByRole('button',{name:'取消',exact:true})).toHaveCount(1)
+  page.once('dialog',dialog=>dialog.accept())
+  await bulk.click()
+  await expect(bulk).toHaveCount(0)
+  await expect(panel.getByRole('button',{name:'取消',exact:true})).toHaveCount(0)
+  await expect(panel.getByRole('alert')).toHaveCount(0)
+})
