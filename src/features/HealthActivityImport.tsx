@@ -14,6 +14,7 @@ export function HealthActivityImport({ today, onDate, target, goal, onScenario }
   const panel = useRef<HTMLDetailsElement>(null)
   const mounted = useRef(false)
   const pending = useRef(false)
+  const readEpoch = useRef(0)
   const [reading, setReading] = useState(false)
   useEffect(() => {
     mounted.current = true
@@ -25,7 +26,7 @@ export function HealthActivityImport({ today, onDate, target, goal, onScenario }
     }
     openFromShortcut()
     window.addEventListener('hashchange', openFromShortcut)
-    return () => { mounted.current = false; window.removeEventListener('hashchange', openFromShortcut) }
+    return () => { mounted.current = false; readEpoch.current += 1; pending.current = false; window.removeEventListener('hashchange', openFromShortcut) }
   }, [])
   function review(raw: string) {
     setIssue('')
@@ -38,17 +39,21 @@ export function HealthActivityImport({ today, onDate, target, goal, onScenario }
   async function readClipboard() {
     if (pending.current) return
     pending.current = true
+    const epoch = ++readEpoch.current
+    const isCurrent = () => mounted.current && readEpoch.current === epoch
     setReading(true); setIssue('')
     try {
       if (!navigator.clipboard?.readText) throw Error('Clipboard API unavailable')
       const raw = await navigator.clipboard.readText()
-      if (mounted.current) review(raw)
+      if (isCurrent()) review(raw)
     } catch {
-      if (mounted.current) setIssue('クリップボードを読み取れませんでした。下の入力欄へ手動でペーストしてください。')
+      if (isCurrent()) setIssue('クリップボードを読み取れませんでした。下の入力欄へ手動でペーストしてください。')
     } finally {
-      pending.current = false
-      if (mounted.current) setReading(false)
+      if (isCurrent()) { pending.current = false; setReading(false) }
     }
+  }
+  function cancelRead() {
+    readEpoch.current += 1; pending.current = false; setReading(false); setIssue('読み取りを中止しました。再試行するか手動で貼り付けてください。')
   }
   const difference = row ? activeEnergyDifference(row, usual) : null
   const scenario = row ? activityEnergyScenario(row, usual, target, rate, complete) : null
@@ -59,6 +64,7 @@ export function HealthActivityImport({ today, onDate, target, goal, onScenario }
     <p><a href="https://support.apple.com/ja-jp/guide/shortcuts/-apd3c845e881/ios" target="_blank" rel="noreferrer">Appleのショートカット検索アクション</a></p>
     <p>ショートカットで集計をクリップボードにコピーしてから、下のボタンを押します。iPhoneの貼り付け確認が出た場合は許可してください。URLに健康情報を含めないでください。</p>
     <button type="button" disabled={reading} onClick={() => void readClipboard()}>クリップボードから活動データを確認</button>
+    {reading && <div className="button-row"><p role="status">クリップボードの応答を待っています。</p><button type="button" onClick={cancelRead}>読み取りを中止</button></div>}
     <label>日別活動集計JSON<textarea disabled={reading} rows={4} maxLength={4000} value={text} onChange={e => { setText(e.currentTarget.value); setRow(null); setIssue('') }} /></label>
     <button type="button" disabled={reading || !text.trim()} onClick={() => review(text)}>活動データを確認</button>
     {row && <>

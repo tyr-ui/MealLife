@@ -107,3 +107,25 @@ test('活動取込の同じリンクを、破棄取消や別タブへの移動�
  await openShortcut()
  await expect(nutrition).toBeVisible()
 })
+
+
+test('活動データの読み取りを中止して再試行し、遅れて届いた旧データを無視する',async({page})=>{
+ await page.clock.setFixedTime(new Date('2026-12-01T10:00:00Z'))
+ await page.addInitScript(()=>{
+  let attempt=0
+  Object.defineProperty(navigator,'clipboard',{configurable:true,value:{readText:()=>{
+   attempt++
+   if(attempt===1)return new Promise<string>(resolve=>{Object.assign(window,{releaseHealthRead:()=>resolve(JSON.stringify({version:1,date:'2026-11-29',steps:1234,activeKcal:100}))})})
+   return Promise.resolve(JSON.stringify({version:1,date:'2026-12-01',steps:9000,activeKcal:500}))
+  }}})
+ })
+ await page.goto('/#health-import')
+ const panel=page.locator('#health-import-panel'),read=panel.getByRole('button',{name:'クリップボードから活動データを確認'}),input=panel.getByLabel('日別活動集計JSON')
+ await input.fill('確認前の入力')
+ await read.click();await expect(panel.getByRole('status')).toContainText('応答を待っています');await expect(input).toBeDisabled()
+ await panel.getByRole('button',{name:'読み取りを中止'}).click();await expect(input).toHaveValue('確認前の入力');await expect(input).toBeEnabled();await expect(read).toBeEnabled()
+ await read.click();await expect(panel.getByText('2026-12-01：歩数 9,000歩',{exact:false})).toBeVisible()
+ await page.evaluate(()=>{(window as unknown as {releaseHealthRead:()=>void}).releaseHealthRead()})
+ await expect(panel.getByText('2026-12-01：歩数 9,000歩',{exact:false})).toBeVisible();await expect(panel.getByText('1,234歩',{exact:false})).toHaveCount(0)
+ await expect(read).toBeEnabled();await expect(panel.getByRole('alert')).toHaveCount(0)
+})
