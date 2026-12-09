@@ -14,6 +14,13 @@ export function WeeklySnackPlans({state,commit,week,today,cloudMember,onDraftCha
  const draftKey='snack-plan:'+week
  const [dirtyKey,setDirtyKey]=useState<string|null>(null)
  const dirty=dirtyKey===draftKey
+ const [cancelIssue,setCancelIssue]=useState<string|null>(null)
+ const cancellationMessage='取り消しを確認できませんでした。予定と画面上部のエラーを確認してから、必要なら再試行してください。'
+ async function cancel(key:string,question:string,update:Parameters<Commit>[0]){
+  if(!window.confirm(question))return
+  setCancelIssue(null)
+  if(!await commit(update))setCancelIssue(key)
+ }
  useEffect(()=>()=>onDraftChange(draftKey,false),[draftKey,onDraftChange])
  function markDirty(value:boolean){
   setDirtyKey(value?draftKey:null)
@@ -28,12 +35,23 @@ export function WeeklySnackPlans({state,commit,week,today,cloudMember,onDraftCha
   }}>{members.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label>}
   {member&&<SnackPlanForm key={member.id+week} member={member} dates={dates} today={today} commit={commit} onDirtyChange={markDirty}/>}
   {members.map(m=><section key={m.id}><h3>{m.name}の追加予定</h3>
-   {(m.snackPlans??[]).filter(row=>dates.includes(row.date)).sort((a,b)=>a.date.localeCompare(b.date)).map(row=><div className="button-row" key={row.date+row.foodId}>
-    <span>{formatDay(row.date,true)} {foods[row.foodId].name} {row.grams}g{row.date<today?'（過去・買い物対象外）':!canUseSnack(m,row.foodId)?'（食事制約により対象外）':''}</span>
-    {m.id===member?.id&&<button type="button" onClick={()=>{if(window.confirm('この追加予定を取り消しますか？'))void commit(latest=>({state:removeSnackPlan(latest,m.id,row)}))}}>取消</button>}
-   </div>)}
+   {(m.snackPlans??[]).filter(row=>dates.includes(row.date)).sort((a,b)=>a.date.localeCompare(b.date)).map(row=>{
+    const key=JSON.stringify([m.id,row.foodId,row.date])
+    return <div key={key} className="button-row">
+      <span>{formatDay(row.date,true)} {foods[row.foodId].name} {row.grams}g{row.date<today?'（過去・買い物対象外）':!canUseSnack(m,row.foodId)?'（食事制約により対象外）':''}</span>
+      {m.id===member?.id&&<button type="button" onClick={()=>void cancel(key,'この追加予定を取り消しますか？',latest=>({state:removeSnackPlan(latest,m.id,row)}))}>取消</button>}
+      {cancelIssue===key&&<p className="notice error" role="alert">{cancellationMessage}</p>}
+    </div>
+   })}
    {!(m.snackPlans??[]).some(row=>dates.includes(row.date))&&<p>追加予定なし</p>}
-    {m.id===member?.id&&easyFoods.filter(id=>(m.snackPlans??[]).some(r=>r.foodId===id&&r.date>=today)).map(id=>{const expected=(m.snackPlans??[]).filter(r=>r.foodId===id&&r.date>=today);return <button key={id} type="button" onClick={()=>{if(window.confirm(foods[id].name+'の今日以降の予定'+expected.length+'件をすべて取り消しますか？'))void commit(latest=>({state:cancelFutureSnackPlans(latest,m.id,id,today,expected)}))}}>{foods[id].name}の今後の予定を一括取消（{expected.length}件）</button>})}
+   {m.id===member?.id&&easyFoods.filter(id=>(m.snackPlans??[]).some(r=>r.foodId===id&&r.date>=today)).map(id=>{
+    const expected=(m.snackPlans??[]).filter(r=>r.foodId===id&&r.date>=today)
+    const key=JSON.stringify([m.id,id,'all',week])
+    return <div key={id}>
+     <button type="button" onClick={()=>void cancel(key,foods[id].name+'の今日以降の予定'+expected.length+'件をすべて取り消しますか？',latest=>({state:cancelFutureSnackPlans(latest,m.id,id,today,expected)}))}>{foods[id].name}の今後の予定を一括取消（{expected.length}件）</button>
+     {cancelIssue===key&&<p className="notice error" role="alert">{cancellationMessage}</p>}
+    </div>
+   })}
   </section>)}
  </details>
 }
