@@ -114,14 +114,15 @@ export function useCloudHousehold(session: CloudSession,daily?:DailyRoute) {
     invalid = '共有データの形式が現在のアプリに対応していません。'
   }
 
-  const commit: Commit = async (apply, expectedRevision) => {
+  const commit: Commit = async (apply, expectedRevision, onFailure) => {
+    const reportFailure = onFailure ?? setErrors
     if (!snapshot?.shared || !snapshot.connected || !navigator.onLine || running.current) {
-      setErrors('共有データを編集するにはオンラインで接続してください。')
+      reportFailure('共有データを編集するにはオンラインで接続してください。')
       return false
     }
     const version = snapshot.shared.revision
     if (expectedRevision !== undefined && version !== expectedRevision) {
-      setErrors('別の端末で更新されました。最新の内容を確認してください。')
+      reportFailure('別の端末で更新されました。最新の内容を確認してください。')
       return false
     }
     running.current = true
@@ -134,7 +135,7 @@ export function useCloudHousehold(session: CloudSession,daily?:DailyRoute) {
       setMessage(result ?? '世帯に保存しました。')
       return true
     } catch (error) {
-      setErrors(cloudError(error))
+      reportFailure(cloudError(error))
       return false
     } finally {
       running.current = false
