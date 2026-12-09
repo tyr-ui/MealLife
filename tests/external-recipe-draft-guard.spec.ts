@@ -131,7 +131,7 @@ test('JSONファイルの読み取り失敗・置き換えの取消では貼り�
   await expect(page.getByRole('textbox',{name:'参照料理名',exact:true})).toHaveValue('')
 })
 
-test('ファイル読取中は以前のJSONを反映できず、破棄して閉じた後は確認が出ない', async ({page})=>{
+test('ファイル読取の中止と画面を閉じた後は遅れた結果を無視する', async ({page})=>{
   await page.addInitScript(()=>{
     const callbacks:Array<()=>void>=[]
     const real=File.prototype.text
@@ -163,9 +163,23 @@ test('ファイル読取中は以前のJSONを反映できず、破棄して閉�
   await expect(json).toBeDisabled()
   await expect(apply).toBeDisabled({timeout:1500})
   await expect(page.getByText('JSONファイルを読み取っています。',{exact:true})).toBeVisible()
+  const stop=page.getByRole('button',{name:'JSONファイルの読み取りを中止',exact:true})
+  await expect(stop).toBeVisible({timeout:1800})
   const prompts:string[]=[]
   let discard=false
   page.on('dialog',async d=>{prompts.push(d.message());await (discard?d.accept():d.dismiss())})
+  await stop.click()
+  await expect(json).toBeEnabled()
+  await expect(apply).toBeEnabled()
+  await expect(json).toHaveValue(original)
+  await expect(page.getByText('料理名：架空の元レシピ',{exact:true})).toBeVisible()
+  await expect(page.getByText(/JSONファイルの読み取りを中止しました/)).toBeInViewport()
+  await finish()
+  await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>resolve())))
+  expect(prompts).toHaveLength(0)
+  await expect(json).toHaveValue(original)
+  await upload()
+  await expect(apply).toBeDisabled()
   await finish()
   await expect(json).toBeEnabled()
   expect(prompts).toEqual([expect.stringContaining('現在のJSON入力と読取結果')])
