@@ -89,7 +89,7 @@ test('空または商品候補のないレシートOCRを一度再試行し、�
     setParameters:async(p:Record<string,string>)=>{mode=p.tessedit_pageseg_mode!},
     recognize:async()=>{
      passes.push([id,mode])
-     return {data:{text:id===1&&mode==='default'?' ':id===3?'':id===4&&mode==='default'?'合計 298円':id===5?'案内のみ':'豆腐 298円'}}
+     return {data:{text:id===1&&mode==='default'?' ':id===3?'':id===4&&mode==='default'?'合計 298円':(id===5||id===7)?'案内のみ':'豆腐 298円'}}
     },
     terminate:async()=>{},
    }
@@ -160,6 +160,22 @@ test('空または商品候補のないレシートOCRを一度再試行し、�
  await expect(raw).toHaveValue('豆腐 298円')
  await expect(read).toBeDisabled()
  expect(await passes()).toEqual([[1,'default'],[1,'11'],[2,'default'],[3,'default'],[3,'11'],[4,'default'],[4,'11'],[5,'default'],[5,'11'],[6,'default']])
+
+ // A retry which can identify no items must not replace a usable manual draft.
+ await raw.fill('手動で整えた豆腐 198円')
+ await image.setInputFiles(fake)
+ await expect(read).toBeEnabled()
+ page.once('dialog',dialog=>dialog.accept())
+ await read.click()
+ await expect(page.getByRole('alert')).toContainText('入力済みのテキストを保持しました')
+ await expect(raw).toHaveValue('手動で整えた豆腐 198円')
+ await expect(read).toBeEnabled()
+ await expect(page.getByText('読み取り対象の画像：sample.png',{exact:true})).toBeVisible()
+ expect((await passes()).slice(-2)).toEqual([[7,'default'],[7,'11']])
+ page.once('dialog',dialog=>dialog.accept())
+ await read.click()
+ await expect(raw).toHaveValue('豆腐 298円')
+ await expect(read).toBeDisabled()
 })
 
 test('画像が対応外でもワンタップで貼り付けに移り、入力・候補と前の画像を残す',async({page})=>{

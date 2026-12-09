@@ -38,7 +38,7 @@ export function ReceiptImageOcr({ getCurrentText, onText, onDraftChange, focusTe
   async function recognize() {
     if (!file || controller.current || selection.current) return
     const originalText = getCurrentText()
-    if (originalText.trim() && !window.confirm('入力済みの認識テキストを新しい画像の読み取り結果に置き換えますか？')) return
+    if (originalText.trim() && !window.confirm('商品名と金額の候補が見つかった場合、入力済みの認識テキストを画像の読み取り結果に置き換えますか？')) return
     const task = new AbortController()
     controller.current = task
     setBusy(true); setIssue('')
@@ -49,8 +49,13 @@ export function ReceiptImageOcr({ getCurrentText, onText, onDraftChange, focusTe
           setIssue('読み取り中にテキストが変更されたため、入力を保持しました。画像から置き換える場合は、もう一度読み取ってください。')
           return
         }
+        const hasCandidates = hasReceiptCandidates(text)
+        if (!hasCandidates && originalText.trim()) {
+          setIssue('商品名と金額の候補を特定できなかったため、入力済みのテキストを保持しました。画像を再読込するか、入力を確認してください。')
+          return
+        }
         onText(text)
-        if (hasReceiptCandidates(text)) {
+        if (hasCandidates) {
           setFile(null)
           if (input.current) input.current.value = ''
         } else {
