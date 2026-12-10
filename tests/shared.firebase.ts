@@ -9,6 +9,31 @@ import { encodeShared } from '../src/data/sharedState'
 import { buildPagedCatalog } from '../src/data/pagedGenerationCatalog'
 import { appendGeneration } from '../src/data/generationHistory'
 
+// Synthetic emulator test only. Record state markers, not UID, email, storage or actual records.
+async function reportSharedScreen(label:string,page:Page) {
+  try {
+    const state=await page.evaluate(()=>{
+      const main=document.querySelector('main')
+      const body=main?.textContent??''
+      return {
+        ready:document.readyState,visibility:document.visibilityState,online:navigator.onLine,
+        hasHeader:Boolean(document.querySelector('.app-header')),
+        hasNav:Boolean(document.querySelector('.bottom-nav')),
+        home:Boolean(main?.querySelector('.home-hero')),
+        hasAlert:Boolean(main?.querySelector('[role="alert"]')),
+        login:body.includes('MealLife 共有ベータ'),
+        joining:body.includes('食事制約を確認して参加'),
+        waiting:body.includes('もう1人が表示名と食事制約を確認すると開始できます。'),
+        connecting:body.includes('世帯に接続中'),
+        localLoading:body.includes('端末内データを読み込んでいます'),
+        localReturn:body.includes('世帯共有を開く'),
+        readOnly:body.includes('接続を待っています。'),
+      }
+    })
+    console.log('SHARED_UI_DIAGNOSTIC',label,JSON.stringify(state))
+  }catch{console.log('SHARED_UI_DIAGNOSTIC',label,'unavailable')}
+}
+
 async function sampleGoogleLogin(page: Page, email: string) {
   await page.bringToFront()
   await page.goto('/')
@@ -309,19 +334,28 @@ test('HostingとGoogle認証のエミュレーターで2ブラウザが共有し
     await ownerPage.getByRole('button', { name: 'ログアウト' }).click()
     await expect(ownerPage.getByRole('button', { name: 'Googleでログイン' })).toBeVisible()
     await expect(ownerPage.getByText('世帯共有モード')).toHaveCount(0)
+  } catch(error) {
+    await Promise.all([...first.pages().map(page=>reportSharedScreen('owner',page)),...second.pages().map(page=>reportSharedScreen('partner',page))])
+    throw error
   } finally {
     await admin.cleanup()
+    await Promise.all([first.close(),second.close()])
   }
 })
 
 test('端末内から世帯共有を開く前に共有されないことを確認できる', async ({page}) => {
-  await page.goto('/')
-  await page.getByRole('button', {name:'この端末だけで使う'}).click()
-  const open = page.getByRole('button', {name:'世帯共有を開く'})
-  await expect(open).toBeVisible()
-  await expect(open).toHaveAccessibleDescription('開くだけで端末内の献立が相手に共有されることはありません。')
-  await open.click()
-  await expect(page.getByRole('heading', {name:'MealLife 共有ベータ'})).toBeVisible()
+  try {
+    await page.goto('/')
+    await page.getByRole('button', {name:'この端末だけで使う'}).click()
+    const open = page.getByRole('button', {name:'世帯共有を開く'})
+    await expect(open).toBeVisible()
+    await expect(open).toHaveAccessibleDescription('開くだけで端末内の献立が相手に共有されることはありません。')
+    await open.click()
+    await expect(page.getByRole('heading', {name:'MealLife 共有ベータ'})).toBeVisible()
+  }catch(error){
+    await reportSharedScreen('local-transition',page)
+    throw error
+  }
 })
 
 
