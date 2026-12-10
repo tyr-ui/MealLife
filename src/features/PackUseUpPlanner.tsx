@@ -1,12 +1,13 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { foods, mealLabels, type FoodId } from '../domain/catalog'
 import { addDays, formatDay, todayJst, weekStarting } from '../domain/dates'
 import type { shoppingList } from '../domain/inventory'
-import { packSurpluses, packUseUpPreview } from '../planner/packUseUpPreview'
+import { packDeadlineMessage, packSurpluses, packUseUpPreview, validPackDeadline } from '../planner/packUseUpPreview'
 import type { ScreenProps } from './context'
 
 type Preview=ReturnType<typeof packUseUpPreview>['preview']
 export function PackUseUpPlanner({state,today,week,commit,items}:Pick<ScreenProps,'state'|'today'|'week'|'commit'>&{items:Readonly<ReturnType<typeof shoppingList>>}){
+ const deadlineHint=useId()
  const [selected,setSelected]=useState<FoodId|null>(null)
  const [deadline,setDeadline]=useState(addDays(weekStarting(today),6))
  const [snapshot,setSnapshot]=useState<{source:typeof state;today:string;preview:Preview}|null>(null)
@@ -14,11 +15,12 @@ export function PackUseUpPlanner({state,today,week,commit,items}:Pick<ScreenProp
  const [busy,setBusy]=useState(false)
  if(week!==weekStarting(today))return null
  const options=packSurpluses(items)
+ const validDeadline=validPackDeadline(today,deadline)
  const unavailable=selected!==null&&!options.some(row=>row.foodId===selected)
  const foodId=unavailable?null:selected??options[0]?.foodId
  const preview=snapshot?.source===state&&snapshot.today===today&&snapshot.preview.foodId===foodId&&snapshot.preview.deadline===deadline?snapshot.preview:null
  function calculate(){
-  if(!foodId)return
+  if(!foodId||!validDeadline)return
   setSelected(foodId);setIssue('')
   try{setSnapshot({source:state,today,preview:packUseUpPreview(state,today,foodId,deadline).preview})}
   catch(error){setSnapshot(null);setIssue(error instanceof Error?error.message:'試算できませんでした。')}
@@ -43,8 +45,9 @@ export function PackUseUpPlanner({state,today,week,commit,items}:Pick<ScreenProp
   {unavailable&&<p role="status">選んだ食材（{selected&&foods[selected].name}）は試算対象から外れました。ほかの食材に自動で切り替えません。</p>}
   {!options.length?<p>数量が分かる購入予定にパックの余りはありません。</p>:<>
    <label>食材<select value={foodId??''} disabled={busy} onChange={e=>{setSelected(options.find(r=>r.foodId===e.currentTarget.value)?.foodId??null);setSnapshot(null);setIssue('')}}>{unavailable&&<option value="" disabled>食材を選び直す</option>}{options.map(row=><option key={row.foodId} value={row.foodId}>{foods[row.foodId].name}：購入予定 {row.grams}g ／ 余り {row.grams-row.needed}g</option>)}</select></label>
-   <label>使い切り予定日（購入時に商品表示を確認）<input type="date" value={deadline} min={today} max={addDays(weekStarting(today),6)} disabled={busy} onChange={e=>{setDeadline(e.currentTarget.value);setSnapshot(null)}}/></label>
-   <button type="button" disabled={busy||!foodId} onClick={calculate}>購入前の使い切りを試算</button>
+   <label>使い切り予定日（購入時に商品表示を確認）<input type="date" value={deadline} min={today} max={addDays(weekStarting(today),6)} disabled={busy} aria-invalid={!validDeadline||undefined} aria-describedby={validDeadline?undefined:deadlineHint} onChange={e=>{setDeadline(e.currentTarget.value);setSnapshot(null);setIssue('')}}/></label>
+   {!validDeadline&&<p id={deadlineHint} className="muted">{packDeadlineMessage}</p>}
+   <button type="button" disabled={busy||!foodId||!validDeadline} onClick={calculate}>購入前の使い切りを試算</button>
    {snapshot&&!preview&&!unavailable&&<p>在庫や予定が更新されました。再試算してください。</p>}
    {preview&&<>
     <p>{foods[preview.foodId].name}：購入予定 {preview.pack}g × {preview.packs}、余り {preview.before}g → {preview.after}g</p>
