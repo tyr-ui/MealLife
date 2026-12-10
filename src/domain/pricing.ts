@@ -27,7 +27,7 @@ export const offerSchema = z.strictObject({
   price: yen, confirmed: z.boolean(), available: z.boolean(),
   checkedOn: z.iso.date(), until: z.iso.date().nullable(),
   source: z.string().trim().max(2048).refine(isRecipeUrl, { abort: true }).nullable(),
-}).refine(({ checkedOn, until }) => !until || checkedOn <= until)
+}).refine(({ checkedOn, until }) => !until || checkedOn <= until, { path: ['until'], message: '販売価格の期限は確認日以降にしてください。' })
 
 export type Store = z.infer<typeof storeSchema>
 export type Offer = z.infer<typeof offerSchema>
