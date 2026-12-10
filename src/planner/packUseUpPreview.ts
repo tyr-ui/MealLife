@@ -8,10 +8,16 @@ export function packSurpluses(items:Readonly<ReturnType<typeof shoppingList>>){
  return items.filter(item=>!item.unknown&&item.grams>item.needed)
 }
 
+export const packDeadlineMessage='今日から今週日曜までの使い切り予定日を選んでください。'
+
+export function validPackDeadline(today:string,deadline:string){
+ return /^\d{4}-\d{2}-\d{2}$/.test(deadline)&&deadline>=today&&
+  deadline<=addDays(weekStarting(today),6)&&addDays(deadline,0)===deadline
+}
+
 export function packUseUpPreview(state:State,today:string,foodId:FoodId,deadline:string){
  const week=weekStarting(today)
- if(!/^\d{4}-\d{2}-\d{2}$/.test(deadline)||deadline<today||deadline>addDays(week,6)||
-    addDays(deadline,0)!==deadline)throw Error('今日から今週日曜までの使い切り予定日を選んでください。')
+ if(!validPackDeadline(today,deadline))throw Error(packDeadlineMessage)
  const item=packSurpluses(shoppingList(state,week,today)).find(row=>row.foodId===foodId)
  if(!item)throw Error('数量が分かる購入予定の余りを選んでください。')
  // This lot exists only within the simulation. Never persist it or record a purchase.
