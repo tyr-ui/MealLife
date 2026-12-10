@@ -1,4 +1,4 @@
-import {useCallback,useRef,useState,type FormEvent} from 'react'
+import {useCallback,useId,useRef,useState,type FormEvent} from 'react'
 import {externalKinds,externalLabels,externalMealSchema,type ExternalMeal} from '../domain/externalMeals'
 import {nutrients,nutrientLabels} from '../domain/composition'
 import {addDays,formatDay} from '../domain/dates'
@@ -14,6 +14,8 @@ export function ExternalMeals({member,today,week,commit,onDraftChange}:{member:M
  const [error,setError]=useState('')
  const [savedOutsideWeek,setSavedOutsideWeek]=useState('')
  const [busy,setBusy]=useState(false)
+ const [hiddenNutrientIssue,setHiddenNutrientIssue]=useState('')
+ const nutrientIssueId=useId()
  const draftForm=useRef<HTMLFormElement|null>(null)
  const draftBaseline=useRef('')
  const rememberDraft=useCallback((form:HTMLFormElement|null)=>{
@@ -22,11 +24,11 @@ export function ExternalMeals({member,today,week,commit,onDraftChange}:{member:M
   onDraftChange(false)
  },[onDraftChange])
  const hasDraft=()=>Boolean(draftForm.current&&draftSignature(draftForm.current)!==draftBaseline.current)
- function closeEditor(){setShow(false);setEditing(null);setError('')}
+ function closeEditor(){setShow(false);setEditing(null);setError('');setHiddenNutrientIssue('')}
  function moveEditor(next:ExternalMeal|null){
   if(busy||(show&&editing?.id===next?.id))return
   if(hasDraft()&&!window.confirm('未保存の食事入力があります。破棄して編集対象を切り替えますか？'))return
-  setEditing(next);setShow(true);setError('');setSavedOutsideWeek('')
+  setEditing(next);setShow(true);setError('');setSavedOutsideWeek('');setHiddenNutrientIssue('')
  }
  function requestClose(){
   if(busy)return
@@ -36,7 +38,7 @@ export function ExternalMeals({member,today,week,commit,onDraftChange}:{member:M
  function reloadEditor(){
   if(busy||!stale||!latestEdit||latestEdit.stockUse)return
   if(hasDraft()&&!window.confirm('未保存の食事入力を破棄して最新の食事記録を読み込みますか？'))return
-  setEditing(latestEdit);setEditorRevision(n=>n+1);setError('')
+  setEditing(latestEdit);setEditorRevision(n=>n+1);setError('');setHiddenNutrientIssue('')
  }
  const weekEnd=addDays(week,6)
  const futureWeek=week>today
@@ -88,13 +90,34 @@ export function ExternalMeals({member,today,week,commit,onDraftChange}:{member:M
    <p role="alert">{latestEdit?'この食事記録が別の画面で変更されました。入力内容は保持しています。':'編集中の食事記録が見つかりません。入力内容を控えて閉じてください。'}</p>
    {latestEdit&&!latestEdit.stockUse&&<button type="button" disabled={busy} onClick={reloadEditor}>最新の食事記録を読み込む</button>}
   </div>}
-  {show&&<form key={(editing?.id??'new')+':'+editorRevision} className="stacked-form" ref={rememberDraft} onChange={()=>onDraftChange(hasDraft())} onSubmit={submit}>
+  {show&&<form key={(editing?.id??'new')+':'+editorRevision} className="stacked-form" ref={rememberDraft} onChange={event=>{
+    if(event.target instanceof HTMLInputElement&&event.target.name===hiddenNutrientIssue&&event.target.validity.valid)setHiddenNutrientIssue('')
+    onDraftChange(hasDraft())
+   }} onInvalidCapture={event=>{
+    // Native validation may skip focusing an input that started hidden.
+    const field=event.target
+    if(!(field instanceof HTMLInputElement))return
+    const section=field.closest('details')
+    if(!section)return
+    section.open=true
+    if(event.currentTarget.querySelector(':invalid')!==field)return
+    setHiddenNutrientIssue(field.name)
+    requestAnimationFrame(()=>{
+     if(!field.isConnected||field.validity.valid)return
+     field.focus({preventScroll:true})
+     field.scrollIntoView({block:'center'})
+    })
+   }} onSubmit={submit}>
    <label>食べた日<input type="date" name="date" defaultValue={editing?.date??(today>=week&&today<=weekEnd?today:'')} max={today} required/></label>
    <label>食事名<input name="title" required maxLength={100} defaultValue={editing?.title??''}/></label>
    <label>種類<select name="kind" defaultValue={editing?.kind??'restaurant'}>{externalKinds.map(k=><option key={k} value={k}>{externalLabels[k]}</option>)}</select></label>
    <label>栄養量の出典<select name="accuracy" defaultValue={editing?.accuracy??'estimate'}><option value="estimate">概算・不明</option><option value="label">商品表示・公式栄養情報</option></select></label>
    {(['kcal','protein','fat','carb'] as const).map(k=><label key={k}>{nutrientLabels[k][0]}（{nutrientLabels[k][1]}）<input name={k} type="number" min={0} max={20000} step="any" defaultValue={editing?.amounts[k]??''}/></label>)}
-   <details><summary>その他の栄養素</summary>{nutrients.filter(k=>!['kcal','protein','fat','carb'].includes(k)).map(k=><label key={k}>{nutrientLabels[k][0]}（{nutrientLabels[k][1]}）<input name={k} type="number" min={0} max={20000} step="any" defaultValue={editing?.amounts[k]??''}/></label>)}</details>
+   <details><summary>その他の栄養素</summary>{nutrients.filter(k=>!['kcal','protein','fat','carb'].includes(k)).map(k=><div key={k}>
+    <label>{nutrientLabels[k][0]}（{nutrientLabels[k][1]}）<input name={k} type="number" min={0} max={20000} step="any"
+      aria-invalid={hiddenNutrientIssue===k||undefined} aria-describedby={hiddenNutrientIssue===k?nutrientIssueId:undefined} defaultValue={editing?.amounts[k]??''}/></label>
+    {hiddenNutrientIssue===k&&<p id={nutrientIssueId} className="notice error" role="alert">0〜20,000の数値を入力するか、分からない場合は空欄にしてください。</p>}
+   </div>)}</details>
    <div className="button-row"><button type="submit" className="primary" disabled={busy||stale}>食事記録を保存</button><button type="button" disabled={busy} onClick={requestClose}>閉じる</button></div>
   </form>}
   {rows.map(row=><article key={row.id} className="panel"><strong>{row.title}</strong><p>{formatDay(row.date)} ・ {externalLabels[row.kind]} ・ {row.accuracy==='label'?'表示値':'概算'}</p><p>{row.amounts.kcal===undefined?'エネルギー不明':row.amounts.kcal+' kcal'} ／ {row.amounts.protein===undefined?'たんぱく質不明':row.amounts.protein+' g'}</p>{row.stockUse&&<p>在庫連携済み：{row.stockUse.grams}g。編集・自動在庫復元はできません。</p>}<div className="button-row">{!row.stockUse&&<button type="button" disabled={busy} onClick={()=>moveEditor(row)}>編集</button>}<button type="button" disabled={busy} onClick={()=>void remove(row)}>削除</button></div></article>)}
