@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { foodIds, foods, locations } from '../domain/catalog'
+import { foodIds, foods, locations, type FoodId } from '../domain/catalog'
 import { foodNameMatches } from '../domain/recipeQuery'
 import { formatDay, weekStarting } from '../domain/dates'
 import { recordPurchase, shoppingList, shoppingListText, earlierShoppingShortfall, expiryForecast, validPurchasedGrams, validPurchaseSpent } from '../domain/inventory'
@@ -386,9 +386,16 @@ export function Stock({ state, commit, today, dirty, onDirtyChange, readOnly = f
   function cancelEditor(){if(!dirty||window.confirm('未保存の在庫入力があります。破棄して閉じますか？'))closeEditor()}
   const editPanel=useRef<HTMLElement>(null)
   useEffect(()=>{if(edit){editPanel.current?.scrollIntoView({block:'start'});editPanel.current?.focus({preventScroll:true})}},[edit])
-  const query = search.normalize('NFKC').replace(/[\s・]/g, '')
-  const lots = state.lots.filter((lot) => (showEmpty || lot.grams !== 0) &&
-    (query ? foodNameMatches(lot.foodId,query) : lot.location === location))
+  const query = useMemo(()=>search.normalize('NFKC').replace(/[\s・]/g, ''),[search])
+  const matchingFoods = useMemo(()=>{
+    const result=new Map<FoodId,boolean>()
+    if(query)for(const {foodId} of state.lots){
+      if(!result.has(foodId))result.set(foodId,foodNameMatches(foodId,query))
+    }
+    return result
+  },[state.lots,query])
+  const lots = useMemo(()=>state.lots.filter((lot)=>(showEmpty||lot.grams!==0)&&
+    (query?matchingFoods.get(lot.foodId):lot.location===location)),[state.lots,showEmpty,query,matchingFoods,location])
   const forecast=useMemo(()=>expiryForecast(state,today),[state,today])
   const firstUpcoming=forecast.find(({lot})=>lot.expiry!.date>today)?.lot.id
   const atRisk=forecast.filter(r=>!r.passed&&(r.left===null||r.left>0))
