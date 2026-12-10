@@ -5,6 +5,8 @@ import type { ScreenProps } from './context'
 export function RecipeLibrary({ state, commit, onDraftChange }: Pick<ScreenProps, 'state' | 'commit'> & { onDraftChange: (dirty: boolean) => void }) {
   const [issue, setIssue] = useState('')
   const [saving, setSaving] = useState(false)
+  const [removing, setRemoving] = useState(false)
+  const [removeIssue, setRemoveIssue] = useState<{id:string;message:string}>()
   const writing = useRef(false)
   const generation = useRef(0)
   const references = state.recipeLinks ?? []
@@ -56,6 +58,29 @@ export function RecipeLibrary({ state, commit, onDraftChange }: Pick<ScreenProps
     }
   }
 
+  async function removeReference(link: (typeof references)[number]) {
+    if (writing.current || !window.confirm('「' + link.title + '」の参照先を削除しますか？')) return
+    writing.current = true
+    setRemoving(true)
+    setRemoveIssue(undefined)
+    try {
+      let failure = ''
+      const saved = await commit(latest => {
+        const current = latest.recipeLinks?.find(item => item.id === link.id)
+        if (!current) return { state: latest, message: 'この参照先はすでに削除されています。' }
+        if (JSON.stringify(current) !== JSON.stringify(link)) throw Error('別の操作で参照先が更新されました。最新の内容を確認してください。')
+        return {
+          state: { ...latest, recipeLinks: latest.recipeLinks!.filter(item => item.id !== link.id) },
+          message: '「' + link.title + '」の参照先を削除しました。',
+        }
+      }, undefined, message => { failure = message })
+      if (!saved) setRemoveIssue({id:link.id,message:failure || '少し待ってから、もう一度お試しください。'})
+    } finally {
+      writing.current = false
+      setRemoving(false)
+    }
+  }
+
   return <section className="panel">
     <h2>レシピの参照先</h2>
     <p>登録先のURLを開いてレシピを確認できます。参照先は端末に保存されます。</p>
@@ -64,14 +89,14 @@ export function RecipeLibrary({ state, commit, onDraftChange }: Pick<ScreenProps
         {link.image && <img className="recipe-image" src={link.image} alt={link.title + 'の完成イメージ'} loading="lazy" />}
         <a href={link.url} rel="noreferrer noopener" target="_blank">{link.title}</a>
         <p>{new URL(link.url).hostname}</p>
+        {removeIssue?.id===link.id&&<p className="notice error" role="alert">参照先を削除できませんでした。{removeIssue.message}</p>}
       </div>
-      <button type="button" aria-label={link.title + 'の参照先を削除'} onClick={() => void commit((latest) =>
-        ({ state: { ...latest, recipeLinks: latest.recipeLinks?.filter((item) => item.id !== link.id) } }))}>削除</button>
+      <button type="button" aria-label={link.title + 'の参照先を削除'} disabled={saving||removing} onClick={() => void removeReference(link)}>削除</button>
     </li>)}</ul>}
     <details>
       <summary>新しい参照先を登録</summary>
       <form className="stacked-form" onChange={(event) => checkDraft(event.currentTarget)} onSubmit={(event) => void addReference(event)} aria-busy={saving}>
-        <fieldset className="stacked-form" disabled={saving}>
+        <fieldset className="stacked-form" disabled={saving||removing}>
         <legend>参照先の入力</legend>
         <label>料理名<input name="title" required maxLength={80} /></label>
         <label>参照URL<input name="url" type="url" required maxLength={2048} /></label>
