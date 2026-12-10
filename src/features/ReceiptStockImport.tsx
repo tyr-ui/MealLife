@@ -52,6 +52,16 @@ export function ReceiptStockImport({ candidates, reservedLines, state, commit, d
         }
       }
     }
+    // Give a specific, local explanation before attempting a write. The
+    // domain still repeats the check against the authoritative latest state.
+    for (const c of selected) {
+      const foodId = String(fields.get('food-' + c.line) ?? '') as FoodId
+      if (existing.has(foodId)) {
+        setIssue(foods[foodId].name + 'は今日の購入履歴にあります。この行の選択を外し、既存の購入履歴を確認してください。')
+        form.querySelector<HTMLInputElement>(`[name="include-${c.line}"]`)?.focus()
+        return
+      }
+    }
     const rows: ReceiptStockRow[] = selected.map(c => ({
       id: crypto.randomUUID(),
       foodId: String(fields.get('food-' + c.line) ?? '') as FoodId | '',
