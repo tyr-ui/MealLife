@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import {test,expect} from '@playwright/test'
 test('架空の世帯共有画面を認証・端末DBなしでレビューできる',async({page})=>{
  await page.addInitScript(()=>{
@@ -11,6 +12,8 @@ test('架空の世帯共有画面を認証・端末DBなしでレビューでき
  })
  await page.goto('/?demo=1')
  await expect(page.getByText(/レビュー用デモ（架空データ/)).toBeVisible()
+ const sha=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim().slice(0,12)
+ await expect(page.locator('[data-review-build]')).toContainText('ビルド元：'+sha)
  await expect(page.getByRole('heading',{name:'今日の食卓'})).toBeVisible()
  await expect(page.getByText('納豆ごはんとトマト',{exact:true})).toBeVisible()
  const nav=page.getByRole('navigation',{name:'メインナビゲーション'})

@@ -1,8 +1,18 @@
 import { createHash } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 
-export default defineConfig({
+// Identify the checked-out source of the running bundle, not a remote latest release.
+function buildRevision(command:string){
+ if(command!=='build')return ''
+ try{
+  const sha=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim()
+  return /^[0-9a-f]{40}$/.test(sha)?sha.slice(0,12):''
+ }catch{return ''}
+}
+export default defineConfig(({command})=>({
+  define:{__APP_BUILD_SHA__:JSON.stringify(buildRevision(command))},
   base: './',
   build: { sourcemap: false },
   plugins: [{
@@ -26,4 +36,4 @@ export default defineConfig({
       })
     },
   }],
-})
+}))
