@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState,type FormEvent} from 'react'
+import {useLayoutEffect,useRef,useState,type FormEvent} from 'react'
 import {activityKinds,activityLabels,activityDaySchema,activityTarget,type ActivityDay} from '../domain/activity'
 import {targetText} from '../domain/targets'
 import {addDays,formatDay} from '../domain/dates'
@@ -14,8 +14,9 @@ export function Activity({member,today,week,commit,onDraftChange}:{member:Member
  const [extra,setExtra]=useState(baseline.extra)
  const dirty=kind!==baseline.kind||extra!==baseline.extra
  const [healthDraft,setHealthDraft]=useState(false)
- useEffect(()=>{onDraftChange(dirty||healthDraft)},[dirty,healthDraft,onDraftChange])
- useEffect(()=>()=>onDraftChange(false),[onDraftChange])
+ // Publish the draft guard before the browser can process another interaction.
+ useLayoutEffect(()=>{onDraftChange(dirty||healthDraft)},[dirty,healthDraft,onDraftChange])
+ useLayoutEffect(()=>()=>onDraftChange(false),[onDraftChange])
  const [busy,setBusy]=useState(false)
  const pending=useRef(false)
  const [error,setError]=useState('')

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { activeEnergyDifference, parseHealthActivity, type HealthActivity } from '../domain/healthActivity'
 import { activityEnergyScenario, scenarioRates, type ScenarioRate } from '../domain/activityEnergyScenario'
 import { targetText, type Target } from '../domain/targets'
@@ -57,8 +57,9 @@ export function HealthActivityImport({ today, onDate, target, goal, onScenario, 
     readEpoch.current += 1; pending.current = false; setReading(false); setIssue('読み取りを中止しました。再試行するか手動で貼り付けてください。')
   }
   const unreviewed = Boolean(text.trim())
-  useEffect(() => { onDraftChange(unreviewed || reading) }, [unreviewed, reading, onDraftChange])
-  useEffect(() => () => onDraftChange(false), [onDraftChange])
+  // Keep the parent navigation guard current before paint, including WebKit.
+  useLayoutEffect(() => { onDraftChange(unreviewed || reading) }, [unreviewed, reading, onDraftChange])
+  useLayoutEffect(() => () => onDraftChange(false), [onDraftChange])
   const difference = row ? activeEnergyDifference(row, usual) : null
   const scenario = row ? activityEnergyScenario(row, usual, target, rate, complete) : null
   return <details ref={panel} id="health-import-panel">
