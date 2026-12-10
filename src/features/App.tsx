@@ -9,7 +9,7 @@ import { Shopping, Stock } from './Stock'
 import { Settings } from './Settings'
 import { Nutrition } from './Nutrition'
 
-import {tabs,readLayout,writeLayout,type Layout,type Tab} from './layoutPreferences'
+import {tabs,readLayout,writeLayout,normalizeLayout,type Layout,type Tab} from './layoutPreferences'
 import { LayoutSettings } from './LayoutSettings'
 
 interface AppOptions {
@@ -20,6 +20,7 @@ interface AppOptions {
   returnToBeta?: () => void
   openArchiveHistory?:()=>void
   dailyCutoff?:string
+  reviewDemo?:boolean
 }
 
 export function App(options: Partial<AppOptions>) {
@@ -30,13 +31,13 @@ function LocalApp() {
   return <AppInterface controller={useHousehold()} />
 }
 
-function AppInterface({ controller, cloudMember, cloudConnected, logout, returnToBeta, openArchiveHistory,dailyCutoff }: AppOptions) {
+function AppInterface({ controller, cloudMember, cloudConnected, logout, returnToBeta, openArchiveHistory,dailyCutoff,reviewDemo=false }: AppOptions) {
   const { saved, commit, busy, message, error, dismissSavedMessage } = controller
   const layoutScope=cloudMember??'local'
-  const [layoutState,setLayoutState]=useState(()=>({scope:layoutScope,layout:readLayout(layoutScope)}))
+  const [layoutState,setLayoutState]=useState(()=>({scope:layoutScope,layout:reviewDemo?normalizeLayout(null):readLayout(layoutScope)}))
   const [layoutNotice,setLayoutNotice]=useState('')
-  const layout=layoutState.scope===layoutScope?layoutState.layout:readLayout(layoutScope)
-  function applyLayout(next:Layout){setLayoutState({scope:layoutScope,layout:next});setLayoutNotice(writeLayout(layoutScope,next)?'この端末の表示順を保存しました。':'端末に保存できないため、今回の表示だけ変更しました。')}
+  const layout=layoutState.scope===layoutScope?layoutState.layout:reviewDemo?normalizeLayout(null):readLayout(layoutScope)
+  function applyLayout(next:Layout){setLayoutState({scope:layoutScope,layout:next});setLayoutNotice(reviewDemo?'デモの表示順を変更しました。':writeLayout(layoutScope,next)?'この端末の表示順を保存しました。':'端末に保存できないため、今回の表示だけ変更しました。')}
   const capacity=useMemo(()=>saved?storageCapacity(saved.state,cloudMember):null,[saved,cloudMember])
   const [screen, setScreen] = useState<Tab | 'settings'>(() => window.location.hash === '#health-import' ? 'nutrition' : 'home')
   const [today, setToday] = useState(todayJst)
@@ -157,7 +158,8 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
       </div>
     </header>
     <main id="main" tabIndex={-1}>
-      {cloudMember && <div className="top-row"><p>世帯共有モード</p><button type="button" disabled={busy} onClick={()=>{if(allowLeavingDraft())logout?.()}}>ログアウト</button></div>}
+      {reviewDemo&&<p className="notice" role="status">レビュー用デモ（架空データ・再読み込みで初期化）。本番・端末内データには接続しません。実データは入力しないでください。</p>}
+      {cloudMember && <div className="top-row"><p>{reviewDemo?'世帯共有モードの画面試作':'世帯共有モード'}</p><button type="button" disabled={busy} onClick={()=>{if(allowLeavingDraft())logout?.()}}>{reviewDemo?'デモを終了':'ログアウト'}</button></div>}
       {dailyCutoff&&<p className="notice">分割保存（試験版）：{dailyCutoff}以降の日常記録を操作できます。過去の記録は月別履歴から確認してください。集計・バックアップは全期間を含みません。</p>}
       {returnToBeta && <div className="top-row"><button type="button" disabled={busy} aria-describedby="shared-open-help" onClick={()=>{if(allowLeavingDraft())returnToBeta()}}>世帯共有を開く</button><p id="shared-open-help">開くだけで端末内の献立が相手に共有されることはありません。</p></div>}
       {sharedReadOnly && <p className="notice" role="status">接続を待っています。共有データは閲覧でき、編集は接続後に行えます。</p>}
@@ -177,7 +179,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
         {(screen === 'plan' ? date !== today : week !== weekStarting(today)) && <button type="button" disabled={busy || Boolean(dirtyMessage)} onClick={()=>setDate(today)}>{screen === 'plan' ? '今日に戻る' : '今週に戻る'}</button>}
       </section>}
       {context && <fieldset className="screen-content" disabled={busy || (sharedReadOnly && screen!=='stock')}>
-        {screen === 'home' && <Home {...context} order={layout.home} openPlan={openPlan} openStock={target => navigate('stock',Boolean(target),target)} openShopping={endingDate => {
+        {screen === 'home' && <Home {...context} reviewDemo={reviewDemo} order={layout.home} openPlan={openPlan} openStock={target => navigate('stock',Boolean(target),target)} openShopping={endingDate => {
           setDate(endingDate??today)
           navigate('shopping',true,endingDate?'snack-plans':undefined)
         }} />}

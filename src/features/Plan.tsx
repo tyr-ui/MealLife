@@ -30,11 +30,12 @@ export function WeekNavigation({ week, shiftWeek, disabled = false }: { week: st
   </div>
 }
 
-export function Home({ state, today, openPlan, openShopping, openStock, order }: Pick<ScreenProps, 'state' | 'today'> & {
+export function Home({ state, today, openPlan, openShopping, openStock, order, reviewDemo=false }: Pick<ScreenProps, 'state' | 'today'> & {
   openPlan: (meal?: Meal, target?: 'recipe-instructions' | 'meal-record' | 'daily-plan') => void
   openShopping: (endingDate?:string) => void
   openStock: (target?: 'stock-expiry' | 'stock-expiry-upcoming') => void
   order?: HomeSection[]
+  reviewDemo?:boolean
 }) {
   const todayMeals = meals.map((meal) => getSlot(state, today, meal))
     .filter((slot) => portions(state, slot).total || portions(state, slot).reserve || Object.keys(slot.people).length)
@@ -68,7 +69,7 @@ export function Home({ state, today, openPlan, openShopping, openStock, order }:
       })}</ul>
     </section>,
     reminders:<HomeReminders key="reminders" state={state} today={today} openPlan={openPlan} openShopping={openShopping} openStock={openStock} />,
-    notifications:<section key="notifications" className="panel home-notifications" aria-label="通知の設定"><CalendarReminders/></section>,
+    notifications:<section key="notifications" className="panel home-notifications" aria-label="通知の設定">{reviewDemo?<p>通知設定はデモでは無効です。</p>:<CalendarReminders/>}</section>,
   }
   return <>{normalizeOrder(order,Object.keys(homeSections) as HomeSection[]).map(key=>sections[key])}</>
 }
