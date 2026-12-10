@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { addDays, formatDay } from '../domain/dates'
 import { targetNutrients, targetText, trackedTargets } from '../domain/targets'
 import { membersOn } from '../domain/state'
@@ -36,11 +36,31 @@ export function Nutrition({ state, week, today, cloudMember, commit, shiftWeek, 
     (period.some((day) => membersOn(state, day).includes(member)) ||
     state.slots.some((slot) => slot.date >= week && slot.date <= addDays(week, 6) && slot.preparation?.expected?.includes(member.id))))
   const member = members.find((item) => item.id === person) ?? members[0]!
-  const summary = nutritionWeek(state, week, today, member)
-  const external=(member.externalMeals??[]).filter(r=>r.date>=week&&r.date<=addDays(week,6)&&r.date<=today)
-  const focus= today>=week&&today<=addDays(week,6)?today:week
-  const snacksDay=summary.snacks.filter(r=>r.date===focus)
-  const actualDay=summary.actual.filter(r=>r.date===focus),plannedDay=summary.planned.filter(r=>r.date===focus),externalDay=external.filter(r=>r.date===focus)
+  const { summary, focus, dailyRows, weeklyRows } = useMemo(() => {
+    const summary = nutritionWeek(state, week, today, member)
+    const weekEnd = addDays(week, 6)
+    const external = (member.externalMeals ?? []).filter(r => r.date >= week && r.date <= weekEnd && r.date <= today)
+    const focus = today >= week && today <= weekEnd ? today : week
+    const snacksDay = summary.snacks.filter(r => r.date === focus)
+    const actualDay = summary.actual.filter(r => r.date === focus)
+    const plannedDay = summary.planned.filter(r => r.date === focus)
+    const externalDay = external.filter(r => r.date === focus)
+    const dailyRows = (['kcal','protein','fat','carb'] as const).map(key => {
+      const target = activityTarget(member, key, focus)
+      return {
+        key,
+        actual: actualDay.length || externalDay.length ? formatTotal(combinedTotal(totalNutrient(actualDay, key), externalTotal(externalDay, key)), key) : '—',
+        planned: plannedDay.length || snacksDay.length ? formatTotal(combinedTotal(totalNutrient(plannedDay, key), snackPlanTotal(snacksDay, key)), key) : '—',
+        target: target ? targetText(target, nutrientLabels[key][1]) : '未設定',
+      }
+    })
+    const weeklyRows = nutrients.map(key => ({
+      key,
+      actual: summary.actual.length || external.length ? formatTotal(combinedTotal(totalNutrient(summary.actual, key), externalTotal(external, key)), key) : '—',
+      planned: summary.planned.length || summary.snacks.length ? formatTotal(combinedTotal(totalNutrient(summary.planned, key), snackPlanTotal(summary.snacks, key)), key) : '—',
+    }))
+    return { summary, focus, dailyRows, weeklyRows }
+  }, [state, week, today, member])
 
   return <>
     <header className="screen-title"><h1>栄養</h1><p>メンバーごとの週間記録</p></header>
@@ -54,7 +74,7 @@ export function Nutrition({ state, week, today, cloudMember, commit, shiftWeek, 
         {members.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label>
       <h3>{formatDay(focus,true)}のエネルギー・PFC</h3>
-      <div className="table-scroll"><table><caption>記録・予定・設定目標（概算）</caption><thead><tr><th>項目</th><th>記録</th><th>予定</th><th>目標</th></tr></thead><tbody>{(['kcal','protein','fat','carb'] as const).map(key=>{const target=activityTarget(member,key,focus);return <tr key={key}><th scope="row">{nutrientLabels[key][0]}</th><td>{actualDay.length||externalDay.length?formatTotal(combinedTotal(totalNutrient(actualDay,key),externalTotal(externalDay,key)),key):'—'}</td><td>{plannedDay.length||snacksDay.length?formatTotal(combinedTotal(totalNutrient(plannedDay,key),snackPlanTotal(snacksDay,key)),key):'—'}</td><td>{target?targetText(target,nutrientLabels[key][1]):'未設定'}</td></tr>})}</tbody></table></div>
+      <div className="table-scroll"><table><caption>記録・予定・設定目標（概算）</caption><thead><tr><th>項目</th><th>記録</th><th>予定</th><th>目標</th></tr></thead><tbody>{dailyRows.map(row => <tr key={row.key}><th scope="row">{nutrientLabels[row.key][0]}</th><td>{row.actual}</td><td>{row.planned}</td><td>{row.target}</td></tr>)}</tbody></table></div>
       <p className="muted">記録がない食事は集計されません。目標との差を実際の不足量として断定しません。</p>
       <div className="coverage">
         <div><strong>{summary.actual.length} / {summary.due}</strong><span>今日までの記録</span></div>
@@ -66,9 +86,8 @@ export function Nutrition({ state, week, today, cloudMember, commit, shiftWeek, 
       <div className="table-scroll"><table>
         <caption>週間の栄養量（概算）</caption>
         <thead><tr><th scope="col">項目</th><th scope="col">記録合計</th><th scope="col">予定</th></tr></thead>
-        <tbody>{nutrients.map((key) => <tr key={key}>
-          <th scope="row">{nutrientLabels[key][0]}</th>
-          <td>{summary.actual.length||external.length?formatTotal(combinedTotal(totalNutrient(summary.actual,key),externalTotal(external,key)),key):'—'}</td><td>{summary.planned.length||summary.snacks.length?formatTotal(combinedTotal(totalNutrient(summary.planned,key),snackPlanTotal(summary.snacks,key)),key):'—'}</td>
+        <tbody>{weeklyRows.map(row => <tr key={row.key}>
+          <th scope="row">{nutrientLabels[row.key][0]}</th><td>{row.actual}</td><td>{row.planned}</td>
         </tr>)}</tbody>
       </table></div>
       <p className="muted">「一部」は欠損や微量値を除いて算出した合計です。記録合計には記録した自宅の料理と外食・間食が含まれます。外食・間食の記録件数は上の食事カバー率とは別に表示します。未入力は0ではありません。</p>
