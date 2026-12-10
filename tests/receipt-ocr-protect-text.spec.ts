@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 test('画像OCRを拒否した場合や読み取り中に変更したレシート文字は失われない', async ({ page }) => {
+  await page.setViewportSize({width:320,height:568})
   await page.addInitScript(() => {
     Reflect.set(window,'Tesseract',{createWorker:async()=>({
       recognize:()=>new Promise(resolve=>{
@@ -69,7 +70,16 @@ test('画像OCRを拒否した場合や読み取り中に変更したレシー�
   await finishOcr()
   await expect(raw).toHaveValue('豆腐 298円')
   await expect(read).toBeDisabled()
+  const panel=page.getByText('レシート画像を端末内で読み取る（試験機能）',{exact:true}).locator('..')
+  await expect(panel.getByRole('status')).toContainText('読み取りが完了しました',{timeout:1500})
+  const review=panel.getByRole('button',{name:'読み取った文字を確認する',exact:true})
+  await review.click()
+  await expect(raw).toBeFocused()
+  await expect(raw).toBeInViewport()
+  await expect(page.getByRole('button',{name:'金額候補を抽出',exact:true})).toBeEnabled()
+  await expect(page.getByText(/^豆腐 ／ 298円（候補）/)).toHaveCount(0)
   await raw.fill('')
+  await expect(review).toHaveCount(0)
   await page.getByLabel('レシート画像',{exact:true}).setInputFiles({name:'sample.png',mimeType:'image/png',buffer:Buffer.from([137,80,78,71,13,10,26,10])})
   await page.getByRole('button',{name:'画像の選択を解除',exact:true}).click()
   await expect(read).toBeDisabled()
