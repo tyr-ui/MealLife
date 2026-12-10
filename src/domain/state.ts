@@ -95,7 +95,8 @@ export const lotSchema = z.strictObject({
   at: z.iso.datetime(),
 })
 
-export const stateSchema = z.strictObject({
+function buildStateSchema(reviewPartialCooking=false){
+ return z.strictObject({
   version: z.literal(1),
   members: z.array(memberSchema).min(1).max(6),
   settings: z.strictObject({
@@ -204,11 +205,17 @@ export const stateSchema = z.strictObject({
       used[lot.foodId] = (used[lot.foodId] ?? 0) + use.grams
     }
     if (new Set(uses.map((use) => use.lotId)).size !== uses.length ||
-      foodIds().some((food) => (used[food] ?? 0) !== (expected[food] ?? 0))) {
+      foodIds().some((food) => reviewPartialCooking ? (used[food] ?? 0) > (expected[food] ?? 0) : (used[food] ?? 0) !== (expected[food] ?? 0))) {
       issue('調理量と在庫の記録が一致しません。')
     }
   }
 })
+}
+
+// Persistent local/shared data and backups must still satisfy the full-use invariant.
+export const stateSchema=buildStateSchema()
+// In-memory, fictional review only. Do not use for local/shared storage or import.
+export const reviewStateSchema=buildStateSchema(true)
 
 export type State = z.infer<typeof stateSchema>
 export type Slot = z.infer<typeof slotSchema>

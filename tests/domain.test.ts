@@ -7,7 +7,7 @@ import { findRecipe, foodIds, recipes, safetyNotes, type FoodId } from "../src/d
 import { addDays, weekStarting } from '../src/domain/dates'
 import { cookingStockPreview, finishCooking, recordPurchase, shoppingList, shoppingListText, undoCooking } from '../src/domain/inventory'
 import { nutrientAmount, nutritionWeek, totalNutrient } from '../src/domain/nutrition'
-import { defaultState, getAttendance, getSlot, portions, saveSlot, stateSchema, type Lot, type State } from '../src/domain/state'
+import { defaultState, getAttendance, getSlot, portions, saveSlot, stateSchema, reviewStateSchema, type Lot, type State } from '../src/domain/state'
 import { availableRecipes, constraints, fillWeek, plannedRecipe, propose, proposeMenu } from '../src/planner/planner'
 
 const monday = '2026-11-23'
@@ -730,6 +730,10 @@ it('別の料理の提案は比較可能な未提示候補を優先し、一巡�
   expect(()=>finishCooking(original,getSlot(original,monday,'dinner'),'natto-rice',2,monday,uuid(2),timestamp,undefined,[],15,preview.token)).toThrow('在庫の使用量が変わりました');
   const cooked=finishCooking(stocked,slot,'natto-rice',2,monday,uuid(2),timestamp,undefined,[],15,preview.token),prepared=getSlot(cooked,monday,'dinner');
   expect(prepared.preparation?.uses).toHaveLength(1);expect(prepared.preparation?.actualMinutes).toBe(15);
+  expect(stateSchema.safeParse(cooked).success).toBe(false);
+  expect(reviewStateSchema.safeParse(cooked).success).toBe(true);
+  const excessive=saveSlot(cooked,{...prepared,preparation:{...prepared.preparation!,uses:prepared.preparation!.uses.map(use=>({...use,grams:use.grams+10000}))}});
+  expect(reviewStateSchema.safeParse(excessive).success).toBe(false);
   expect(cooked.lots[0]?.grams).toBe(0);
   expect(finishCooking(cooked,prepared,'natto-rice',2,monday,uuid(3),timestamp,undefined,[],15,preview.token)).toBe(cooked);
   expect(undoCooking(cooked,prepared,uuid(2)).lots).toEqual(stocked.lots);

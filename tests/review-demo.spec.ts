@@ -53,10 +53,16 @@ test('架空デモで在庫不足による未記録をボタン付近に表示�
   await page.getByRole('button',{name:'夕食の献立を開く'}).click();
   await page.getByLabel('実際の調理時間（任意・分）').fill('15');
   await page.getByText('不足がある場合の調理完了（デモ試作）',{exact:true}).click();
-  await expect(page.getByText(/登録済みの在庫から減らす量：/)).toBeVisible();
+  const used=page.getByText(/登録済みの在庫から減らす量：/);
+  await expect(used).toBeVisible();
+  const originalUse=await used.textContent();
   await expect(page.getByText(/不足・未登録：/)).toBeVisible();
   await page.getByRole('button',{name:'確認して登録済み在庫だけ減らす'}).click();
   await expect(page.getByText('調理済み',{exact:true})).toBeVisible();
   await expect(page.getByText(/実際の調理時間 15分/)).toBeVisible();
+  await page.getByRole('button',{name:'調理を取り消す',exact:true}).click();
+  await expect(page.getByText('調理済み',{exact:true})).toHaveCount(0);
+  await page.getByText('不足がある場合の調理完了（デモ試作）',{exact:true}).click();
+  await expect(used).toHaveText(originalUse??'');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  });
