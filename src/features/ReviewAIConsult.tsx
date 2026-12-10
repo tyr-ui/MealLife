@@ -52,7 +52,7 @@ export function ReviewAIConsult({state,today}:{state:State;today:string}){
  <fieldset><legend>含める情報（未選択から開始）</legend>{(Object.keys(sections) as Section[]).map(key=><label key={key}><input type="checkbox" checked={selected.includes(key)} onChange={e=>{setSelected(old=>e.target.checked?[...old,key]:old.filter(k=>k!==key));invalidate()}}/>{sections[key]}</label>)}</fieldset>
  <p className="muted">個人名、健康記録、アレルギー、購入履歴、メモは含めません。安全性や個人の条件は別途確認してください。</p>
  <button type="button" disabled={!draft} onClick={()=>{setPreview(draft);setNotice('')}}>相談文をプレビュー</button>
- {current&&<><label>相談用テキスト<textarea readOnly rows={8} value={preview} onFocus={e=>e.target.select()}/></label><button type="button" onClick={copy}>相談文をコピー</button></>}
+ {current&&<><label>相談用テキスト<textarea aria-label="相談用テキスト" readOnly rows={8} value={preview} onFocus={e=>e.target.select()}/></label><button type="button" onClick={copy}>相談文をコピー</button></>}
  {notice&&<p role="status">{notice}</p>}
  </details></section>
 }
