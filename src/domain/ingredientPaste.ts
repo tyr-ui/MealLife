@@ -15,11 +15,14 @@ export function foodFor(name:string):FoodId|''{
  return found.length===1?found[0]!:''
 }
 const weight=/^(\d+(?:\.\d+)?)\s*(kg|g)$/i
+export function validPasteWeight(grams:number){
+ return grams>0&&grams<=10000&&Number.isInteger(grams*4)
+}
 function gramsFor(raw:string){
  const m=raw.match(weight)
  if(!m)return ''
  const grams=Number(m[1])*(m[2]?.toLowerCase()==='kg'?1000:1)
- return grams>0&&grams<=10000&&Number.isInteger(grams*4)?String(grams):''
+ return validPasteWeight(grams)?String(grams):''
 }
 export function parseIngredientPaste(raw:string):PasteRow[]{
  if(raw.length>6000)throw Error('材料一覧は6000文字以内にしてください。')
@@ -52,7 +55,7 @@ export function confirmedPasteRows(rows:PasteRow[]){
  for(const row of rows){
   if(row.omit)continue
   const grams=Number(row.grams)
-  if(!row.food||!foodIds().includes(row.food)||!Number.isFinite(grams)||grams<=0||grams>10000||!Number.isInteger(grams*4))throw Error('未確認の材料・正味量があります。修正するか、対象外にする理由を確認してください。')
+  if(!row.food||!foodIds().includes(row.food)||!validPasteWeight(grams))throw Error('未確認の材料・正味量があります。修正するか、対象外にする理由を確認してください。')
   combined.set(row.food,(combined.get(row.food)??0)+grams)
  }
  if(!combined.size||combined.size>20||[...combined.values()].some(g=>g>10000))throw Error('登録できるのは合計10000g以下の材料1〜20種類です。')
