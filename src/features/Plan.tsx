@@ -43,13 +43,13 @@ export function Home({ state, today, openPlan, openShopping, openStock, order }:
       <p className="date-caption">{formatDay(today, true)}</p>
       <h1>今日の食卓</h1>
       <div className="home-actions">
-        <button type="button" className="primary" onClick={() => openPlan()}>献立を開く <span aria-hidden="true">→</span></button>
+        <button type="button" className="primary" onClick={() => openPlan('dinner')}>夕食の献立を開く <span aria-hidden="true">→</span></button>
         <button type="button" onClick={()=>openShopping()}>今週の買い物</button>
         <button type="button" onClick={() => openStock()}>在庫を確認</button>
       </div>
     </section>,
     meals:<section key="meals" className="panel home-meals">
-      <h2>今日の食事</h2>
+      <h2>今日の食事予定</h2>
       {todayMeals.length === 0 && <p className="muted">今日の食事予定はありません。</p>}
       <ul className="clean-list">{todayMeals.map((slot) => {
         const { total, reserve } = portions(state, slot)

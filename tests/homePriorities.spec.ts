@@ -52,3 +52,20 @@ test('ホームの補食予定から最も早く終わる予定の週を開き�
  await expect(page.locator('.week-nav span')).toHaveText('11月23日 〜 11月29日')
  await expect(plans.getByLabel('追加する食材')).not.toBeVisible()
 })
+
+
+test('ホームの主要ボタンは夕食を開き、一日分の予定と区別できる',async({page})=>{
+ await page.clock.setFixedTime(new Date('2026-11-23T10:00:00Z'))
+ await page.setViewportSize({width:320,height:700})
+ await page.goto('/')
+ await expect(page.getByRole('heading',{name:'今日の食事予定',exact:true})).toBeVisible()
+ const open=page.getByRole('button',{name:'夕食の献立を開く',exact:true})
+ await expect(open).toBeVisible()
+ await open.click()
+ const meals=page.getByRole('group',{name:'食事区分'})
+ await expect(meals.getByRole('button',{name:'夕食',exact:true})).toHaveAttribute('aria-pressed','true')
+ await meals.getByRole('button',{name:'朝食',exact:true}).click()
+ await page.getByRole('navigation',{name:'メインナビゲーション'}).getByRole('button',{name:'ホーム',exact:true}).click()
+ await open.click()
+ await expect(meals.getByRole('button',{name:'夕食',exact:true})).toHaveAttribute('aria-pressed','true')
+})
