@@ -56,7 +56,8 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
   const [activityDirty,setActivityDirty]=useState(false)
   const [wellnessDirty,setWellnessDirty]=useState(false)
   const [householdDirty,setHouseholdDirty]=useState(false)
-  const dirtyMessage=stockDirty?'未保存の在庫入力があります。':shoppingDirty?'未保存の購入量・金額・追加購入予定、または家計簿連携入力があります。':pricingDirty?'未保存の店舗条件・販売価格・特売JSONがあります。':externalDirty?'未保存の食事入力があります。':activityDirty?'未保存の活動入力があります。':wellnessDirty?'未保存の体重・生活目標があります。':cookingDirty?'未保存の調理時間があります。':externalPlanDirty?(recipeDirty?'未保存の外部レシピの材料メモ・調理条件があります。':'未登録の外部レシピの調理条件があります。'):recipeDirty?'未保存のレシピ入力があります。':recipeReferenceDirty?'未保存のレシピの参照先があります。':householdDirty?'未保存の世帯設定があります。':''
+  const [mealPreferencesDirty,setMealPreferencesDirty]=useState(false)
+  const dirtyMessage=stockDirty?'未保存の在庫入力があります。':shoppingDirty?'未保存の購入量・金額・追加購入予定、または家計簿連携入力があります。':pricingDirty?'未保存の店舗条件・販売価格・特売JSONがあります。':externalDirty?'未保存の食事入力があります。':activityDirty?'未保存の活動入力があります。':wellnessDirty?'未保存の体重・生活目標があります。':cookingDirty?'未保存の調理時間があります。':externalPlanDirty?(recipeDirty?'未保存の外部レシピの材料メモ・調理条件があります。':'未登録の外部レシピの調理条件があります。'):recipeDirty?'未保存のレシピ入力があります。':recipeReferenceDirty?'未保存のレシピの参照先があります。':householdDirty?'未保存の世帯設定があります。':mealPreferencesDirty?'未保存の食事設定があります。':''
   const allowLeavingDraft=()=>!dirtyMessage||window.confirm(dirtyMessage+'破棄して移動しますか？')
   const scrollPositions=useRef<Partial<Record<Tab|'settings',number>>>({})
   const pendingScroll=useRef<number|null>(null)
@@ -87,7 +88,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
         window.history.replaceState(window.history.state,'',event.oldURL)
         return
       }
-      setStockDirty(false);setShoppingDirty(false);setPricingDirty(false);setExternalDirty(false);setActivityDirty(false);setWellnessDirty(false);setRecipeDirty(false);setRecipeReferenceDirty(false);setExternalPlanDirty(false);setCookingDirty(false);setHouseholdDirty(false);dismissSavedMessage();setScreen('nutrition')
+      setStockDirty(false);setShoppingDirty(false);setPricingDirty(false);setExternalDirty(false);setActivityDirty(false);setWellnessDirty(false);setRecipeDirty(false);setRecipeReferenceDirty(false);setExternalPlanDirty(false);setCookingDirty(false);setHouseholdDirty(false);setMealPreferencesDirty(false);dismissSavedMessage();setScreen('nutrition')
     }
     const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue=''}
     window.addEventListener('hashchange',handleShortcut)
@@ -109,7 +110,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
 
   function navigate(next: Tab | 'settings', reset=false, target?: 'stock-expiry' | 'stock-expiry-upcoming' | 'snack-plans') {
     if(busy||(next!==screen&&!allowLeavingDraft()))return
-    if(next!==screen){setStockDirty(false);setShoppingDirty(false);setPricingDirty(false);setExternalDirty(false);setActivityDirty(false);setWellnessDirty(false);setRecipeDirty(false);setRecipeReferenceDirty(false);setExternalPlanDirty(false);setCookingDirty(false);setHouseholdDirty(false)}
+    if(next!==screen){setStockDirty(false);setShoppingDirty(false);setPricingDirty(false);setExternalDirty(false);setActivityDirty(false);setWellnessDirty(false);setRecipeDirty(false);setRecipeReferenceDirty(false);setExternalPlanDirty(false);setCookingDirty(false);setHouseholdDirty(false);setMealPreferencesDirty(false)}
     setJump(target??null)
     if(next===screen){if(reset)window.scrollTo(0,0);return}
     if(screen==='nutrition'&&window.location.hash==='#health-import'){
@@ -185,7 +186,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
         {screen === 'stock' && <Stock {...context} readOnly={sharedReadOnly} dirty={stockDirty} onDirtyChange={setStockDirty} />}
         {screen === 'nutrition' && <Nutrition {...context} shiftWeek={shiftWeek} showWeekControls={!cachedWeekTitle} externalDirty={externalDirty} onExternalDirtyChange={setExternalDirty} activityDirty={activityDirty} onActivityDirtyChange={setActivityDirty} wellnessDirty={wellnessDirty} onWellnessDirtyChange={setWellnessDirty} />}
         {screen==='settings'&&openArchiveHistory&&<button type="button" disabled={busy} onClick={()=>{if(!busy&&allowLeavingDraft())openArchiveHistory()}}>月別履歴（試験版）を開く</button>}
-        {screen === 'settings' && capacity && <Settings {...context} revision={saved.revision} capacity={capacity} onHouseholdDraftChange={setHouseholdDirty} dailyCutoff={dailyCutoff} archiveTrial={Boolean(openArchiveHistory)} />}
+        {screen === 'settings' && capacity && <Settings {...context} revision={saved.revision} capacity={capacity} onHouseholdDraftChange={setHouseholdDirty} onMealPreferencesDraftChange={setMealPreferencesDirty} dailyCutoff={dailyCutoff} archiveTrial={Boolean(openArchiveHistory)} />}
       </fieldset>}
     </main>
     <nav className="bottom-nav" aria-label="メインナビゲーション">
