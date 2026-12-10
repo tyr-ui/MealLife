@@ -12,6 +12,7 @@ import { resolveSlotRecipe } from '../domain/externalPlan'
 import { PortionSuggestion } from './PortionSuggestion'
 import { HomeReminders } from './HomeReminders'
 import { CalendarReminders } from './CalendarReminders'
+import { ReviewAIConsult } from './ReviewAIConsult'
 import { CookingCompletion } from './CookingCompletion'
 import { UseUpPlanner } from './UseUpPlanner'
 import { cookingTimeEvidence, estimatedCookingTime } from '../planner/cookingTime'
@@ -71,7 +72,7 @@ export function Home({ state, today, openPlan, openShopping, openStock, order, r
     reminders:<HomeReminders key="reminders" state={state} today={today} openPlan={openPlan} openShopping={openShopping} openStock={openStock} />,
     notifications:<section key="notifications" className="panel home-notifications" aria-label="通知の設定">{reviewDemo?<p>通知設定はデモでは無効です。</p>:<CalendarReminders/>}</section>,
   }
-  return <>{normalizeOrder(order,Object.keys(homeSections) as HomeSection[]).map(key=>sections[key])}</>
+  return <>{normalizeOrder(order,Object.keys(homeSections) as HomeSection[]).map(key=>sections[key])}{reviewDemo&&<ReviewAIConsult state={state} today={today}/>}</>
 }
 
 export function Plan({ state, commit, today, week, cloudMember, date, meal, showWeekControls, selectSlot, openShopping, onRecipeDraftChange, onRecipeReferenceDraftChange, onExternalPlanDraftChange, onCookingDraftChange }: ScreenProps & {
