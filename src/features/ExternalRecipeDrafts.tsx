@@ -1,4 +1,4 @@
-import {useEffect,useImperativeHandle,useRef,useState,type FormEvent,type Ref} from 'react'
+import {useEffect,useId,useImperativeHandle,useRef,useState,type FormEvent,type Ref} from 'react'
 import {foodIds,foods,type FoodId} from '../domain/catalog'
 import {nutrientLabels} from '../domain/composition'
 import {externalRecipeDraftSchema,draftAmounts,draftNutrition,type ExternalRecipeDraft} from '../domain/externalRecipeDrafts'
@@ -10,6 +10,7 @@ import {StructuredRecipeImport} from './StructuredRecipeImport'
 type DraftStatus={dirty:boolean;busy:boolean}
 type DraftStale='updated'|'deleted'|null
 function DraftForm({initial,commit,done,suggestedTitle,status,removing,stale,reload,onDraftChange}:{initial?:ExternalRecipeDraft;commit:ScreenProps['commit'];done:()=>void;suggestedTitle?:string;status:Ref<DraftStatus>;removing:boolean;stale:DraftStale;reload:()=>void;onDraftChange:(dirty:boolean)=>void}){
+ const weightHintId=useId()
  const [rows,setRows]=useState<{food:FoodId|'';grams:string}[]>(initial?.ingredients.map(r=>({food:r.food,grams:String(r.grams)}))??[{food:'',grams:''}])
  const [title,setTitle]=useState(initial?.title??suggestedTitle??'')
  const [url,setUrl]=useState(initial?.url??'')
@@ -65,9 +66,10 @@ function DraftForm({initial,commit,done,suggestedTitle,status,removing,stale,rel
   <p className="muted">元のレシピ全体の正味重量を入力してください。小さじ・個数・大さじ等は商品表示や実測でgに換算し、材料を推測で登録しないでください。登録済み食材のみ対象です。</p>
   <IngredientPaste key={imported.key} initialRaw={imported.raw} onDraftChange={setIngredientDraft} apply={next=>{if(rows.some(r=>r.food||r.grams)&&!window.confirm('現在入力中の材料を、確認した材料一覧で置き換えますか？'))throw Error('反映を取り消しました。現在の材料は変更していません。');setRows(next);setIssue('')}}/>
   {rows.map((row,i)=><fieldset key={i}><legend>材料 {i+1}</legend>
-   <label>食材<select required value={row.food} onChange={e=>patch(i,{food:e.currentTarget.value as FoodId|''})}><option value="">食材を選ぶ</option>{foodIds().filter(id=>id===row.food||!rows.some(r=>r.food===id)).map(id=><option key={id} value={id}>{foods[id].name}</option>)}</select></label>
+   <label>食材<select required value={row.food} onChange={e=>patch(i,{food:e.currentTarget.value as FoodId|'',grams:''})}><option value="">食材を選ぶ</option>{foodIds().filter(id=>id===row.food||!rows.some(r=>r.food===id)).map(id=><option key={id} value={id}>{foods[id].name}</option>)}</select></label>
    {row.food&&<p className="muted">{foods[row.food].basis}</p>}
-   <label>正味量（g）<input type="number" min={0.25} max={10000} step={0.25} required value={row.grams} onChange={e=>patch(i,{grams:e.currentTarget.value})}/></label>
+   <label>正味量（g）<input type="number" min={0.25} max={10000} step={0.25} required aria-describedby={row.food&&!row.grams?weightHintId+'-'+i:undefined} value={row.grams} onChange={e=>patch(i,{grams:e.currentTarget.value})}/></label>
+   {row.food&&!row.grams&&<p id={weightHintId+'-'+i} className="muted">選んだ食材の正味量を入力してください。</p>}
    {rows.length>1&&<button type="button" onClick={()=>setRows(old=>old.filter((_,index)=>index!==i))}>この材料を削除</button>}
   </fieldset>)}
   <button type="button" disabled={rows.length>=20} onClick={()=>setRows(old=>[...old,{food:'',grams:''}])}>＋ 材料を追加</button>
