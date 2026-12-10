@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { imageWithKnownType, hasReceiptCandidates, receiptImageAccept, recognizeReceiptImage } from '../domain/receiptImageOcr'
 
-export function ReceiptImageOcr({ getCurrentText, onText, onDraftChange, focusText }: { getCurrentText: () => string; onText: (text: string) => void; onDraftChange: (dirty: boolean) => void; focusText: () => void }) {
+export function ReceiptImageOcr({ currentText, getCurrentText, onText, onDraftChange, focusText }: { currentText: string; getCurrentText: () => string; onText: (text: string) => void; onDraftChange: (dirty: boolean) => void; focusText: () => void }) {
   const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
   const [checking, setChecking] = useState(false)
   const selection = useRef<AbortController | null>(null)
   const [issue, setIssue] = useState('')
+  const [recognizedText, setRecognizedText] = useState<string | null>(null)
+  const canReview = !busy && !checking && recognizedText !== null && recognizedText === currentText
   const controller = useRef<AbortController | null>(null)
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => () => { controller.current?.abort(); selection.current?.abort() }, [])
@@ -16,7 +18,7 @@ export function ReceiptImageOcr({ getCurrentText, onText, onDraftChange, focusTe
     if (controller.current || selection.current) return
     const task = new AbortController()
     selection.current = task
-    setChecking(true); setIssue('')
+    setChecking(true); setIssue(''); setRecognizedText(null)
     try {
       await imageWithKnownType(selected, task.signal)
       if (task.signal.aborted) return
@@ -56,6 +58,7 @@ export function ReceiptImageOcr({ getCurrentText, onText, onDraftChange, focusTe
         }
         onText(text)
         if (hasCandidates) {
+          setRecognizedText(text)
           setFile(null)
           if (input.current) input.current.value = ''
         } else {
@@ -84,6 +87,10 @@ export function ReceiptImageOcr({ getCurrentText, onText, onDraftChange, focusTe
     <button type="button" disabled={!file || busy || checking} onClick={() => void recognize()}>画像の文字を読み取る</button>
     {file && !busy && !checking && <button type="button" onClick={() => { setFile(null); setIssue(''); if(input.current)input.current.value='' }}>画像の選択を解除</button>}
     {busy && <><p role="status">文字認識中。端末や通信状況によって時間がかかります。</p><button type="button" onClick={() => { controller.current?.abort(); setIssue('読み取りを中止しました。') }}>中止</button></>}
+    {canReview && <>
+      <p role="status" className="notice success">読み取りが完了しました。商品名と金額を確認してください。</p>
+      <button type="button" onClick={focusText}>読み取った文字を確認する</button>
+    </>}
     {issue && <p role="alert">{issue}</p>}
     {issue && !busy && !checking && <button type="button" onClick={focusText}>文字の貼り付け欄へ移動</button>}
     <p>認識後は下のテキストを確認・修正してから候補抽出してください。HEICや読み取り失敗時は従来のテキスト貼り付けを利用できます。</p>

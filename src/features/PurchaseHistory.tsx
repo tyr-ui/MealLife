@@ -134,7 +134,7 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
       <summary>レシートの認識テキストから金額を入力</summary>
       <p>iPhoneの写真・カメラのテキスト認識表示で、商品名と金額をコピーして貼り付けます。画像の直接認識も試験利用できます。写真・元テキストは保存・外部送信しません。</p>
       <p><a href="https://support.apple.com/ja-jp/120004" target="_blank" rel="noreferrer">Apple公式の操作方法</a></p>
-      <ReceiptImageOcr key={imageReset} onDraftChange={setImageDirty} focusText={() => textInput.current?.focus()} getCurrentText={() => ocrTextRef.current} onText={text => { replaceOcrText(text); setOcrIssue('') }} />
+      <ReceiptImageOcr key={imageReset} currentText={ocrText} onDraftChange={setImageDirty} focusText={() => textInput.current?.focus()} getCurrentText={() => ocrTextRef.current} onText={text => { replaceOcrText(text); setOcrIssue('') }} />
       <label>商品名と金額の認識テキスト<textarea ref={textInput} rows={5} maxLength={20000} value={ocrText} onChange={e => replaceOcrText(e.currentTarget.value)} placeholder={'鶏むね肉 298\n豆腐 98円'} /></label>
       <button type="button" disabled={!ocrText.trim() || ocrText === analysedText} onClick={analyse}>金額候補を抽出</button>
       {!ocrText && analysedText && <button type="button" onClick={()=>{replaceOcrText(analysedText);setOcrIssue('')}}>抽出した文字を修正</button>}
