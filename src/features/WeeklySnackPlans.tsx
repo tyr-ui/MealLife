@@ -1,7 +1,7 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useId, useState, type FormEvent } from 'react'
 import { foods, type FoodId } from '../domain/catalog'
 import { addDays, formatDay, weekDates } from '../domain/dates'
-import { addSnackPlans, canUseSnack, easyFoods, removeSnackPlan, repeatSnackDates, cancelFutureSnackPlans, type SnackPlan } from '../domain/snackPlans'
+import { addSnackPlans, canUseSnack, easyFoods, removeSnackPlan, repeatSnackDates, cancelFutureSnackPlans } from '../domain/snackPlans'
 import type { Member, State } from '../domain/state'
 import type { Commit } from '../data/useHousehold'
 import type { HouseholdMember } from '../data/sharedState'
@@ -57,6 +57,7 @@ export function WeeklySnackPlans({state,commit,week,today,cloudMember,onDraftCha
 }
 
 function SnackPlanForm({member,dates,today,commit,onDirtyChange}:{member:Member;dates:string[];today:string;commit:Commit;onDirtyChange:(dirty:boolean)=>void}){
+ const conflictId=useId()
  const [food,setFood]=useState<FoodId|''>('')
  const [grams,setGrams]=useState('100')
  const [issue,setIssue]=useState('')
@@ -74,9 +75,11 @@ function SnackPlanForm({member,dates,today,commit,onDirtyChange}:{member:Member;
  const validFood=!!food&&choices.some(id=>id===food)
  let expanded:string[]=[]
  try{expanded=repeatSnackDates(checked,weeks,today)}catch{/* invalid range */}
- const existing=(row:SnackPlan)=>row.foodId===food&&expanded.includes(row.date)
+ const selectedDays=new Set(expanded)
+ const conflicts=(member.snackPlans??[]).filter(row=>row.foodId===food&&selectedDays.has(row.date)).map(row=>row.date).sort()
+ const firstConflicts=conflicts.slice(0,3).map(date=>formatDay(date,true)).join('、')
  async function save(e:FormEvent<HTMLFormElement>){
-  e.preventDefault();if(busy||!food||!validFood||!validAmount||!expanded.length||(member.snackPlans??[]).some(existing))return
+  e.preventDefault();if(busy||!food||!validFood||!validAmount||!expanded.length||conflicts.length>0)return
   setIssue('')
   if(!window.confirm('選択した曜日・期間の追加購入予定を共有しますか？'))return
   setBusy(true)
@@ -99,13 +102,13 @@ function SnackPlanForm({member,dates,today,commit,onDirtyChange}:{member:Member;
    </div>}
    {selectableDays.map(date=><label key={date} className="check"><input type="checkbox" checked={checked.includes(date)} onChange={e=>{const selected=e.currentTarget.checked;setSelectedDates(old=>{const days=old??selectableDays;return selected?[...days,date]:days.filter(d=>d!==date)})}}/>{formatDay(date,true)}</label>)}
   </fieldset>
-  <label>繰り返し期間<select value={weeks} disabled={busy} onChange={e=>setWeeks(Number(e.currentTarget.value))}>{[1,2,4,8,12].map(n=><option key={n} value={n}>{n}週間</option>)}</select></label>
+  <label>繰り返し期間<select value={weeks} aria-describedby={conflicts.length>0?conflictId:undefined} disabled={busy} onChange={e=>setWeeks(Number(e.currentTarget.value))}>{[1,2,4,8,12].map(n=><option key={n} value={n}>{n}週間</option>)}</select></label>
   {checked.length>0&&!pastSelection&&!expanded.length&&<p>今日から90日以内に収まる期間を選択してください。</p>}
   {food&&!validFood&&<p role="status">食事制約が変わりました。追加する食材を選び直してください。</p>}
   {!validAmount&&<p role="status">1日当たりの可食部は10〜250gの範囲で、0.25g刻みで入力してください。</p>}
   <p>合計 {expanded.length}日 ／ {validAmount?expanded.length*amount+"g":"数量未確定"}。期間終了後は自動延長しません。予定登録では在庫・実食記録を変更しません。</p>
-  {(member.snackPlans??[]).some(existing)&&<p>同じ日・食材の予定が存在します。変更は既存予定を取り消してから登録してください。</p>}
-  <button type="submit" disabled={busy||!validFood||!validAmount||!expanded.length||(member.snackPlans??[]).some(existing)}>追加購入予定を登録</button>
+  {conflicts.length>0&&<p id={conflictId} role="status">重複する日：{firstConflicts}{conflicts.length>3?' ほか'+(conflicts.length-3)+'日':''}。既存の予定を残すには、追加する日や繰り返し期間を調整してください。</p>}
+  <button type="submit" disabled={busy||!validFood||!validAmount||!expanded.length||conflicts.length>0}>追加購入予定を登録</button>
   {issue&&<p role="status">{issue}</p>}
  </form>
 }
