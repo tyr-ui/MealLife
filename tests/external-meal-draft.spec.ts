@@ -110,3 +110,55 @@ test('別タブで食事記録が更新・削除されたら、編集中の内�
     await expect(reload).toHaveCount(0)
   }finally{await peer.close()}
 })
+
+test('外食の保存待ち中は同じ下書きに追記できず、保存失敗後は入力を直して再試行できる',async({page})=>{
+  await page.setViewportSize({width:320,height:568})
+  await page.clock.setFixedTime(new Date('2026-11-23T10:00:00Z'))
+  await page.goto('/')
+  await page.getByRole('button',{name:'栄養',exact:true}).click()
+  const external=page.getByRole('heading',{name:/外食・間食・コンビニ食/}).locator('..')
+  await external.getByRole('button',{name:'外食・間食を記録'}).click()
+  const name=external.getByLabel('食事名')
+  const kcal=external.getByLabel('エネルギー（kcal）',{exact:true})
+  await name.fill('架空の保存待ち外食')
+  await kcal.fill('175')
+  await page.evaluate(()=>{
+    const transaction=IDBDatabase.prototype.transaction
+    IDBDatabase.prototype.transaction=function(...args:Parameters<IDBDatabase['transaction']>){
+      const tx=transaction.apply(this,args)
+      if(args[1]==='readwrite'&&this.name==='meallife-local'){
+        IDBDatabase.prototype.transaction=transaction
+        const storeName=tx.objectStoreNames.item(0)
+        if(!storeName)throw Error('Missing store')
+        const store=tx.objectStore(storeName)
+        let holding=true
+        Object.assign(window,{abortExternalMealSave:()=>{holding=false;tx.abort()}})
+        const keep=()=>{if(holding){const req=store.count();req.onsuccess=keep}}
+        keep()
+      }
+      return tx
+    }
+  })
+  const save=external.getByRole('button',{name:'食事記録を保存',exact:true})
+  try{
+    await save.click()
+    await expect(save).toBeDisabled()
+    await expect(name).toBeDisabled({timeout:1500})
+    await expect(kcal).toBeDisabled()
+    await expect(external.getByRole('status')).toHaveText('食事記録を保存中…')
+    await expect(external.getByRole('status')).toBeInViewport()
+  }finally{
+    await page.evaluate(()=>{(window as unknown as {abortExternalMealSave?:()=>void}).abortExternalMealSave?.()})
+  }
+  await expect(external.getByRole('alert')).toContainText('保存できませんでした')
+  await expect(external.getByRole('alert')).toBeInViewport()
+  await expect(name).toHaveValue('架空の保存待ち外食')
+  await expect(kcal).toHaveValue('175')
+  await expect(external.getByText('食事記録を保存中…',{exact:true})).toHaveCount(0)
+  await expect(name).toBeEnabled()
+  await kcal.fill('200')
+  await save.click()
+  const saved=external.locator('article').filter({hasText:'架空の保存待ち外食'})
+  await expect(saved).toContainText('200 kcal')
+  await expect(external.locator('article')).toHaveCount(1)
+})
