@@ -10,6 +10,8 @@ import { ReceiptImageOcr } from './ReceiptImageOcr'
 import { BudgetReceiptHandoff } from './BudgetReceiptHandoff'
 
 export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<ScreenProps, 'state' | 'week' | 'commit'> & {onDraftChange:(key:string,dirty:boolean)=>void}) {
+  const [savingPurchase, setSavingPurchase] = useState(false)
+  const pendingPurchase = useRef(false)
   const [ocrText, setOcrText] = useState('')
   const [imageDirty, setImageDirty] = useState(false)
   const [imageReset, setImageReset] = useState(0)
@@ -126,6 +128,8 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
   return <section className="panel">
     <h2>週の購入履歴</h2>
     <p>入力済みの食材支出 {spent.toLocaleString('ja-JP')}円 ／ 金額未入力 {missingAmountCount}件</p>
+    {savingPurchase && <p role="status">購入実績を保存中です。</p>}
+    <div inert={savingPurchase} aria-busy={savingPurchase}>
     <details>
       <summary>レシートの認識テキストから金額を入力</summary>
       <p>iPhoneの写真・カメラのテキスト認識表示で、商品名と金額をコピーして貼り付けます。画像の直接認識も試験利用できます。写真・元テキストは保存・外部送信しません。</p>
@@ -193,11 +197,17 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
         <button type="submit" disabled={changed}>購入実績を保存</button>
       </form>
     </details>})}
+    </div>
   </section>
 
   async function save(event: FormEvent<HTMLFormElement>, original: Lot) {
     event.preventDefault()
+    if (pendingPurchase.current) return
     const fields = new FormData(event.currentTarget)
+    const used = drafts[original.id]?.line
+    pendingPurchase.current = true
+    setSavingPurchase(true)
+    try {
     const spent = String(fields.get('spent') ?? '')
     markSaveIssue(original.id,false)
     const saved = await commit((latest) => {
@@ -215,8 +225,8 @@ export function PurchaseHistory({ state, week, commit, onDraftChange }: Pick<Scr
     if (!saved) {markSaveIssue(original.id,true);return}
     setEditedForms(old=>old.filter(id=>id!==original.id))
     forget(original.id)
-    const used = drafts[original.id]?.line
     if (used !== undefined) setCandidates(old => old.filter(c => c.line !== used))
     setDrafts(old => { const next = { ...old }; delete next[original.id]; return next })
+    } finally { pendingPurchase.current = false; setSavingPurchase(false) }
   }
 }
