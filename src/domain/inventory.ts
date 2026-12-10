@@ -117,8 +117,9 @@ function cookingAllocation(state:State, gramsPerRecipe:Parameters<typeof recipeA
     if (allocation.missing) shortages.push(`${foods[food].name} ${allocation.missing} g`)
     uses.push(...allocation.uses)
   }
-  const deductions=uses.map(use=>({ ...use, foodId:state.lots.find(lot=>lot.id===use.lotId)!.foodId }))
-  const token=JSON.stringify({uses,shortages})
+  const lotById=new Map(state.lots.map(lot=>[lot.id,lot]))
+  const deductions=uses.map(use=>({ ...use, foodId:lotById.get(use.lotId)!.foodId }))
+  const token=JSON.stringify({deductions,shortages,amounts})
   return {pool,uses,shortages,deductions,token}
 }
 
@@ -142,7 +143,7 @@ export function finishCooking(state: State, slot: Slot, expectedRecipe: string, 
     throw new Error('献立や分量が変わりました。内容を確認してください。')
   }
   const {pool,uses,shortages,token}=cookingAllocation(state,recipe.grams,total,today)
-  if(confirmedPartial!==undefined&&(confirmedPartial!==token||!shortages.length||!uses.length))throw Error('在庫の使用量が変わりました。もう一度確認してください。')
+  if(confirmedPartial!==undefined&&(confirmedPartial!==token||!shortages.length))throw Error('在庫の使用量が変わりました。もう一度確認してください。')
   if (shortages.length && confirmedPartial===undefined) throw new Error(`在庫不足です（${shortages.join('、')}）。在庫を確認してください。`)
   const remaining = new Map(pool.map(({ lot, remaining }) => [lot.id, remaining]))
   const lots = state.lots.map((lot) => remaining.has(lot.id) ? { ...lot, grams: remaining.get(lot.id)! } : lot)
@@ -157,13 +158,17 @@ export function undoCooking(state: State, slot: Slot, expectedId: string) {
   if (slot.preparation.eatenBy.length) throw new Error('食事記録を取り消してから調理を取り消してください。')
 
   const used = new Map(slot.preparation.uses.map((use) => [use.lotId, use]))
+  const currentIds=new Set(state.lots.map(lot=>lot.id))
+  if(used.size!==slot.preparation.uses.length||[...used.keys()].some(id=>!currentIds.has(id)))throw Error('調理に使用した在庫が確認できません。自動で取り消せません。')
   const lots = state.lots.map((lot) => {
     const use = used.get(lot.id)
     if (!use) return lot
     if (lot.grams === null || lot.countId !== use.countId) {
       throw new Error('調理後に在庫量が補正されています。二重計上を防ぐため、この調理は自動で取り消せません。')
     }
-    return { ...lot, grams: lot.grams + use.grams }
+    const restored=lot.grams+use.grams
+    if(restored>1_000_000)throw Error('在庫量が上限を超えるため、自動で取り消せません。')
+    return { ...lot, grams: restored }
   })
   return saveSlot({ ...state, lots }, { ...slot, preparation: null })
 }

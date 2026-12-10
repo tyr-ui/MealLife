@@ -66,3 +66,18 @@ test('架空デモで在庫不足による未記録をボタン付近に表示�
   await expect(used).toHaveText(originalUse??'');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  });
+
+ test('在庫ゼロの架空デモでも明示確認後に調理を記録し在庫を作らず取り消せる',async({page})=>{
+  await page.setViewportSize({width:320,height:640});
+  await page.goto('/?demo=1&stock=empty');
+  await page.getByRole('button',{name:'夕食の献立を開く'}).click();
+  await page.getByText('不足がある場合の調理完了（デモ試作）',{exact:true}).click();
+  await expect(page.getByText('登録済みの在庫から減らす量：なし（在庫を変更しない）',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'確認して在庫を減らさず記録する',exact:true}).click();
+  await expect(page.locator('#meal-record')).toContainText('調理済み');
+  await expect(page.getByText('減らした登録済み在庫：なし（在庫を変更していません）',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'調理を取り消す',exact:true}).click();
+  await expect(page.locator('#meal-record')).toHaveCount(0);
+  await page.getByText('不足がある場合の調理完了（デモ試作）',{exact:true}).click();
+  await expect(page.getByText('登録済みの在庫から減らす量：なし（在庫を変更しない）',{exact:true})).toBeVisible();
+ });

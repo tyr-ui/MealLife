@@ -41,10 +41,10 @@ export function CookingCompletion({onComplete,onDraftChange,partial}:{onComplete
   <button type="button" className="primary" disabled={!valid||saving} aria-busy={saving} onClick={()=>void save()}>調理完了・在庫を減らす</button>
   {partial&&<details className="panel">
    <summary>不足がある場合の調理完了（デモ試作）</summary>
-   <p>登録済みの在庫から減らす量：{partial.deductions.join('、')}</p>
+   <p>登録済みの在庫から減らす量：{partial.deductions.length?partial.deductions.join('、'):'なし（在庫を変更しない）'}</p>
    <p>不足・未登録：{partial.shortages.join('、')}</p>
    <p className="muted">実際に調理した場合だけ記録してください。不足分を購入済み・在庫ありとは扱いません。取り消すと実際に減らした登録在庫だけを戻します。</p>
-   <button type="button" disabled={!valid||saving} onClick={()=>void save(partial.token)}>確認して登録済み在庫だけ減らす</button>
+   <button type="button" disabled={!valid||saving} onClick={()=>void save(partial.token)}>{partial.deductions.length?'確認して登録済み在庫だけ減らす':'確認して在庫を減らさず記録する'}</button>
   </details>}
   {saving&&<p role="status">調理完了を保存中…</p>}
   {saveIssue&&<p ref={feedback} tabIndex={-1} className="notice" role="alert">{saveIssue}</p>}

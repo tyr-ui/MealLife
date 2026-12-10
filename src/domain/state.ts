@@ -52,18 +52,18 @@ const memberSchema = z.strictObject({
   excludedFoods: z.array(z.enum(foodIds())).max(foodIds().length),
 })
 
-const preparation = z.strictObject({
+function buildPreparationSchema(review=false){return z.strictObject({
   id,
   actualMinutes: z.number().int().min(1).max(480).optional(),
   at: z.iso.datetime(),
-  uses: z.array(lotUsage).min(1).max(4000),
+  uses: z.array(lotUsage).min(review?0:1).max(4000),
   people: z.partialRecord(memberId, portion),
   eatenBy: z.array(memberId).max(6),
   expected: z.array(memberId).max(6).optional(),
   locked: z.boolean().optional(),
-})
+})}
 
-export const slotSchema = z.strictObject({
+function buildSlotSchema(review=false){return z.strictObject({
   date,
   meal: z.enum(meals),
   people: z.partialRecord(memberId, attendance),
@@ -73,8 +73,9 @@ export const slotSchema = z.strictObject({
   recipeId: primaryId.nullable(),
   externalPlan: externalPlanSchema.optional(),
   fixed: z.boolean(),
-  preparation: preparation.nullable(),
-}).refine(s=>s.externalPlan ? s.recipeId===s.externalPlan.id&&s.meal===s.externalPlan.meal : s.recipeId===null||!!findRecipe(s.recipeId),'外部レシピの保存内容が一致しません。')
+  preparation: buildPreparationSchema(review).nullable(),
+}).refine(s=>s.externalPlan ? s.recipeId===s.externalPlan.id&&s.meal===s.externalPlan.meal : s.recipeId===null||!!findRecipe(s.recipeId),'外部レシピの保存内容が一致しません。')}
+export const slotSchema=buildSlotSchema()
 
 export const lotSchema = z.strictObject({
   id,
@@ -119,7 +120,7 @@ function buildStateSchema(reviewPartialCooking=false){
     favorite: z.boolean(),
     rating: z.number().int().min(1).max(5).nullable(),
   })).optional(),
-  slots: z.array(slotSchema).max(30_000),
+  slots: z.array(reviewPartialCooking?buildSlotSchema(true):slotSchema).max(30_000),
   lots: z.array(lotSchema).max(20_000),
 }).superRefine((state, context) => {
   function issue(message: string) {

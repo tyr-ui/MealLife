@@ -11,6 +11,7 @@ function seed(){
  const day=todayJst(),state=defaultState()
  state.members=state.members.map((member,i)=>({...member,name:'架空メンバー'+(i+1),sharingReady:true}))
  state.lots=[{id:'00000000-0000-4000-8000-000000000001',foodId:'rice',grams:450,measured:true,location:'常温',expiry:{kind:'目安',date:addDays(day,10)},opened:null,source:'manual',at:new Date().toISOString()}]
+ if(new URLSearchParams(location.search).get('stock')==='empty')state.lots=[]
  const first=saveSlot(state,{...getSlot(state,day,'dinner'),recipeId:'natto-rice',fixed:true})
  const seeded=saveSlot(first,{...getSlot(first,addDays(day,1),'dinner'),recipeId:'tuna-rice',fixed:true})
  // Fictional quotes only, generated from the same shortfall calculation as the shopping screen.
