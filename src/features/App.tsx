@@ -183,7 +183,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
           setDate(endingDate??today)
           navigate('shopping',true,endingDate?'snack-plans':undefined)
         }} />}
-        {screen === 'plan' && <Plan {...context} date={date} meal={meal} showWeekControls={!cachedWeekTitle} selectSlot={selectPlanSlot} onRecipeDraftChange={setRecipeDirty} onRecipeReferenceDraftChange={setRecipeReferenceDirty} onExternalPlanDraftChange={setExternalPlanDirty} onCookingDraftChange={setCookingDirty} openShopping={()=>navigate('shopping')} />}
+        {screen === 'plan' && <Plan {...context} reviewDemo={reviewDemo} date={date} meal={meal} showWeekControls={!cachedWeekTitle} selectSlot={selectPlanSlot} onRecipeDraftChange={setRecipeDirty} onRecipeReferenceDraftChange={setRecipeReferenceDirty} onExternalPlanDraftChange={setExternalPlanDirty} onCookingDraftChange={setCookingDirty} openShopping={()=>navigate('shopping')} />}
         {screen === 'shopping' && <Shopping {...context} shiftWeek={shiftWeek} showWeekControls={!cachedWeekTitle} onPurchaseDirtyChange={setShoppingDirty} onPricingDirtyChange={setPricingDirty} />}
         {screen === 'stock' && <Stock {...context} readOnly={sharedReadOnly} dirty={stockDirty} onDirtyChange={setStockDirty} />}
         {screen === 'nutrition' && <Nutrition {...context} shiftWeek={shiftWeek} showWeekControls={!cachedWeekTitle} externalDirty={externalDirty} onExternalDirtyChange={setExternalDirty} activityDirty={activityDirty} onActivityDirtyChange={setActivityDirty} wellnessDirty={wellnessDirty} onWellnessDirtyChange={setWellnessDirty} />}

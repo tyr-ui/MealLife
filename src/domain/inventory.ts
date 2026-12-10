@@ -105,7 +105,32 @@ export function recordPurchase(state: State, start: string, today: string, foodI
   }] }
 }
 
-export function finishCooking(state: State, slot: Slot, expectedRecipe: string, expectedServings: number, today: string, id: string, at: string, expectedPeople?: ReturnType<typeof portions>['people'], expectedComponents: readonly string[] = [], actualMinutes?: number) {
+function cookingAllocation(state:State, gramsPerRecipe:Parameters<typeof recipeAmounts>[0],total:number,today:string) {
+  const pool = inventoryPool(state.lots)
+  const amounts = recipeAmounts(gramsPerRecipe, total)
+  const uses = []
+  const shortages = []
+  for (const food of foodIds()) {
+    const grams = amounts[food]
+    if (!grams) continue
+    const allocation = allocate(pool, food, grams, today)
+    if (allocation.missing) shortages.push(`${foods[food].name} ${allocation.missing} g`)
+    uses.push(...allocation.uses)
+  }
+  const deductions=uses.map(use=>({ ...use, foodId:state.lots.find(lot=>lot.id===use.lotId)!.foodId }))
+  const token=JSON.stringify({uses,shortages})
+  return {pool,uses,shortages,deductions,token}
+}
+
+export function cookingStockPreview(state:State,slot:Slot,today:string){
+ const recipe=plannedRecipe(state,slot)
+ if(!recipe||slot.preparation||slot.date!==today)return null
+ const {total}=portions(state,slot)
+ const {shortages,deductions,token}=cookingAllocation(state,recipe.grams,total,today)
+ return {shortages,deductions:deductions,token}
+}
+
+export function finishCooking(state: State, slot: Slot, expectedRecipe: string, expectedServings: number, today: string, id: string, at: string, expectedPeople?: ReturnType<typeof portions>['people'], expectedComponents: readonly string[] = [], actualMinutes?: number, confirmedPartial?:string) {
   if (slot.preparation) return state
   if (!validCookingMinutes(actualMinutes)) throw new Error('実際の調理時間は1〜480分の整数で入力してください。')
   if (slot.date !== today) throw new Error('調理を記録できるのは今日の献立です。')
@@ -116,18 +141,9 @@ export function finishCooking(state: State, slot: Slot, expectedRecipe: string, 
       (expectedPeople && state.members.some(({ id }) => people[id] !== expectedPeople[id]))) {
     throw new Error('献立や分量が変わりました。内容を確認してください。')
   }
-  const pool = inventoryPool(state.lots)
-  const amounts = recipeAmounts(recipe.grams, total)
-  const uses = []
-  const shortages = []
-  for (const food of foodIds()) {
-    const grams = amounts[food]
-    if (!grams) continue
-    const allocation = allocate(pool, food, grams, today)
-    if (allocation.missing) shortages.push(`${foods[food].name} ${allocation.missing} g`)
-    uses.push(...allocation.uses)
-  }
-  if (shortages.length) throw new Error(`在庫不足です（${shortages.join('、')}）。在庫を確認してください。`)
+  const {pool,uses,shortages,token}=cookingAllocation(state,recipe.grams,total,today)
+  if(confirmedPartial!==undefined&&(confirmedPartial!==token||!shortages.length||!uses.length))throw Error('在庫の使用量が変わりました。もう一度確認してください。')
+  if (shortages.length && confirmedPartial===undefined) throw new Error(`在庫不足です（${shortages.join('、')}）。在庫を確認してください。`)
   const remaining = new Map(pool.map(({ lot, remaining }) => [lot.id, remaining]))
   const lots = state.lots.map((lot) => remaining.has(lot.id) ? { ...lot, grams: remaining.get(lot.id)! } : lot)
   const expected = membersOn(state, today).filter((member) => getAttendance(slot, member).status !== 'off').map(({ id }) => id)

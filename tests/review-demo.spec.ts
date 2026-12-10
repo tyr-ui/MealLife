@@ -47,3 +47,16 @@ test('架空デモで在庫不足による未記録をボタン付近に表示�
  await expect(cook).toBeEnabled()
  await expect(recipe.getByText('調理済み',{exact:true})).toHaveCount(0)
 })
+
+ test('デモで不足分を確認し登録済み在庫だけ減らして調理を記録・取消できる',async({page})=>{
+  await page.setViewportSize({width:320,height:640});await page.goto('/?demo=1');
+  await page.getByRole('button',{name:'夕食の献立を開く'}).click();
+  await page.getByLabel('実際の調理時間（任意・分）').fill('15');
+  await page.getByText('不足がある場合の調理完了（デモ試作）',{exact:true}).click();
+  await expect(page.getByText(/登録済みの在庫から減らす量：/)).toBeVisible();
+  await expect(page.getByText(/不足・未登録：/)).toBeVisible();
+  await page.getByRole('button',{name:'確認して登録済み在庫だけ減らす'}).click();
+  await expect(page.getByText('調理済み',{exact:true})).toBeVisible();
+  await expect(page.getByText(/実際の調理時間 15分/)).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ });
