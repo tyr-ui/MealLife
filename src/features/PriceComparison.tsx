@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { foodIds, foods, type FoodId } from '../domain/catalog'
 import { addDays } from '../domain/dates'
 import { shoppingList } from '../domain/inventory'
@@ -42,6 +42,8 @@ export function PriceComparison({ state, commit, week, today, needs, onPricingDi
   const [storeSaving, setStoreSaving] = useState(false)
   const offerPending = useRef(false)
   const [offerSaving, setOfferSaving] = useState(false)
+  const [offerIssue, setOfferIssue] = useState<{until?:boolean; text:string} | null>(null)
+  const offerIssueId = useId()
   function changeStore(event: ChangeEvent<HTMLSelectElement>) {
     const input = event.currentTarget
     const next = input.value
@@ -137,7 +139,7 @@ export function PriceComparison({ state, commit, week, today, needs, onPricingDi
   async function saveOffer(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (offerPending.current) return
-    setIssue('')
+    setOfferIssue(null)
     const form = event.currentTarget
     const fields = new FormData(form)
     const item = offerSchema.safeParse({
@@ -146,7 +148,12 @@ export function PriceComparison({ state, commit, week, today, needs, onPricingDi
       available: fields.has('available'), confirmed: fields.has('confirmed'),
       checkedOn: fields.get('checkedOn'), until: fields.get('until') || null, source: fields.get('source') || null,
     })
-    if (!item.success || item.data.checkedOn > today) return setIssue('量、税込価格、確認日、有効期限、参照URLを確認してください。')
+    if (!item.success) {
+      const invalidOrder = item.error.issues.find(issue => issue.path[0] === 'until' && issue.code === 'custom')
+      return setOfferIssue(invalidOrder ? {until:true,text:invalidOrder.message} :
+        {text:'量、税込価格、確認日、有効期限、参照URLを確認してください。'})
+    }
+    if (item.data.checkedOn > today) return setOfferIssue({text:'価格の確認日は今日以前にしてください。'})
     const matches = (offer: Offer) => samePack(offer, item.data) && offer.checkedOn === item.data.checkedOn
     const previous = offers.filter(matches)
     if (previous.length) {
@@ -167,6 +174,7 @@ export function PriceComparison({ state, commit, week, today, needs, onPricingDi
         return { state: { ...latest, priceOffers: [...history, item.data] }, message: '販売価格を保存しました。' }
       })
       if (saved) {form.reset();setOfferHasDraft(false)}
+      else setOfferIssue({text:'販売価格を保存できませんでした。入力は保持しています。画面上部の案内を確認して再試行してください。'})
     } finally {
       offerPending.current = false
       setOfferSaving(false)
@@ -316,7 +324,7 @@ export function PriceComparison({ state, commit, week, today, needs, onPricingDi
     <details>
       <summary>販売価格を登録</summary>
       {!stores.length ? <p>先に店舗または配送先を追加してください。</p> :
-        <form className="stacked-form" onChange={()=>setOfferHasDraft(true)} onSubmit={(event) => void saveOffer(event)}>
+        <form className="stacked-form" onChange={()=>{setOfferHasDraft(true);setOfferIssue(null)}} onSubmit={(event) => void saveOffer(event)}>
           <label>販売店<select name="storeId" required>{stores.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}</select></label>
           <label>対象食材<select name="food">{foodIds().map((food) => <option key={food} value={food}>{foods[food].name}</option>)}</select></label>
           <div className="two-columns">
@@ -326,9 +334,11 @@ export function PriceComparison({ state, commit, week, today, needs, onPricingDi
           <label className="check"><input type="checkbox" name="available" defaultChecked />購入可能として扱う</label>
           <label className="check"><input type="checkbox" name="confirmed" />表示・店頭・レシートで価格を確認済み</label>
           <label>価格の確認日<input name="checkedOn" type="date" required max={today} defaultValue={today} /></label>
-          <label>販売価格の期限（任意）<input name="until" type="date" /></label>
+          <label>販売価格の期限（任意）<input name="until" type="date" aria-invalid={offerIssue?.until||undefined} aria-describedby={offerIssue?.until?offerIssueId:undefined} /></label>
+          {offerIssue?.until&&<p id={offerIssueId} className="notice error" role="alert">{offerIssue.text}</p>}
           <label>価格の出典URL（任意）<input name="source" type="url" maxLength={2048} /></label>
           <p className="muted">商品・特売ページの実際のURLを登録してください。検索結果やトップページだけでは記録した価格の根拠にならない場合があります。</p>
+          {offerIssue&&!offerIssue.until&&<p className="notice error" role="alert">{offerIssue.text}</p>}
           <button type="submit" disabled={offerSaving}>{offerSaving ? '保存中…' : '販売価格を保存'}</button>
         </form>}
       {offers.length > 0 && <details>

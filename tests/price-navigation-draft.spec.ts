@@ -80,3 +80,50 @@ test('店舗条件・販売価格・特売JSONを画面移動の破棄確認で�
   await page.getByText('許諾済みの特売価格データを一括取込',{exact:true}).click()
   await expect(json).toHaveValue('')
 })
+
+test('販売価格の期限と保存エラーを登録欄に表示し、修正・再試行まで入力を保つ',async({page})=>{
+ await page.clock.setFixedTime(new Date('2026-11-25T10:00:00Z'))
+ await page.setViewportSize({width:320,height:568})
+ await page.goto('/')
+ await page.getByRole('button',{name:'買い物',exact:true}).click()
+ await page.getByText('店舗・配送条件を管理',{exact:true}).click()
+ await page.getByLabel('店舗・ネットスーパー名').fill('架空の期限確認店')
+ await page.getByRole('button',{name:'店舗条件を保存'}).click()
+ await expect(page.getByText('店舗の条件を保存しました。')).toBeVisible()
+ const summary=page.getByText('販売価格を登録',{exact:true})
+ await summary.click()
+ const form=summary.locator('..').locator('form')
+ const pack=form.getByLabel('販売単位の可食部（g）')
+ const price=form.getByLabel('販売単位の税込価格（円）')
+ const until=form.getByLabel('販売価格の期限（任意）')
+ const save=form.getByRole('button',{name:'販売価格を保存'})
+ await pack.fill('150')
+ await price.fill('98')
+ await until.fill('2026-11-24')
+ await save.click()
+ await expect(until).toHaveAccessibleDescription(/確認日以降/,{timeout:2000})
+ await expect(until).toHaveAttribute('aria-invalid','true')
+ await expect(form.getByRole('alert')).toContainText('確認日以降')
+ await expect(price).toHaveValue('98')
+ await until.fill('2026-11-25')
+ await expect(until).not.toHaveAttribute('aria-invalid','true')
+
+ await page.evaluate(()=>{
+  const original=IDBDatabase.prototype.transaction
+  let fail=true
+  IDBDatabase.prototype.transaction=function(...args:Parameters<IDBDatabase['transaction']>){
+   if(fail&&this.name==='meallife-local'&&args[1]==='readwrite'){fail=false;throw new Error('架空の保存失敗')}
+   return original.apply(this,args)
+  }
+ })
+ await save.click()
+ await expect(form.getByRole('alert')).toContainText('入力は保持')
+ await expect(form.getByRole('alert')).toBeInViewport()
+ await expect(pack).toHaveValue('150')
+ await expect(price).toHaveValue('98')
+ await expect(until).toHaveValue('2026-11-25')
+ await save.click()
+ await expect(page.getByText('販売価格を保存しました。')).toBeVisible()
+ await expect(form.getByRole('alert')).toHaveCount(0)
+ await expect(price).toHaveValue('')
+})
