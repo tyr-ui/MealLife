@@ -13,7 +13,8 @@ export function Activity({member,today,week,commit,onDraftChange}:{member:Member
  const [kind,setKind]=useState(baseline.kind)
  const [extra,setExtra]=useState(baseline.extra)
  const dirty=kind!==baseline.kind||extra!==baseline.extra
- useEffect(()=>{onDraftChange(dirty)},[dirty,onDraftChange])
+ const [healthDraft,setHealthDraft]=useState(false)
+ useEffect(()=>{onDraftChange(dirty||healthDraft)},[dirty,healthDraft,onDraftChange])
  useEffect(()=>()=>onDraftChange(false),[onDraftChange])
  const [busy,setBusy]=useState(false)
  const pending=useRef(false)
@@ -67,7 +68,7 @@ export function Activity({member,today,week,commit,onDraftChange}:{member:Member
  return <section>
  <h3>活動量と日別エネルギー目標</h3>
  <p className="muted">通常日の目標に、自分で設定した追加摂取目標を上乗せします。消費カロリーそのものではありません。活動データから本人指定の条件で試算できますが、目標は自動変更しません。上限のみの目標は変更しません。</p>
- <HealthActivityImport today={today} onDate={selectDate} target={base} goal={member.wellness?.goal??'unspecified'} onScenario={(day,value)=>{
+ <HealthActivityImport onDraftChange={setHealthDraft} today={today} onDate={selectDate} target={base} goal={member.wellness?.goal??'unspecified'} onScenario={(day,value)=>{
   if(!canAdjust||pending.current)return
   if(!window.confirm('活動フォームの未保存入力を試算値で置き換えますか？ 保存は別操作です。'))return
   openDate(day);setExtra(String(value))
