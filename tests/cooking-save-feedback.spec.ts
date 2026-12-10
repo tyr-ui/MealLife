@@ -54,6 +54,8 @@ test('在庫不足の食材を調理ボタンの近くに表示し、未保存�
   await cook.click()
   const issue = recipe.getByRole('alert')
   await expect(issue).toContainText(/在庫不足です（.+ g/)
+  await expect(issue).toContainText('調理は未記録で、在庫は変更していません。')
+  await expect(issue).toBeFocused()
   await expect(issue).toBeInViewport()
   await expect(page.getByRole('alert')).toHaveCount(1)
   await expect(duration).toHaveValue('14')
