@@ -2,7 +2,7 @@ export const tabs = {
  home:['ホーム','⌂'],plan:['献立','▤'],shopping:['買い物','◇'],stock:['冷蔵庫','▥'],nutrition:['栄養','◔'],
 } as const
 export type Tab=keyof typeof tabs
-export const homeSections={hero:'今日の食卓',meals:'今日の食事',reminders:'今日の確認・準備',notifications:'通知の設定'} as const
+export const homeSections={hero:'今日の食卓',meals:'今日の食事予定',reminders:'今日の確認・準備',notifications:'通知の設定'} as const
 export type HomeSection=keyof typeof homeSections
 export type Layout={tabs:Tab[];home:HomeSection[]}
 export function normalizeOrder<T extends string>(value:unknown,keys:readonly T[]):T[]{

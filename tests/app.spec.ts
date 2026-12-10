@@ -630,12 +630,12 @@ test('下部タブとホームの順序を変更・再読込・初期化でき�
  await page.getByRole('button',{name:'設定',exact:true}).click()
  await page.getByText('表示の並べ替え（この端末のみ）',{exact:true}).click()
  await page.getByRole('button',{name:'献立を上へ',exact:true}).click()
- await page.getByRole('button',{name:'今日の食事を上へ',exact:true}).click()
+ await page.getByRole('button',{name:'今日の食事予定を上へ',exact:true}).click()
  const nav=page.getByRole('navigation',{name:'メインナビゲーション'})
  await expect(nav.getByRole('button').first()).toHaveText(/献立/)
  await nav.getByRole('button',{name:'ホーム',exact:true}).click()
  const headings=await page.locator('#main h1,#main h2').allTextContents()
- expect(headings.indexOf('今日の食事')).toBeLessThan(headings.indexOf('今日の食卓'))
+ expect(headings.indexOf('今日の食事予定')).toBeLessThan(headings.indexOf('今日の食卓'))
  await page.reload()
  await expect(nav.getByRole('button').first()).toHaveText(/献立/)
  await page.getByRole('button',{name:'設定',exact:true}).click()
@@ -644,7 +644,7 @@ test('下部タブとホームの順序を変更・再読込・初期化でき�
  await expect(nav.getByRole('button').first()).toHaveText(/ホーム/)
  await nav.getByRole('button',{name:'ホーム',exact:true}).click()
  const reset=await page.locator('#main h1,#main h2').allTextContents()
- expect(reset.indexOf('今日の食卓')).toBeLessThan(reset.indexOf('今日の食事'))
+ expect(reset.indexOf('今日の食卓')).toBeLessThan(reset.indexOf('今日の食事予定'))
 })
 
 test('別の料理を繰り返し提案すると未提示の料理を確認できる',async({page})=>{
