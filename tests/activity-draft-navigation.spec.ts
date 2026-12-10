@@ -100,7 +100,9 @@ test('活動記録の保存中は日付と活動区分を編集できず、完�
    const tx=original.apply(this,args)
    if(args[1]==='readwrite'&&!state.blocked){
     state.blocked=true
-    const store=tx.objectStore(tx.objectStoreNames[0])
+    const name=tx.objectStoreNames.item(0)
+    if(!name)throw Error('No object store in test transaction')
+    const store=tx.objectStore(name)
     let holding=true
     state.release=()=>{holding=false}
     const keep=()=>{if(holding){const req=store.count();req.onsuccess=keep}}
