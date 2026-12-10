@@ -38,6 +38,7 @@ export function HealthActivityImport({ today, onDate, target, goal, onScenario }
   }
   async function readClipboard() {
     if (pending.current) return
+    if (text.trim() && !window.confirm('未確認の手入力があります。クリップボードの読み取りに成功した場合だけ置き換えますか？')) return
     pending.current = true
     const epoch = ++readEpoch.current
     const isCurrent = () => mounted.current && readEpoch.current === epoch

@@ -122,8 +122,10 @@ test('活動データの読み取りを中止して再試行し、遅れて届�
  await page.goto('/#health-import')
  const panel=page.locator('#health-import-panel'),read=panel.getByRole('button',{name:'クリップボードから活動データを確認'}),input=panel.getByLabel('日別活動集計JSON')
  await input.fill('確認前の入力')
+ page.once('dialog',d=>d.accept())
  await read.click();await expect(panel.getByRole('status')).toContainText('応答を待っています');await expect(input).toBeDisabled()
  await panel.getByRole('button',{name:'読み取りを中止'}).click();await expect(input).toHaveValue('確認前の入力');await expect(input).toBeEnabled();await expect(read).toBeEnabled()
+ page.once('dialog',d=>d.accept())
  await read.click();await expect(panel.getByText('2026-12-01：歩数 9,000歩',{exact:false})).toBeVisible()
  await page.evaluate(()=>{(window as unknown as {releaseHealthRead:()=>void}).releaseHealthRead()})
  await expect(panel.getByText('2026-12-01：歩数 9,000歩',{exact:false})).toBeVisible();await expect(panel.getByText('1,234歩',{exact:false})).toHaveCount(0)
@@ -140,4 +142,24 @@ test('手動入力が不正でも確認済み集計を保持し、新しい入�
  await usual.fill('300');await complete.check();await input.fill('不正な集計');await expect(open).toBeDisabled();await review.click();await expect(panel.getByRole('alert')).toContainText('JSON形式を確認');await expect(old).toBeVisible();await expect(usual).toHaveValue('300');await expect(complete).toBeChecked();await expect(open).toBeDisabled()
  await input.fill('');await expect(open).toBeEnabled();await open.click();await expect(page.getByLabel('対象日',{exact:true})).toHaveValue('2026-11-30')
  await input.fill(JSON.stringify({version:1,date:'2026-12-01',steps:9000,activeKcal:500}));await expect(open).toBeDisabled();await review.click();await expect(old).toHaveCount(0);await expect(panel.getByText('2026-12-01：歩数 9,000歩',{exact:false})).toBeVisible();await expect(complete).not.toBeChecked();await expect(open).toBeEnabled()
+})
+
+
+test('未確認の手入力はクリップボード取込の取消・失敗で保持する',async({page})=>{
+ await page.clock.setFixedTime(new Date('2026-12-01T10:00:00Z'))
+ await page.addInitScript(()=>{
+  let attempts=0
+  Object.defineProperty(navigator,'clipboard',{configurable:true,value:{readText:async()=>{
+   attempts++;document.documentElement.dataset.healthReads=String(attempts)
+   return attempts===1?'invalid JSON':JSON.stringify({version:1,date:'2026-12-01',steps:9000,activeKcal:500})
+  }}})
+ })
+ await page.goto('/#health-import')
+ const panel=page.locator('#health-import-panel'),input=panel.getByLabel('日別活動集計JSON'),read=panel.getByRole('button',{name:'クリップボードから活動データを確認'})
+ const draft=JSON.stringify({version:1,date:'2026-11-30',steps:8500,activeKcal:420})
+ await input.fill(draft)
+ page.once('dialog',async d=>{expect(d.message()).toContain('未確認の手入力');await d.dismiss()});await read.click()
+ await expect(input).toHaveValue(draft);await expect(page.locator('html')).not.toHaveAttribute('data-health-reads','1')
+ page.once('dialog',d=>d.accept());await read.click();await expect(panel.getByRole('alert')).toContainText('JSON形式を確認');await expect(input).toHaveValue(draft)
+ page.once('dialog',d=>d.accept());await read.click();await expect(panel.getByText('2026-12-01：歩数 9,000歩',{exact:false})).toBeVisible();await expect(input).toHaveValue('')
 })
