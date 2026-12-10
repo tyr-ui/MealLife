@@ -17,11 +17,14 @@ export function ReceiptStockImport({ candidates, reservedLines, state, commit, d
   const [busy, setBusy] = useState(false)
   const [issue, setIssue] = useState('')
   const writing = useRef(false)
-  const [reviewed, setReviewed] = useState(false)
+  const [reviewedOn, setReviewedOn] = useState<string | null>(null)
   const available = candidates.filter(c => !reservedLines.has(c.line))
   const availableSignature = available.map(c => c.line).join(',')
-  useEffect(() => { setReviewed(false) }, [availableSignature])
+  useEffect(() => { setReviewedOn(null) }, [availableSignature])
   const today = purchaseDay(new Date().toISOString())
+  const reviewExpired = reviewedOn !== null && reviewedOn !== today
+  const dateNotice = (confirmed: string, current: string) =>
+    `確認日（${confirmed}）から日付が変わりました。入力は保持しています。${current}に購入した品目だけを選び、もう一度確認してください。`
   const existing = new Set(state.lots.filter(lot => lot.source === 'purchase' && purchaseDay(lot.at) === today).map(lot => lot.foodId))
   const stores = state.stores ?? []
 
@@ -30,9 +33,15 @@ export function ReceiptStockImport({ candidates, reservedLines, state, commit, d
     if (writing.current) return
     setIssue('')
     const form = event.currentTarget
+    const at = new Date().toISOString()
+    const saveDay = purchaseDay(at)
+    if (reviewedOn && reviewedOn !== saveDay) {
+      setIssue(dateNotice(reviewedOn, saveDay))
+      return
+    }
     const fields = new FormData(form)
     const selected = available.filter(c => fields.has('include-' + c.line))
-    if (!selected.length || selected.length > 50 || !fields.has('reviewed')) {
+    if (!selected.length || selected.length > 50 || reviewedOn !== saveDay || !fields.has('reviewed')) {
       setIssue('登録対象1〜50件と確認欄を選択してください。')
       return
     }
@@ -71,19 +80,18 @@ export function ReceiptStockImport({ candidates, reservedLines, state, commit, d
     const duplicateIssue = duplicateReceiptFoodIssue(rows)
     if (duplicateIssue) { setIssue(duplicateIssue); return }
     const store = String(fields.get('store') || '') || null
-    const at = new Date().toISOString()
-    if (purchaseDay(at) !== today) {
-      setIssue('日付が変わりました。画面を再表示してください。')
-      return
-    }
     writing.current = true
     setBusy(true)
     try {
-      const saved = await commit(latest => ({
-        state: addReceiptStock(latest, rows, store, at),
-        message: '購入履歴と在庫を一括登録しました。',
-      }))
-      if (saved) { setReviewed(false); onSaved(selected.map(c => c.line)) }
+      const saved = await commit(latest => {
+        const currentDay = purchaseDay(new Date().toISOString())
+        if (currentDay !== saveDay) throw Error(dateNotice(saveDay, currentDay))
+        return {
+          state: addReceiptStock(latest, rows, store, at),
+          message: '購入履歴と在庫を一括登録しました。',
+        }
+      })
+      if (saved) { setReviewedOn(null); onSaved(selected.map(c => c.line)) }
       else setIssue('一括登録を確認できませんでした。入力は保持しています。購入履歴と画面上部のエラーを確認してから、必要なら再試行してください。')
     } finally {
       writing.current = false
@@ -97,7 +105,7 @@ export function ReceiptStockImport({ candidates, reservedLines, state, commit, d
     <p>レシートの金額は候補です。税込の実支払額と可食部の正味量を確認してください。期限・保存場所は登録後に冷蔵庫で確認してください。</p>
     <form className="stacked-form" noValidate onChange={event => {
       if (event.target instanceof HTMLInputElement && event.target.name === 'reviewed') return
-      setReviewed(false)
+      setReviewedOn(null)
     }} onSubmit={event => void save(event)}>
       <fieldset disabled={busy}>
         <legend>新規購入の確認（{today}）</legend>
@@ -135,15 +143,19 @@ export function ReceiptStockImport({ candidates, reservedLines, state, commit, d
               food.value = matched
               grams.value = ''
               spent.value = String(c.amount)
-              setReviewed(false)
+              setReviewedOn(null)
               include.focus()
               onDraftLineChange(c.line, false)
             }}>この行の新規登録入力を取り消す</button>}
           </fieldset>
         })}
-        <label className="check"><input type="checkbox" name="reviewed" checked={reviewed} onChange={e => setReviewed(e.currentTarget.checked)} disabled={!available.length} />選択した全行は今日の未登録購入で、食材・正味量・税込金額を確認した</label>
-        {issue && <p role="alert">{issue}</p>}
-        <button type="submit" disabled={!available.length}>確認済みの購入と在庫を登録</button>
+        {reviewExpired && <p role="status" className="notice">{dateNotice(reviewedOn, today)}</p>}
+        <label className="check"><input type="checkbox" name="reviewed" checked={reviewedOn === today} onChange={e => {
+          setIssue('')
+          setReviewedOn(e.currentTarget.checked ? today : null)
+        }} disabled={!available.length} />選択した全行は今日の未登録購入で、食材・正味量・税込金額を確認した</label>
+        {issue && !reviewExpired && <p role="alert">{issue}</p>}
+        <button type="submit" disabled={!available.length || reviewExpired}>確認済みの購入と在庫を登録</button>
       </fieldset>
     </form>
   </details>
