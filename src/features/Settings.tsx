@@ -29,7 +29,7 @@ function hasHouseholdDraft(form: HTMLFormElement) {
   })
 }
 
-export function Settings({ state, today, commit, revision, cloudMember, capacity,dailyCutoff,archiveTrial,onHouseholdDraftChange }: ScreenProps & { onHouseholdDraftChange: (dirty: boolean) => void; revision: number; capacity: ReturnType<typeof storageCapacity>; dailyCutoff?:string; archiveTrial?:boolean }) {
+export function Settings({ state, today, commit, revision, cloudMember, capacity,dailyCutoff,archiveTrial,onHouseholdDraftChange,onMealPreferencesDraftChange }: ScreenProps & { onHouseholdDraftChange: (dirty: boolean) => void; onMealPreferencesDraftChange: (dirty: boolean) => void; revision: number; capacity: ReturnType<typeof storageCapacity>; dailyCutoff?:string; archiveTrial?:boolean }) {
   const [issue, setIssue] = useState('')
   const [backupIssue, setBackupIssue] = useState('')
   const [backupCheck, setBackupCheck] = useState('')
@@ -173,7 +173,7 @@ export function Settings({ state, today, commit, revision, cloudMember, capacity
       </form>
     </section>
     <section className="panel"><details onToggle={event=>{if(event.currentTarget.open)setReviewOpened(true)}}><summary>献立提案の自己改善の検証（詳細設定）</summary>{reviewOpened&&<><PreferenceEvaluation state={state} today={today}/><WeeklyLearningComparison state={state} today={today}/><WeightReview state={state} today={today} commit={commit}/></>}</details></section>
-    <MealPreferences state={state} today={today} commit={commit} cloudMember={cloudMember} />
+    <MealPreferences state={state} today={today} commit={commit} cloudMember={cloudMember} onDraftChange={onMealPreferencesDraftChange} />
     <section className="panel">
       <h2>料理から除外する食材</h2>
       <p className="muted">サンプルの材料名に基づいて候補を絞ります。市販品の原材料表示、製造時の混入、来客の条件は確認してください。{cloudMember ? 'ここで選択した食事制約は世帯の相手に共有されます。' : 'この端末を使える人は設定を閲覧できます。'}</p>
