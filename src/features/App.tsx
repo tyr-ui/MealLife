@@ -158,7 +158,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
     <main id="main" tabIndex={-1}>
       {cloudMember && <div className="top-row"><p>世帯共有モード</p><button type="button" disabled={busy} onClick={()=>{if(allowLeavingDraft())logout?.()}}>ログアウト</button></div>}
       {dailyCutoff&&<p className="notice">分割保存（試験版）：{dailyCutoff}以降の日常記録を操作できます。過去の記録は月別履歴から確認してください。集計・バックアップは全期間を含みません。</p>}
-      {returnToBeta && <button type="button" disabled={busy} onClick={()=>{if(allowLeavingDraft())returnToBeta()}}>世帯共有に戻る</button>}
+      {returnToBeta && <div className="top-row"><button type="button" disabled={busy} aria-describedby="shared-open-help" onClick={()=>{if(allowLeavingDraft())returnToBeta()}}>世帯共有を開く</button><p id="shared-open-help">開くだけで端末内の献立が相手に共有されることはありません。</p></div>}
       {sharedReadOnly && <p className="notice" role="status">接続を待っています。共有データは閲覧でき、編集は接続後に行えます。</p>}
       {offline && !cloudMember && <p className="notice" role="status">オフラインです。端末内で引き続き使えます。</p>}
       {workerFailed && <p className="notice" role="status">オフライン起動の準備に失敗しました。オンラインで再読み込みしてください。</p>}

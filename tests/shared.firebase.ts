@@ -312,3 +312,13 @@ test('HostingとGoogle認証のエミュレーターで2ブラウザが共有し
     await admin.cleanup()
   }
 })
+
+test('端末内から世帯共有を開く前に共有されないことを確認できる', async ({page}) => {
+  await page.goto('/')
+  await page.getByRole('button', {name:'この端末だけで使う'}).click()
+  const open = page.getByRole('button', {name:'世帯共有を開く'})
+  await expect(open).toBeVisible()
+  await expect(open).toHaveAccessibleDescription('開くだけで端末内の献立が相手に共有されることはありません。')
+  await open.click()
+  await expect(page.getByRole('heading', {name:'MealLife 共有ベータ'})).toBeVisible()
+})
