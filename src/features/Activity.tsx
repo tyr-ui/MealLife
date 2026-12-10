@@ -1,4 +1,4 @@
-import {useEffect,useState,type FormEvent} from 'react'
+import {useEffect,useRef,useState,type FormEvent} from 'react'
 import {activityKinds,activityLabels,activityDaySchema,activityTarget,type ActivityDay} from '../domain/activity'
 import {targetText} from '../domain/targets'
 import {addDays,formatDay} from '../domain/dates'
@@ -16,6 +16,7 @@ export function Activity({member,today,week,commit,onDraftChange}:{member:Member
  useEffect(()=>{onDraftChange(dirty)},[dirty,onDraftChange])
  useEffect(()=>()=>onDraftChange(false),[onDraftChange])
  const [busy,setBusy]=useState(false)
+ const pending=useRef(false)
  const [error,setError]=useState('')
  const rows=member.activityDays??[]
  const base=member.nutritionTargets?.kcal
@@ -27,17 +28,17 @@ export function Activity({member,today,week,commit,onDraftChange}:{member:Member
   setDate(day);setKind(input.kind);setExtra(input.extra);setBaselineRow(row);setError('')
  }
  function selectDate(day:string,reopen=false){
-  if(busy)return false
+  if(pending.current)return false
   if(day===date&&!reopen)return true
   if(dirty&&!window.confirm('未保存の活動入力があります。破棄して対象日を開きますか？'))return false
   openDate(day)
   return true
  }
  async function write(row:ActivityDay|null){
-  if(busy||stale)return
+  if(pending.current||stale)return
   // The form was populated from this record, not from the latest render.
   const previous=baselineRow
-  setBusy(true);setError('')
+  pending.current=true;setBusy(true);setError('')
   try{
    const ok=await commit(state=>{
     const own=state.members.find(m=>m.id===member.id)
@@ -54,7 +55,7 @@ export function Activity({member,today,week,commit,onDraftChange}:{member:Member
     const input=activityInput(row??undefined)
     setKind(input.kind);setExtra(input.extra);setBaselineRow(row??undefined)
    }
-  }finally{setBusy(false)}
+  }finally{pending.current=false;setBusy(false)}
  }
  function submit(e:FormEvent<HTMLFormElement>){
   e.preventDefault()
@@ -67,7 +68,7 @@ export function Activity({member,today,week,commit,onDraftChange}:{member:Member
  <h3>活動量と日別エネルギー目標</h3>
  <p className="muted">通常日の目標に、自分で設定した追加摂取目標を上乗せします。消費カロリーそのものではありません。活動データから本人指定の条件で試算できますが、目標は自動変更しません。上限のみの目標は変更しません。</p>
  <HealthActivityImport today={today} onDate={selectDate} target={base} goal={member.wellness?.goal??'unspecified'} onScenario={(day,value)=>{
-  if(!canAdjust||busy)return
+  if(!canAdjust||pending.current)return
   if(!window.confirm('活動フォームの未保存入力を試算値で置き換えますか？ 保存は別操作です。'))return
   openDate(day);setExtra(String(value))
  }}/>
@@ -76,11 +77,12 @@ export function Activity({member,today,week,commit,onDraftChange}:{member:Member
   <p role="alert">この日の活動記録が別の画面で変更されました。編集中の入力は保持しています。</p>
   <button type="button" disabled={busy} onClick={()=>selectDate(date,true)}>最新の活動記録を読み込む</button>
  </div>}
- <label>対象日<input type="date" required value={date} onChange={e=>{if(!selectDate(e.currentTarget.value))e.currentTarget.value=date}}/></label>
- <label>活動区分<select value={kind} onChange={e=>setKind(e.currentTarget.value as ActivityDay['kind'])}>{activityKinds.map(k=><option key={k} value={k}>{activityLabels[k]}</option>)}</select></label>
- <label>通常日からの追加摂取目標（kcal）<input type="number" min={0} max={1000} step={1} required disabled={!canAdjust} value={canAdjust?extra:'0'} onChange={e=>setExtra(e.currentTarget.value)}/></label>
+ <label>対象日<input type="date" required disabled={busy} value={date} onChange={e=>{if(!selectDate(e.currentTarget.value))e.currentTarget.value=date}}/></label>
+ <label>活動区分<select disabled={busy} value={kind} onChange={e=>setKind(e.currentTarget.value as ActivityDay['kind'])}>{activityKinds.map(k=><option key={k} value={k}>{activityLabels[k]}</option>)}</select></label>
+ <label>通常日からの追加摂取目標（kcal）<input type="number" min={0} max={1000} step={1} required disabled={busy||!canAdjust} value={canAdjust?extra:'0'} onChange={e=>setExtra(e.currentTarget.value)}/></label>
  <p>通常日の設定：{base?targetText(base,'kcal'):'未設定'} ／ 保存済みの日別目標：{adjusted?targetText(adjusted,'kcal'):'未設定'}</p>
  {!canAdjust&&<p className="muted">上乗せには設定でエネルギーの下限または範囲目標を登録してください。</p>}
+ {busy&&<p role="status">活動記録を保存中です。</p>}
  <div className="button-row"><button type="submit" className="primary" disabled={busy||stale}>活動記録を保存</button>{current&&<button type="button" disabled={busy||stale} onClick={()=>{if(window.confirm('この日の活動記録を削除しますか？'))void write(null)}}>削除</button>}</div>
  </form>
  {error&&<p className="notice error" role="alert">{error}</p>}

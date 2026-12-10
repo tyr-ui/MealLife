@@ -88,3 +88,35 @@ test('活動記録が別タブで変わったら、未保存入力を残して�
   await peer.bringToFront()
   await expect(peer.getByText(/通常日 ／ 設定/)).toBeVisible()
 })
+
+test('活動記録の保存中は日付と活動区分を編集できず、完了後に入力を再開できる',async({page})=>{
+ const {date,kind,save}=await openActivity(page)
+ // Hold IndexedDB writes before opening a transaction; do not modify production data.
+ await page.evaluate(()=>{
+  const original=IDBDatabase.prototype.transaction
+  const state={blocked:false,release:()=>{}}
+  Object.assign(window,{activitySaveGate:state})
+  IDBDatabase.prototype.transaction=function(...args:Parameters<IDBDatabase['transaction']>){
+   const tx=original.apply(this,args)
+   if(args[1]==='readwrite'&&!state.blocked){
+    state.blocked=true
+    const name=tx.objectStoreNames.item(0)
+    if(!name)throw Error('No object store in test transaction')
+    const store=tx.objectStore(name)
+    let holding=true
+    state.release=()=>{holding=false}
+    const keep=()=>{if(holding){const req=store.count();req.onsuccess=keep}}
+    keep()
+   }
+   return tx
+  }
+ })
+ await kind.selectOption('training')
+ await save.click()
+ await expect(page.getByText('活動記録を保存中です。',{exact:true})).toBeVisible()
+ await expect(date).toBeDisabled();await expect(kind).toBeDisabled();await expect(save).toBeDisabled()
+ await page.evaluate(()=>{(window as unknown as {activitySaveGate:{release:()=>void}}).activitySaveGate.release()})
+ await expect(page.getByText(/運動・筋トレ日 ／ 設定/)).toBeVisible()
+ await expect(date).toBeEnabled();await expect(kind).toBeEnabled();await expect(save).toBeEnabled()
+ await expect(kind).toHaveValue('training')
+})
