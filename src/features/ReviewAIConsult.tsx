@@ -45,8 +45,8 @@ export function ReviewAIConsult({state,today}:{state:State;today:string}){
   try{await navigator.clipboard.writeText(preview);setNotice('コピーしました。外部AIへの送信は行っていません。')}
   catch{setNotice('コピーできませんでした。テキストを選択して手動でコピーしてください。')}
  }
- return <section className="panel" aria-label="AIに献立を相談">
- <h2>AIに献立を相談</h2><p className="muted">架空データだけを選択して相談文にします。外部AIの呼び出し・自動登録は行いません。</p>
+ return <section className="panel" aria-label="今週の献立を相談する">
+ <h2>今週の献立を相談する</h2><p className="muted">選んだ架空データから、ChatGPTやMuseなどに貼り付ける相談文を作ります。外部AIの呼び出し・自動登録は行いません。</p>
  <details><summary>相談内容を作る</summary>
  <label>相談目的<select aria-label="相談目的" value={purpose} onChange={e=>{setPurpose(e.target.value as Purpose|'');invalidate()}}><option value="">選択してください</option>{Object.entries(purposes).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
  <fieldset><legend>含める情報（未選択から開始）</legend>{(Object.keys(sections) as Section[]).map(key=><label key={key}><input type="checkbox" checked={selected.includes(key)} onChange={e=>{setSelected(old=>e.target.checked?[...old,key]:old.filter(k=>k!==key));invalidate()}}/>{sections[key]}</label>)}</fieldset>
