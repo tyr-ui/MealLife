@@ -56,7 +56,12 @@ export function useHousehold() {
       const result = await updateLocal(database.current, update, expectedRevision)
       setSaved((current) => !current || result.revision >= current.revision ? result : current)
       setMessage(result.message ?? '保存しました。')
-      channel.current?.postMessage(result.revision)
+      try {
+        channel.current?.postMessage(result.revision)
+      } catch {
+        // A tab can lose its notification channel after IndexedDB has committed.
+        // Other tabs still refresh from IndexedDB on focus.
+      }
       return true
     } catch (error) {
       (onFailure ?? setError)(errorText(error))

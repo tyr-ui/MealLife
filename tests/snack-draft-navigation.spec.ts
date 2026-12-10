@@ -136,3 +136,43 @@ test('日付変更前の補食の量を保持し、日付を確認するまで�
  await expect(panel.getByText(/数量既知の期限内・期限未登録在庫：240 g/)).toBeVisible()
  await expect(panel.getByText('補食を記録しました。',{exact:true})).toBeVisible()
 })
+
+test('補食の保存後に通知が失敗しても記録済みと分かり、二度引き落とさない',async({page})=>{
+ await page.setViewportSize({width:320,height:568})
+ await page.clock.setFixedTime(new Date('2026-11-23T10:00:00Z'))
+ await page.goto('/')
+ await page.getByRole('button',{name:'冷蔵庫',exact:true}).click()
+ await page.getByRole('button',{name:/在庫追加/}).click()
+ await page.getByRole('combobox',{name:'食材',exact:true}).selectOption('rice')
+ await page.getByLabel('正味の数量（g）',{exact:true}).fill('60')
+ await page.getByRole('button',{name:'在庫を保存'}).click()
+ await expect(page.getByText('60 g（概算）',{exact:true})).toBeVisible()
+ await page.getByRole('button',{name:'栄養',exact:true}).click()
+ const summary=page.getByText('在庫から食べた補食を記録',{exact:true})
+ await summary.click()
+ const panel=summary.locator('..')
+ const grams=panel.getByLabel('実際に食べた可食部（g）')
+ await panel.getByRole('combobox',{name:'補食の食材',exact:true}).selectOption('rice')
+ await grams.fill('60')
+ await page.evaluate(()=>{
+  const send=BroadcastChannel.prototype.postMessage
+  BroadcastChannel.prototype.postMessage=function(message:unknown){
+   BroadcastChannel.prototype.postMessage=send
+   if(this.name==='meallife-local')throw Error('架空の保存後通知エラー')
+   return send.call(this,message)
+  }
+ })
+ page.once('dialog',dialog=>dialog.accept())
+ const save=panel.getByRole('button',{name:'補食を記録して在庫を減らす'})
+ await save.click()
+ await expect(panel.getByText(/数量既知の期限内・期限未登録在庫：0 g/)).toBeVisible()
+ await expect(page.locator('article').filter({hasText:'ごはん（在庫から）'})).toHaveCount(1)
+ await expect(panel.getByText('補食を記録しました。',{exact:true})).toBeVisible({timeout:1800})
+ await expect(panel.getByText(/保存結果を確認してください/)).toHaveCount(0)
+ await expect(save).toBeDisabled()
+ await expect(grams).toBeEnabled()
+ await expect(grams).toHaveValue('')
+ await page.reload()
+ await page.getByRole('button',{name:'栄養',exact:true}).click()
+ await expect(page.locator('article').filter({hasText:'ごはん（在庫から）'})).toHaveCount(1)
+})
