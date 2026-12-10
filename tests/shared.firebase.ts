@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { test, expect, type Page } from '@playwright/test'
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing'
 import { readFileSync } from 'node:fs'
@@ -321,4 +322,14 @@ test('端末内から世帯共有を開く前に共有されないことを確�
   await expect(open).toHaveAccessibleDescription('開くだけで端末内の献立が相手に共有されることはありません。')
   await open.click()
   await expect(page.getByRole('heading', {name:'MealLife 共有ベータ'})).toBeVisible()
+})
+
+
+test('Hosting用ビルドのデモは実際のチェックアウトの短縮SHAを表示する',async({page})=>{
+ const sha=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim().slice(0,12)
+ const remote:string[]=[]
+ await page.route('**/*',route=>{if(new URL(route.request().url()).origin==='http://127.0.0.1:5009')return route.continue();remote.push(route.request().url());return route.abort()})
+ await page.goto('/?demo=1')
+ await expect(page.locator('[data-review-build]')).toContainText('ビルド元：'+sha)
+ expect(remote).toEqual([])
 })

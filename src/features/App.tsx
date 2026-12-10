@@ -158,7 +158,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
       </div>
     </header>
     <main id="main" tabIndex={-1}>
-      {reviewDemo&&<p className="notice" role="status">レビュー用デモ（架空データ・再読み込みで初期化）。本番・端末内データには接続しません。実データは入力しないでください。</p>}
+      {reviewDemo&&<p className="notice" role="status">レビュー用デモ（架空データ・再読み込みで初期化）。本番・端末内データには接続しません。実データは入力しないでください。<span data-review-build> ／ ビルド元：{__APP_BUILD_SHA__||'開発・識別子なし'}</span></p>}
       {cloudMember && <div className="top-row"><p>{reviewDemo?'世帯共有モードの画面試作':'世帯共有モード'}</p><button type="button" disabled={busy} onClick={()=>{if(allowLeavingDraft())logout?.()}}>{reviewDemo?'デモを終了':'ログアウト'}</button></div>}
       {dailyCutoff&&<p className="notice">分割保存（試験版）：{dailyCutoff}以降の日常記録を操作できます。過去の記録は月別履歴から確認してください。集計・バックアップは全期間を含みません。</p>}
       {returnToBeta && <div className="top-row"><button type="button" disabled={busy} aria-describedby="shared-open-help" onClick={()=>{if(allowLeavingDraft())returnToBeta()}}>世帯共有を開く</button><p id="shared-open-help">開くだけで端末内の献立が相手に共有されることはありません。</p></div>}

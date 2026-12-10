@@ -11,6 +11,7 @@ test('架空の世帯共有画面を認証・端末DBなしでレビューでき
  })
  await page.goto('/?demo=1')
  await expect(page.getByText(/レビュー用デモ（架空データ/)).toBeVisible()
+ await expect(page.locator('[data-review-build]')).toContainText('開発・識別子なし')
  await expect(page.getByRole('heading',{name:'今日の食卓'})).toBeVisible()
  await expect(page.getByText('納豆ごはんとトマト',{exact:true})).toBeVisible()
  const nav=page.getByRole('navigation',{name:'メインナビゲーション'})
