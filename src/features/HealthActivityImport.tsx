@@ -4,7 +4,7 @@ import { activityEnergyScenario, scenarioRates, type ScenarioRate } from '../dom
 import { targetText, type Target } from '../domain/targets'
 import { goalLabels, type Wellness } from '../domain/wellness'
 
-export function HealthActivityImport({ today, onDate, target, goal, onScenario }: { today: string; onDate: (date: string) => void; target: Target | undefined; goal: Wellness['goal']; onScenario: (date: string, extra: number) => void }) {
+export function HealthActivityImport({ today, onDate, target, goal, onScenario, onDraftChange }: { today: string; onDate: (date: string) => void; target: Target | undefined; goal: Wellness['goal']; onScenario: (date: string, extra: number) => void; onDraftChange: (dirty: boolean) => void }) {
   const [text, setText] = useState('')
   const [row, setRow] = useState<HealthActivity | null>(null)
   const [usual, setUsual] = useState('')
@@ -57,6 +57,8 @@ export function HealthActivityImport({ today, onDate, target, goal, onScenario }
     readEpoch.current += 1; pending.current = false; setReading(false); setIssue('読み取りを中止しました。再試行するか手動で貼り付けてください。')
   }
   const unreviewed = Boolean(text.trim())
+  useEffect(() => { onDraftChange(unreviewed || reading) }, [unreviewed, reading, onDraftChange])
+  useEffect(() => () => onDraftChange(false), [onDraftChange])
   const difference = row ? activeEnergyDifference(row, usual) : null
   const scenario = row ? activityEnergyScenario(row, usual, target, rate, complete) : null
   return <details ref={panel} id="health-import-panel">
