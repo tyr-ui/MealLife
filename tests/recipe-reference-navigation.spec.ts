@@ -77,3 +77,44 @@ test('画像の読み込み中に参照先の入力を破棄すると、後か�
   await expect(library.getByRole('link', { name: '架空の破棄する参照先' })).toHaveCount(0)
   await expect(page.getByText('レシピの参照先を保存しました。', { exact: true })).toHaveCount(0)
 })
+
+test('レシピ参照先の削除を確認し、取消・保存失敗では参照先と下書きを残す',async({page})=>{
+ await page.setViewportSize({width:320,height:568})
+ await page.goto('/')
+ await page.getByRole('button',{name:'献立を開く'}).click()
+ const library=page.getByRole('heading',{name:'レシピの参照先',exact:true}).locator('..')
+ await library.getByText('新しい参照先を登録',{exact:true}).click()
+ const title=library.getByLabel('料理名',{exact:true})
+ const url=library.getByLabel('参照URL',{exact:true})
+ for(const id of ['A','B']){
+  await title.fill('架空レシピ'+id)
+  await url.fill('https://example.invalid/recipe-'+id)
+  await library.getByRole('button',{name:'参照先を保存'}).click()
+  await expect(library.getByRole('link',{name:'架空レシピ'+id})).toBeVisible()
+ }
+ await title.fill('あとで登録する架空レシピ')
+ const row=library.getByRole('listitem').filter({has:page.getByRole('link',{name:'架空レシピA'})})
+ const remove=row.getByRole('button',{name:'架空レシピAの参照先を削除'})
+ let prompt=''
+ page.once('dialog',async dialog=>{prompt=dialog.message();await dialog.dismiss()})
+ await remove.click()
+ expect(prompt).toContain('架空レシピA')
+ await expect(row).toBeVisible()
+ await page.evaluate(()=>{
+  const transaction=IDBDatabase.prototype.transaction
+  let fail=true
+  IDBDatabase.prototype.transaction=function(...args:Parameters<IDBDatabase['transaction']>){
+   if(fail&&args[1]==='readwrite'&&this.name==='meallife-local'){fail=false;throw Error('架空の削除保存エラー')}
+   return transaction.apply(this,args)
+  }
+ })
+ page.once('dialog',dialog=>dialog.accept())
+ await remove.click()
+ await expect(row.getByRole('alert')).toContainText('削除できませんでした')
+ await expect(title).toHaveValue('あとで登録する架空レシピ')
+ page.once('dialog',dialog=>dialog.accept())
+ await remove.click()
+ await expect(row).toHaveCount(0)
+ await expect(library.getByRole('link',{name:'架空レシピB'})).toBeVisible()
+ await expect(title).toHaveValue('あとで登録する架空レシピ')
+})
