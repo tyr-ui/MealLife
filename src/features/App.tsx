@@ -167,7 +167,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
       {workerFailed && <p className="notice" role="status">オフライン起動の準備に失敗しました。オンラインで再読み込みしてください。</p>}
       <div className="feedback">
         {error && <p className="notice error" role="alert">{error}</p>}
-        <div role="status">{busy ? (cloudMember ? '世帯に保存中…' : '端末に保存中…') : message && <p className="notice success">{message}</p>}</div>
+        <div role="status">{busy ? (cloudMember ? '世帯に保存中…' : '端末に保存中…') : message && <p className="notice success">{message}{reviewDemo&&<> <button type="button" onClick={dismissSavedMessage} aria-label="保存通知を閉じる">閉じる</button></>}</p>}</div>
       </div>
       {capacity&&(capacity.alerts.length>0||capacity.cloudIssue)&&screen!=='settings'&&<div className="notice">{capacity.alerts.length>0&&<p>保存上限に近い記録があります（{capacity.alerts.length}項目）。</p>}{capacity.cloudIssue&&<p>共有データの保存容量を確認できませんでした。</p>}<button type="button" disabled={busy} onClick={()=>navigate('settings')}>保存容量・バックアップを確認</button></div>}
       {!context && !error && <p role="status">端末内データを読み込んでいます…</p>}
