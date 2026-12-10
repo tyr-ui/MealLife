@@ -352,6 +352,9 @@ test('端末内から世帯共有を開く前に共有されないことを確�
     await expect(open).toHaveAccessibleDescription('開くだけで端末内の献立が相手に共有されることはありません。')
     await open.click()
     await expect(page.getByRole('heading', {name:'MealLife 共有ベータ'})).toBeVisible()
+    // The local entry must not move as the status is replaced by login actions.
+    await expect(page.getByRole('button', {name:'Googleでログイン',exact:true})).toBeVisible()
+    await expect(page.getByRole('main').getByRole('button').first()).toHaveText('この端末だけで使う')
   }catch(error){
     await reportSharedScreen('local-transition',page)
     throw error

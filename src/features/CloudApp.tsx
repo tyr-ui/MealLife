@@ -60,6 +60,8 @@ export function CloudApp() {
   return <main id="main" tabIndex={-1}>
     <section className="hero"><h1>MealLife 共有ベータ</h1><p>世帯の献立・買い物・在庫を2人で使えます。</p></section>
     <section className="panel">
+      {/* Keep the local entry fixed while the login status and actions load. */}
+      <button type="button" onClick={() => setUseLocal(true)}>この端末だけで使う</button>
       {error && <p className="notice error" role="alert">{error}</p>}
       {user === undefined && <p role="status">ログイン状態を確認中…</p>}
       {user === null && <div className="button-row">
@@ -81,7 +83,6 @@ export function CloudApp() {
           <button type="button" onClick={logout}>ログアウト</button>
         </div>
       </>}
-      <button type="button" onClick={() => setUseLocal(true)}>この端末だけで使う</button>
     </section>
   </main>
 }
