@@ -1,4 +1,4 @@
-import {useRef} from 'react'
+import {useRef,useState} from 'react'
 import {homeSections,normalizeOrder,type HomeSection} from './layoutPreferences'
 import { categoryLabels, combineMenu, componentCategories, findRecipe, foodIds, foods, foodSafetyReference, menuParts, meals, mealLabels, recipes, safetyNotes, type Meal, type Recipe } from '../domain/catalog'
 import { addDays, formatDay, weekDates } from '../domain/dates'
@@ -77,6 +77,14 @@ export function Home({ state, today, openPlan, openShopping, openStock, order, r
     notifications:<section key="notifications" className="panel home-notifications" aria-label="通知の設定">{reviewDemo?<p>通知設定はデモでは無効です。</p>:<CalendarReminders/>}</section>,
   }
   return <>{normalizeOrder(order,Object.keys(homeSections) as HomeSection[]).map(key=>sections[key])}{reviewDemo&&<ReviewAIConsult state={state} today={today}/>}</>
+}
+
+function MainRecipePicker({slot,recipe,candidates,reasons,total,choose}:{slot:Slot;recipe:Recipe|null|undefined;candidates:Recipe[];reasons:string[];total:number;choose:(id:string|null)=>boolean}){
+ const [query,setQuery]=useState('')
+ const filtered=candidates.filter(item=>item.id===slot.recipeId||recipeNameMatches(item,query))
+ const currentOutside=recipe&&!filtered.some(item=>item.id===recipe.id)
+ return <><p className="muted">現在の主菜：{recipe?.name??'未選択'}</p><label>主菜・一皿料理<select value={slot.recipeId??''} onChange={event=>{if(!choose(event.currentTarget.value||null))event.currentTarget.value=slot.recipeId??''}} disabled={slot.fixed||!total}><option value="">料理を選ぶ</option>{currentOutside&&<option value={recipe.id}>{recipe.name}{reasons.length?'（条件外）':'（外部レシピ）'}</option>}{filtered.map(item=><option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
+ <details><summary>主菜の候補を名前で絞り込む（{candidates.length}件）</summary><label>主菜の名前<input type="search" value={query} onChange={event=>setQuery(event.currentTarget.value)} placeholder="料理名・別名"/></label><p className="muted">一致する候補 {candidates.filter(item=>recipeNameMatches(item,query)).length}件。選択済みの料理は検索で消えません。</p>{query&&<button type="button" onClick={()=>setQuery('')}>主菜の検索を解除</button>}</details></>
 }
 
 export function Plan({ state, commit, today, week, cloudMember, date, meal, showWeekControls, selectSlot, openShopping, onRecipeDraftChange, onRecipeReferenceDraftChange, onExternalPlanDraftChange, onCookingDraftChange, reviewDemo=false }: ScreenProps & {
@@ -270,15 +278,7 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, show
     <section className="panel">
       <h2>料理</h2>
       {!slot.preparation && date >= today && <>
-        <label>主菜・一皿料理
-          <select value={slot.recipeId ?? ''} onChange={(event) => {
-            if (!choose(event.currentTarget.value || null)) event.currentTarget.value = slot.recipeId ?? ''
-          }} disabled={slot.fixed || !total}>
-            <option value="">料理を選ぶ</option>
-            {recipe && (slot.externalPlan||reasons.length>0) && <option value={recipe.id}>{recipe.name}{reasons.length>0?'（条件外）': '（外部レシピ）'}</option>}
-            {candidates.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
-          </select>
-        </label>
+        <MainRecipePicker key={date+':'+meal} slot={slot} recipe={recipe} candidates={candidates} reasons={reasons} total={total} choose={choose}/>
         {recipe && total > 0 && <div className="stacked-form">
           {componentCategories.map((category) => {
             const selected = slot.componentIds?.find((id) => findRecipe(id)?.category === category)
