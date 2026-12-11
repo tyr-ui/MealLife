@@ -2,32 +2,18 @@ import { it } from 'vitest'
 import assert from 'node:assert/strict'
 import { collectDemands } from '../src/domain/plannedDemands'
 
-const baseState = {
-  members: [{ id: 'm1', active: true, excludedFoods: [], allergens: [] }],
-  slots: [],
-  settings: { packs: {} },
-} as any
+import { defaultState, newMember, type State, type Slot } from '../src/domain/state'
+import type { Recipe } from '../src/domain/catalog'
 
-const makeSlot = (date: string, meal: 'breakfast' | 'lunch' | 'dinner', preparation: any = null) =>
-  ({
-    date,
-    meal,
-    preparation,
-    guests: 0,
-    people: { m1: { status: 'home', servings: 1 } },
-  }) as any
-
-const makeRecipe = (grams: Record<string, number>) =>
-  ({
-    id: 'r1',
-    grams,
-  }) as any
+const baseState: State = {...defaultState(), members: [newMember('m1',0)]}
+const makeSlot = (date: string, meal: Slot['meal'], preparation: Slot['preparation'] = null): Slot => ({date, meal, preparation, guests: 0, people: {m1:{status:'home',servings:1}}, recipeId: null, fixed: false})
+const makeRecipe = (grams: Recipe['grams']): Recipe => ({id:'r1', name:'架空レシピ', minutes:10, tools:[], meals:['breakfast','lunch','dinner'], grams, description:'架空', steps:[]})
 
 it('collectDemands: start/today未満・end超過・preparation済みを除外する', () => {
   const entries = [
     { slot: makeSlot('2026-05-01', 'dinner'), recipe: makeRecipe({ soy: 10 }) },
     { slot: makeSlot('2026-05-02', 'dinner'), recipe: makeRecipe({ soy: 20 }) },
-    { slot: makeSlot('2026-05-03', 'dinner', { id: 'p1' }), recipe: makeRecipe({ soy: 30 }) },
+    { slot: makeSlot('2026-05-03', 'dinner', { id: '11111111-2222-4333-8444-555555555555', at: '2026-05-03T00:00:00Z', uses: [], untrackedGrams: {soy: 30}, people: {m1:1}, eatenBy: [] }), recipe: makeRecipe({ soy: 30 }) },
     { slot: makeSlot('2026-05-04', 'dinner'), recipe: makeRecipe({ soy: 40 }) },
     { slot: makeSlot('2026-05-06', 'dinner'), recipe: makeRecipe({ soy: 50 }) },
   ]
@@ -55,19 +41,7 @@ it('collectDemands: 日付昇順かつ同日は食事順で並べる', () => {
 })
 
 it('collectDemands: 間食プランが同日の食事の後に合流する', () => {
-  const stateWithSnack = {
-    members: [
-      {
-        id: 'm1',
-        active: true,
-        excludedFoods: [],
-        allergens: [],
-        snackPlans: [{ date: '2026-05-04', foodId: 'banana', grams: 15 }],
-      },
-    ],
-    slots: [],
-    settings: { packs: {} },
-  } as any
+  const stateWithSnack: State = {...baseState, members: [{...newMember('m1',0), snackPlans:[{date:'2026-05-04',foodId:'banana',grams:15}]}]}
   const entries = [{ slot: makeSlot('2026-05-04', 'dinner'), recipe: makeRecipe({ soy: 25 }) }]
   const result = collectDemands(stateWithSnack, entries, '2026-05-04', '2026-05-04', '2026-05-04')
   assert.equal(result.length, 2)

@@ -5,10 +5,10 @@ import type { Recipe } from '../src/domain/catalog'
 const makeRecipe = (grams: Recipe['grams']): Recipe => ({
   id: 'dummy-recipe',
   name: '架空レシピ',
-  meal: 'dinner',
-  time: 10,
-  tool: 'コンロ',
-  servings: 1,
+  meals: ['dinner'],
+  minutes: 10,
+  tools: ['コンロ'],
+  description: '架空レシピ',
   grams,
   steps: ['架空手順'],
 })
