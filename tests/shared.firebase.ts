@@ -22,6 +22,12 @@ async function reportSharedScreen(label:string,page:Page) {
         home:Boolean(main?.querySelector('.home-hero')),
         hasAlert:Boolean(main?.querySelector('[role="alert"]')),
         login:body.includes('MealLife 共有ベータ'),
+        loginAction:body.includes('Googleでログイン'),
+        authPending:body.includes('ログイン状態を確認中'),
+        membershipRecheck:body.includes('参加状況を再確認'),
+        createHousehold:body.includes('空の世帯を作成'),
+        waitingForOwner:body.includes('世帯の管理者が共有データを作ると参加できます'),
+        trialRouting:body.includes('試験用保存先を確認中'),
         joining:body.includes('食事制約を確認して参加'),
         waiting:body.includes('もう1人が表示名と食事制約を確認すると開始できます。'),
         connecting:body.includes('世帯に接続中'),
@@ -62,13 +68,19 @@ test('HostingとGoogle認証のエミュレーターで2ブラウザが共有し
     await admin.withSecurityRulesDisabled(async (context) => {
       await context.firestore().doc('households/sample-browser-household').set({ ownerUid, partnerUid })
     })
+    // Wait for each foreground tab to finish its authenticated reload before
+    // switching tabs. Keep the reload/persistence assertion, not a re-login.
     await ownerPage.bringToFront()
     await ownerPage.reload()
+    const create=ownerPage.getByRole('button',{name:'空の世帯を作成',exact:true})
+    await expect(create).toBeVisible({timeout:15_000})
+    await expect(create).toBeEnabled({timeout:15_000})
     await partnerPage.bringToFront()
     await partnerPage.reload()
+    await expect(partnerPage.getByText('世帯の管理者が共有データを作ると参加できます。',{exact:true})).toBeVisible({timeout:15_000})
     await ownerPage.bringToFront()
     ownerPage.once('dialog', (dialog) => dialog.accept())
-    await ownerPage.getByRole('button', { name: '空の世帯を作成' }).click()
+    await create.click()
     for (const page of [ownerPage, partnerPage]) {
       await page.bringToFront()
       await page.getByRole('button', { name: '食事制約を確認して参加' }).click()
