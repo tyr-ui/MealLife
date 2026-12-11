@@ -686,3 +686,21 @@ test('更新待ちの通知は編集中の画面を再読み込みしない',asy
  await expect(page.getByText('アプリの更新が準備できました。',{exact:false})).toBeVisible()
  await expect(page.getByLabel('主菜・一皿料理')).toHaveValue('natto-rice')
 });
+
+
+test('架空デモは週間を開かず今日と明日の献立を確認して移動できる',async({page})=>{
+ await page.setViewportSize({width:390,height:700})
+ await page.goto('/?demo=1')
+ await page.getByRole('navigation').getByRole('button',{name:'献立',exact:true}).click()
+ const glance=page.getByRole('region',{name:'今日と明日の献立'})
+ await expect(glance).toBeVisible()
+ await expect(glance.getByRole('button',{name:'今日の夕食を開く'})).toContainText('納豆ごはんとトマト')
+ await expect(glance.getByRole('button',{name:'明日の夕食を開く'})).toBeVisible()
+ await expect(page.locator('.week-overview')).not.toHaveAttribute('open','')
+ await glance.getByRole('button',{name:'明日の夕食を開く'}).click()
+ await expect(page.getByRole('combobox',{name:'主菜・一皿料理'})).toHaveValue('tuna-rice')
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+ await page.goto('/')
+ await page.getByRole('navigation').getByRole('button',{name:'献立',exact:true}).click()
+ await expect(glance).toHaveCount(0)
+})

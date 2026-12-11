@@ -180,6 +180,15 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, show
           <strong>{Number(day.slice(-2))}</strong>
         </button>)}
       </div>
+      {reviewDemo&&<section className="plan-glance" aria-label="今日と明日の献立">
+        <h2>今日と明日の献立</h2>
+        <ul className="clean-list">{[today,addDays(today,1)].map((day,index)=>{
+          const active=meals.map(item=>getSlot(state,day,item)).filter(item=>{const p=portions(state,item);return p.total||p.reserve})
+          return <li key={day}><strong>{index===0?'今日':'明日'} {formatDay(day)}</strong>
+            {active.length?<div className="week-meals">{active.map(item=><button type="button" key={item.meal} onClick={()=>{if(selectSlot(day,item.meal))document.getElementById('daily-plan')?.focus()}} aria-label={(index===0?'今日':'明日')+'の'+mealLabels[item.meal]+'を開く'}>{mealLabels[item.meal]}：{plannedRecipe(state,item)?.name??(portions(state,item).total?'未選択':'未確定のみ')}</button>)}</div>:<p className="muted">自宅分なし</p>}
+          </li>
+        })}</ul>
+      </section>}
       <details className="week-overview">
         <summary>週間献立を見る</summary>
         <ul className="clean-list">{weekDates(week).map((day) => {
