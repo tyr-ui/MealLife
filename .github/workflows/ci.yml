@@ -50,6 +50,7 @@ jobs:
             test-results/ui-review/home-webkit-initial.png
             test-results/ui-review/plan-chromium-initial.png
             test-results/ui-review/plan-webkit-initial.png
+            test-results/ui-review/dinner-demo-*.png
           if-no-files-found: ignore
           retention-days: 3
           compression-level: 0
