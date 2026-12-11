@@ -42,6 +42,7 @@ export function Home({ state, today, openPlan, openShopping, openStock, order, r
     .filter((slot) => portions(state, slot).total || portions(state, slot).reserve || Object.keys(slot.people).length)
   const tomorrow=addDays(today,1),tomorrowDinner=getSlot(state,tomorrow,'dinner'),tomorrowPortions=portions(state,tomorrowDinner)
   const tomorrowName=tomorrowPortions.total||tomorrowPortions.reserve?plannedRecipe(state,tomorrowDinner)?.name??(tomorrowPortions.total?'未選択':'未確定のみ'):'自宅分なし'
+  // Explicit attendance with only off/away members still means no portions at home; reserve is kept separate.
   const sections={
     hero:<section key="hero" className="hero home-hero">
       <p className="date-caption">{formatDay(today, true)}</p>
