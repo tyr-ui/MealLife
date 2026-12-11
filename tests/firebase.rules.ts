@@ -290,7 +290,8 @@ it.each([true,false])('部分調理の共有保存と競合・取消・本人デ
  expect(slot.preparation?.actualMinutes).toBe(14)
  expect(Object.keys(slot.preparation?.untrackedGrams??{}).length).toBeGreaterThan(0)
  expect(cooked.lots.map(l=>l.grams)).toEqual(withRice?[0]:[])
- expect(slot.preparation?.uses.length>0).toBe(withRice)
+ expect(slot.preparation).not.toBeNull()
+ expect((slot.preparation?.uses.length??0)>0).toBe(withRice)
  // A stale tab must not overwrite the new record. The current client can retry safely.
  await expect(updateCloudHousehold(owner,{shared:1,personal:1},()=>({state:defaultState()}))).rejects.toThrow('別の端末で更新')
  await cook(partner,0,2)
