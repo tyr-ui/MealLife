@@ -5,7 +5,7 @@ import {
   parseMeasureAmount,
   spoonGrams,
   suggestedMeasure,
-} from '../src/domain/ingredientMeasures.ts'
+} from '../src/domain/ingredientMeasures'
 
 it('parseMeasureAmount: 分数・全角・上下限と不正値を判定する', () => {
   assert.equal(parseMeasureAmount('1/2'), 0.5)
