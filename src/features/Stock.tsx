@@ -418,7 +418,7 @@ export function Stock({ state, commit, today, dirty, onDirtyChange, readOnly = f
     <section className="panel">
       <div className="top-row">
         {!query && <div className="segmented" role="group" aria-label="保存場所">{locations.map((place) =>
-          <button type="button" key={place} aria-label={place} aria-description={(locationCounts.get(place)??0)+'件'} aria-pressed={place === location} onClick={() => {setLocation(place);setSavedNotice('')}}>{place} {locationCounts.get(place)??0}</button>)}</div>}
+          <button type="button" key={place} aria-label={place+' '+(locationCounts.get(place)??0)+'件'} aria-pressed={place === location} onClick={() => {setLocation(place);setSavedNotice('')}}>{place} {locationCounts.get(place)??0}</button>)}</div>}
         <button type="button" className="primary" disabled={readOnly} onClick={() => openEditor('new')}>＋ 在庫追加</button>
       </div>
       {savedNotice&&<p role="status">{savedNotice}</p>}
@@ -428,7 +428,7 @@ export function Stock({ state, commit, today, dirty, onDirtyChange, readOnly = f
         <p role="status">すべての保存場所で {lots.length} 件</p>
         <button type="button" onClick={() => {setSearch('');setSavedNotice('')}}>在庫検索をクリア</button>
       </div>}
-      <p className="muted">期限は商品表示と保存状態を確認してください。日付を過ぎた在庫は献立に割り当てません。</p>
+      <p className="muted">件数は表示対象の在庫ロット数です。期限は商品表示と保存状態を確認してください。日付を過ぎた在庫は献立に割り当てません。</p>
       <label className="check"><input type="checkbox" checked={showEmpty} onChange={(event) => setShowEmpty(event.currentTarget.checked)} /> 0 gのロットを表示</label>
       {lots.length === 0 && <p>{query ? '一致する在庫はありません。' : `${location}の在庫はありません。`}</p>}
       <ul className="clean-list">{lots.map((lot) => <li className="summary-row" key={lot.id}>
