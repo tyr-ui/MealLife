@@ -63,6 +63,9 @@ export function splitSharedState(state: State, me: HouseholdMember) {
 
 export function migrationState(local: State | undefined, me: HouseholdMember) {
   if (!local) return splitSharedState(defaultState(), me)
+  if (local.slots.some(slot => slot.preparation?.untrackedGrams !== undefined)) {
+    throw new Error('在庫不足時の調理記録が含まれるため、現在は共有データへコピーできません。元の記録は変更していません。端末内での利用とJSON保存は引き続き可能です。')
+  }
   const base = {
     ...local,
     members: local.members.map((member) => ({

@@ -328,3 +328,21 @@ it('部分調理の確認後に在庫が変わった場合は最新revisionで�
  }))).rejects.toThrow('在庫の使用量が変わりました')
  expect((await getDocFromServer(refs.shared)).data()).toEqual(before)
 })
+
+
+it('共有作成時に未対応の部分調理データを拒否し元記録と世帯の未作成状態を維持する',async()=>{
+ const owner=await readMembership(client('sample-a'),group,'sample-a')
+ const initial=defaultState()
+ initial.members[0]!.nutritionTargets={salt:{kind:'max',max:6}}
+ const planned=saveSlot(initial,{...getSlot(initial,today,'dinner'),recipeId:'natto-rice'})
+ const preview=cookingStockPreview(planned,getSlot(planned,today,'dinner'),today)!
+ const cooked=finishCooking(planned,getSlot(planned,today,'dinner'),'natto-rice',2,today,crypto.randomUUID(),at,undefined,[],14,preview.token)
+ const before=JSON.stringify(cooked),refs=cloudReferences(owner)
+ expect(getSlot(cooked,today,'dinner').preparation?.untrackedGrams).toBeDefined()
+ await expect(createCloudHousehold(owner,cooked)).rejects.toThrow('現在は共有データへコピーできません')
+ expect(JSON.stringify(cooked)).toBe(before)
+ expect((await getDocFromServer(refs.shared)).exists()).toBe(false)
+ expect((await getDocFromServer(refs.personal)).exists()).toBe(false)
+ await assertSucceeds(createCloudHousehold(owner,planned))
+ expect((await getDocFromServer(refs.shared)).exists()).toBe(true)
+})
