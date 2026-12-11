@@ -46,6 +46,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
   const [jump, setJump] = useState<'recipe-instructions' | 'meal-record' | 'daily-plan' | 'stock-expiry' | 'stock-expiry-upcoming' | 'snack-plans' | null>(null)
   const [offline, setOffline] = useState(!navigator.onLine)
   const [workerFailed, setWorkerFailed] = useState(false)
+  const [workerWaiting, setWorkerWaiting] = useState(false)
   const [stockDirty,setStockDirty]=useState(false)
   const [shoppingDirty,setShoppingDirty]=useState(false)
   const [pricingDirty,setPricingDirty]=useState(false)
@@ -60,6 +61,33 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
   const [mealPreferencesDirty,setMealPreferencesDirty]=useState(false)
   const dirtyMessage=stockDirty?'未保存の在庫入力があります。':shoppingDirty?'未保存の購入量・金額・追加購入予定、または家計簿連携入力があります。':pricingDirty?'未保存の店舗条件・販売価格・特売JSONがあります。':externalDirty?'未保存の食事入力があります。':activityDirty?'未保存の活動入力があります。':wellnessDirty?'未保存の体重・生活目標があります。':cookingDirty?'未保存の調理時間があります。':externalPlanDirty?(recipeDirty?'未保存の外部レシピの材料メモ・調理条件があります。':'未登録の外部レシピの調理条件があります。'):recipeDirty?'未保存のレシピ入力があります。':recipeReferenceDirty?'未保存のレシピの参照先があります。':householdDirty?'未保存の世帯設定があります。':mealPreferencesDirty?'未保存の食事設定があります。':''
   const allowLeavingDraft=()=>!dirtyMessage||window.confirm(dirtyMessage+'破棄して移動しますか？')
+  // Inform only. Never activate a waiting worker or reload a tab with drafts.
+  useEffect(()=>{
+    if(reviewDemo||!('serviceWorker' in navigator))return
+    let disposed=false
+    let registration:ServiceWorkerRegistration|undefined
+    let observed:ServiceWorker|null=null
+    const refresh=()=>{if(!disposed)setWorkerWaiting(Boolean(registration?.waiting))}
+    function watchInstalling(){
+      observed?.removeEventListener('statechange',refresh)
+      observed=registration?.installing??null
+      observed?.addEventListener('statechange',refresh)
+      refresh()
+    }
+    void navigator.serviceWorker.ready.then(reg=>{
+      if(disposed)return
+      registration=reg
+      reg.addEventListener('updatefound',watchInstalling)
+      watchInstalling()
+    }).catch(()=>{/* Existing offline warning handles registration failures. */})
+    navigator.serviceWorker.addEventListener('controllerchange',refresh)
+    return ()=>{
+      disposed=true
+      registration?.removeEventListener('updatefound',watchInstalling)
+      observed?.removeEventListener('statechange',refresh)
+      navigator.serviceWorker.removeEventListener('controllerchange',refresh)
+    }
+  },[reviewDemo])
   const scrollPositions=useRef<Partial<Record<Tab|'settings',number>>>({})
   const pendingScroll=useRef<number|null>(null)
   useLayoutEffect(()=>{if(pendingScroll.current!==null){window.scrollTo(0,pendingScroll.current);pendingScroll.current=null}},[screen])
@@ -165,6 +193,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
       {sharedReadOnly && <p className="notice" role="status">接続を待っています。共有データは閲覧でき、編集は接続後に行えます。</p>}
       {offline && !cloudMember && <p className="notice" role="status">オフラインです。端末内で引き続き使えます。</p>}
       {workerFailed && <p className="notice" role="status">オフライン起動の準備に失敗しました。オンラインで再読み込みしてください。</p>}
+      {workerWaiting && <p className="notice" role="status">アプリの更新が準備できました。入力・保存を終えてから、このアプリを開いている画面をすべて閉じ、オンラインで開き直してください。自動では再読み込みしません。</p>}
       <div className="feedback">
         {error && <p className="notice error" role="alert">{error}</p>}
         <div role="status">{busy ? (cloudMember ? '世帯に保存中…' : '端末に保存中…') : message && <p className="notice success">{message}{reviewDemo&&<> <button type="button" onClick={dismissSavedMessage} aria-label="保存通知を閉じる">閉じる</button></>}</p>}</div>
