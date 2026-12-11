@@ -163,7 +163,7 @@ test('HostingとGoogle認証のエミュレーターで2ブラウザが共有し
     await ownerPage.getByRole('button',{name:'閉じる',exact:true}).click()
     await ownerPage.getByRole('button',{name:'冷蔵庫',exact:true}).click()
     const stockSearch=ownerPage.getByRole('searchbox',{name:'在庫の食材名を検索'})
-    const ambient=ownerPage.getByRole('button',{name:'常温',exact:true})
+    const ambient=ownerPage.getByRole('button',{name:/^常温 \d+件$/})
     const riceEditor=ownerPage.getByRole('button',{name:'パックごはんの在庫を編集',exact:true})
     const stockAdd=ownerPage.getByRole('button',{name:/在庫追加/})
     await stockSearch.fill('パックごはん')
