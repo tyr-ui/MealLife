@@ -1,6 +1,6 @@
 import {useRef,useState,useCallback,useEffect} from 'react'
 import {App} from './App'
-import {defaultState,getSlot,saveSlot,reviewStateSchema} from '../domain/state'
+import {defaultState,getSlot,saveSlot,stateSchema} from '../domain/state'
 import {todayJst,addDays,weekStarting} from '../domain/dates'
 import {shoppingList} from '../domain/inventory'
 import {foods} from '../domain/catalog'
@@ -28,7 +28,7 @@ function seed(){
   foodId,storeId,packGrams:foods[foodId].pack,price:180+index*30-storeIndex*20,
   confirmed:true,available:true,checkedOn:day,until:addDays(day,7),source:null
  })))
- return reviewStateSchema.parse(seeded)
+ return stateSchema.parse(seeded)
 }
 export function ReviewDemo(){
  const [saved,setSaved]=useState(()=>({state:seed(),revision:0}))
@@ -43,7 +43,7 @@ export function ReviewDemo(){
    if(expectedRevision!==undefined&&expectedRevision!==current.current.revision)throw Error('別の操作でデータが更新されました。')
    const result=update(current.current.state)
    const changed=result.state!==current.current.state
-   const next={state:changed?reviewStateSchema.parse(result.state):current.current.state,revision:current.current.revision+Number(changed)}
+   const next={state:changed?stateSchema.parse(result.state):current.current.state,revision:current.current.revision+Number(changed)}
    current.current=next;setSaved(next);setMessage(result.message??'デモに保存しました。');return true
   }catch(e){(onFailure??setError)(e instanceof Error?e.message:'保存できませんでした。');return false}
  }

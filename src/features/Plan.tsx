@@ -385,7 +385,8 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, show
           const preparation = slot.preparation
           return <>
             <p id="meal-record" tabIndex={-1}><strong>調理済み</strong>{preparation.actualMinutes!==undefined&&` ／ 実際の調理時間 ${preparation.actualMinutes}分`}</p>
-            {reviewDemo&&<p className="muted">減らした登録済み在庫：{preparation.uses.length?preparation.uses.map(use=>{const lot=state.lots.find(l=>l.id===use.lotId);return (lot?foods[lot.foodId].name:'食材')+' '+use.grams+' g'}).join('、'):'なし（在庫を変更していません）'}</p>}
+            {(reviewDemo||preparation.untrackedGrams)&&<p className="muted">減らした登録済み在庫：{preparation.uses.length?preparation.uses.map(use=>{const lot=state.lots.find(l=>l.id===use.lotId);return (lot?foods[lot.foodId].name:'食材')+' '+use.grams+' g'}).join('、'):'なし（在庫を変更していません）'}</p>}
+            {preparation.untrackedGrams&&<p className="muted">未登録・不足分（在庫からは減らしていません）：{foodIds().flatMap(food=>preparation.untrackedGrams?.[food]?[foods[food].name+' '+preparation.untrackedGrams[food]+' g']:[]).join('、')}</p>}
             {cloudMember && !preparation.locked && <div className="button-row">
               <button type="button" onClick={() => {
                 if (!window.confirm('調理を確定すると在庫の自動取消ができなくなります。続けますか？')) return

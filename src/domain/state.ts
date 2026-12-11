@@ -52,18 +52,20 @@ const memberSchema = z.strictObject({
   excludedFoods: z.array(z.enum(foodIds())).max(foodIds().length),
 })
 
-function buildPreparationSchema(review=false){return z.strictObject({
+const preparationSchema=z.strictObject({
   id,
   actualMinutes: z.number().int().min(1).max(480).optional(),
   at: z.iso.datetime(),
-  uses: z.array(lotUsage).min(review?0:1).max(4000),
+  uses: z.array(lotUsage).max(4000),
+  // Explicit amounts consumed outside the registered stock; never synthesize lots.
+  untrackedGrams: z.partialRecord(z.enum(foodIds()), quantity.min(0.25)).optional(),
   people: z.partialRecord(memberId, portion),
   eatenBy: z.array(memberId).max(6),
   expected: z.array(memberId).max(6).optional(),
   locked: z.boolean().optional(),
-})}
+}).refine(p=>p.untrackedGrams!==undefined?Object.keys(p.untrackedGrams).length>0:p.uses.length>0,'在庫使用量または未登録使用量を確認してください。')
 
-function buildSlotSchema(review=false){return z.strictObject({
+export const slotSchema=z.strictObject({
   date,
   meal: z.enum(meals),
   people: z.partialRecord(memberId, attendance),
@@ -73,9 +75,8 @@ function buildSlotSchema(review=false){return z.strictObject({
   recipeId: primaryId.nullable(),
   externalPlan: externalPlanSchema.optional(),
   fixed: z.boolean(),
-  preparation: buildPreparationSchema(review).nullable(),
-}).refine(s=>s.externalPlan ? s.recipeId===s.externalPlan.id&&s.meal===s.externalPlan.meal : s.recipeId===null||!!findRecipe(s.recipeId),'外部レシピの保存内容が一致しません。')}
-export const slotSchema=buildSlotSchema()
+  preparation: preparationSchema.nullable(),
+}).refine(s=>s.externalPlan ? s.recipeId===s.externalPlan.id&&s.meal===s.externalPlan.meal : s.recipeId===null||!!findRecipe(s.recipeId),'外部レシピの保存内容が一致しません。')
 
 export const lotSchema = z.strictObject({
   id,
@@ -96,8 +97,7 @@ export const lotSchema = z.strictObject({
   at: z.iso.datetime(),
 })
 
-function buildStateSchema(reviewPartialCooking=false){
- return z.strictObject({
+export const stateSchema=z.strictObject({
   version: z.literal(1),
   members: z.array(memberSchema).min(1).max(6),
   settings: z.strictObject({
@@ -120,7 +120,7 @@ function buildStateSchema(reviewPartialCooking=false){
     favorite: z.boolean(),
     rating: z.number().int().min(1).max(5).nullable(),
   })).optional(),
-  slots: z.array(reviewPartialCooking?buildSlotSchema(true):slotSchema).max(30_000),
+  slots: z.array(slotSchema).max(30_000),
   lots: z.array(lotSchema).max(20_000),
 }).superRefine((state, context) => {
   function issue(message: string) {
@@ -206,17 +206,11 @@ function buildStateSchema(reviewPartialCooking=false){
       used[lot.foodId] = (used[lot.foodId] ?? 0) + use.grams
     }
     if (new Set(uses.map((use) => use.lotId)).size !== uses.length ||
-      foodIds().some((food) => reviewPartialCooking ? (used[food] ?? 0) > (expected[food] ?? 0) : (used[food] ?? 0) !== (expected[food] ?? 0))) {
+      foodIds().some((food) => (used[food] ?? 0)+(slot.preparation!.untrackedGrams?.[food]??0) !== (expected[food] ?? 0))) {
       issue('調理量と在庫の記録が一致しません。')
     }
   }
 })
-}
-
-// Persistent local/shared data and backups must still satisfy the full-use invariant.
-export const stateSchema=buildStateSchema()
-// In-memory, fictional review only. Do not use for local/shared storage or import.
-export const reviewStateSchema=buildStateSchema(true)
 
 export type State = z.infer<typeof stateSchema>
 export type Slot = z.infer<typeof slotSchema>

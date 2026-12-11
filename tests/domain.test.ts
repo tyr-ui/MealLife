@@ -7,7 +7,7 @@ import { findRecipe, foodIds, recipes, safetyNotes, type FoodId } from "../src/d
 import { addDays, weekStarting } from '../src/domain/dates'
 import { cookingStockPreview, finishCooking, recordPurchase, shoppingList, shoppingListText, undoCooking } from '../src/domain/inventory'
 import { nutrientAmount, nutritionWeek, totalNutrient } from '../src/domain/nutrition'
-import { defaultState, getAttendance, getSlot, portions, saveSlot, stateSchema, reviewStateSchema, type Lot, type State } from '../src/domain/state'
+import { defaultState, getAttendance, getSlot, portions, saveSlot, stateSchema, type Lot, type State } from '../src/domain/state'
 import { availableRecipes, constraints, fillWeek, plannedRecipe, propose, proposeMenu } from '../src/planner/planner'
 
 const monday = '2026-11-23'
@@ -730,10 +730,10 @@ it('別の料理の提案は比較可能な未提示候補を優先し、一巡�
   expect(()=>finishCooking(original,getSlot(original,monday,'dinner'),'natto-rice',2,monday,uuid(2),timestamp,undefined,[],15,preview.token)).toThrow('在庫の使用量が変わりました');
   const cooked=finishCooking(stocked,slot,'natto-rice',2,monday,uuid(2),timestamp,undefined,[],15,preview.token),prepared=getSlot(cooked,monday,'dinner');
   expect(prepared.preparation?.uses).toHaveLength(1);expect(prepared.preparation?.actualMinutes).toBe(15);
-  expect(stateSchema.safeParse(cooked).success).toBe(false);
-  expect(reviewStateSchema.safeParse(cooked).success).toBe(true);
+  expect(stateSchema.safeParse(cooked).success).toBe(true);
+  expect(stateSchema.safeParse(saveSlot(cooked,{...prepared,preparation:{...prepared.preparation!,untrackedGrams:undefined}})).success).toBe(false);
   const excessive=saveSlot(cooked,{...prepared,preparation:{...prepared.preparation!,uses:prepared.preparation!.uses.map(use=>({...use,grams:use.grams+10000}))}});
-  expect(reviewStateSchema.safeParse(excessive).success).toBe(false);
+  expect(stateSchema.safeParse(excessive).success).toBe(false);
   expect(cooked.lots[0]?.grams).toBe(0);
   expect(finishCooking(cooked,prepared,'natto-rice',2,monday,uuid(3),timestamp,undefined,[],15,preview.token)).toBe(cooked);
   expect(undoCooking(cooked,prepared,uuid(2)).lots).toEqual(stocked.lots);
@@ -746,8 +746,8 @@ it('別の料理の提案は比較可能な未提示候補を優先し、一巡�
   const done=finishCooking(original,slot,'natto-rice',2,monday,uuid(1),timestamp,undefined,[],12,preview.token);
   const cooked=getSlot(done,monday,'dinner');
   expect(cooked.preparation?.uses).toEqual([]);expect(done.lots).toEqual(original.lots);
-  expect(stateSchema.safeParse(done).success).toBe(false);
-  expect(reviewStateSchema.safeParse(done).success).toBe(true);
+  expect(stateSchema.safeParse(done).success).toBe(true);
+  expect(stateSchema.safeParse(saveSlot(done,{...cooked,preparation:{...cooked.preparation!,untrackedGrams:undefined}})).success).toBe(false);
   const undone=undoCooking(done,cooked,uuid(1));
   expect(undone.lots).toEqual(original.lots);expect(getSlot(undone,monday,'dinner').preparation).toBeNull();
  });

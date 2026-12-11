@@ -110,17 +110,18 @@ function cookingAllocation(state:State, gramsPerRecipe:Parameters<typeof recipeA
   const amounts = recipeAmounts(gramsPerRecipe, total)
   const uses = []
   const shortages = []
+  const untrackedGrams:Partial<Record<FoodId,number>>={}
   for (const food of foodIds()) {
     const grams = amounts[food]
     if (!grams) continue
     const allocation = allocate(pool, food, grams, today)
-    if (allocation.missing) shortages.push(`${foods[food].name} ${allocation.missing} g`)
+    if (allocation.missing){shortages.push(`${foods[food].name} ${allocation.missing} g`);untrackedGrams[food]=allocation.missing}
     uses.push(...allocation.uses)
   }
   const lotById=new Map(state.lots.map(lot=>[lot.id,lot]))
   const deductions=uses.map(use=>({ ...use, foodId:lotById.get(use.lotId)!.foodId }))
   const token=JSON.stringify({deductions,shortages,amounts})
-  return {pool,uses,shortages,deductions,token}
+  return {pool,uses,shortages,deductions,token,untrackedGrams}
 }
 
 export function cookingStockPreview(state:State,slot:Slot,today:string){
@@ -142,13 +143,13 @@ export function finishCooking(state: State, slot: Slot, expectedRecipe: string, 
       (expectedPeople && state.members.some(({ id }) => people[id] !== expectedPeople[id]))) {
     throw new Error('献立や分量が変わりました。内容を確認してください。')
   }
-  const {pool,uses,shortages,token}=cookingAllocation(state,recipe.grams,total,today)
+  const {pool,uses,shortages,token,untrackedGrams}=cookingAllocation(state,recipe.grams,total,today)
   if(confirmedPartial!==undefined&&(confirmedPartial!==token||!shortages.length))throw Error('在庫の使用量が変わりました。もう一度確認してください。')
   if (shortages.length && confirmedPartial===undefined) throw new Error(`在庫不足です（${shortages.join('、')}）。在庫を確認してください。`)
   const remaining = new Map(pool.map(({ lot, remaining }) => [lot.id, remaining]))
   const lots = state.lots.map((lot) => remaining.has(lot.id) ? { ...lot, grams: remaining.get(lot.id)! } : lot)
   const expected = membersOn(state, today).filter((member) => getAttendance(slot, member).status !== 'off').map(({ id }) => id)
-  return saveSlot({ ...state, lots }, { ...slot, preparation: { id, at, uses, people, expected, eatenBy: [], ...(actualMinutes === undefined ? {} : {actualMinutes}) } })
+  return saveSlot({ ...state, lots }, { ...slot, preparation: { id, at, uses, ...(confirmedPartial===undefined?{}:{untrackedGrams}), people, expected, eatenBy: [], ...(actualMinutes === undefined ? {} : {actualMinutes}) } })
 }
 
 export function undoCooking(state: State, slot: Slot, expectedId: string) {
