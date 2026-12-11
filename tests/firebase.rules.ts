@@ -4,6 +4,7 @@ import { collection, deleteDoc, disableNetwork, doc, enableNetwork, getDocFromSe
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
 import { cloudReferences, createCloudHousehold, readMembership, updateCloudHousehold } from '../src/data/cloud'
 import { decodePersonal, decodeShared } from '../src/data/sharedState'
+import { backupJson, loadBackup } from '../src/import/backup'
 import { cookingStockPreview, finishCooking, shoppingList, recordPurchase, undoCooking } from '../src/domain/inventory'
 import { defaultState, getSlot, saveSlot } from '../src/domain/state'
 
@@ -343,6 +344,17 @@ it('共有作成時に未対応の部分調理データを拒否し元記録と�
  expect(JSON.stringify(cooked)).toBe(before)
  expect((await getDocFromServer(refs.shared)).exists()).toBe(false)
  expect((await getDocFromServer(refs.personal)).exists()).toBe(false)
- await assertSucceeds(createCloudHousehold(owner,planned))
+ // The JSON entry uses the real export/import functions before the shared migration.
+ const backup=backupJson(cooked)
+ const restored=await loadBackup(new Blob([backup],{type:'application/json'}))
+ expect(getSlot(restored,today,'dinner').preparation?.untrackedGrams).toEqual(getSlot(cooked,today,'dinner').preparation?.untrackedGrams)
+ const restoredBefore=backupJson(restored)
+ await expect(createCloudHousehold(owner,restored)).rejects.toThrow('現在は共有データへコピーできません')
+ expect(backupJson(restored)).toBe(restoredBefore)
+ expect(backupJson(cooked)).toBe(backup)
+ expect((await getDocFromServer(refs.shared)).exists()).toBe(false)
+ expect((await getDocFromServer(refs.personal)).exists()).toBe(false)
+ const compatible=await loadBackup(new Blob([backupJson(planned)],{type:'application/json'}))
+ await assertSucceeds(createCloudHousehold(owner,compatible))
  expect((await getDocFromServer(refs.shared)).exists()).toBe(true)
 })
