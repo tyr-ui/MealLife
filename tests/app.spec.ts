@@ -689,7 +689,8 @@ test('更新待ちの通知は編集中の画面を再読み込みしない',asy
 
 
 test('架空デモは週間を開かず今日と明日の献立を確認して移動できる',async({page})=>{
- await page.setViewportSize({width:390,height:700})
+ for(const width of [320,390]){
+ await page.setViewportSize({width,height:700})
  await page.goto('/?demo=1')
  await page.getByRole('navigation').getByRole('button',{name:'献立',exact:true}).click()
  const glance=page.getByRole('region',{name:'今日と明日の献立'})
@@ -697,10 +698,14 @@ test('架空デモは週間を開かず今日と明日の献立を確認して�
  await expect(glance.getByRole('button',{name:'今日の夕食を開く'})).toContainText('納豆ごはんとトマト')
  await expect(glance.getByRole('button',{name:'明日の夕食を開く'})).toBeVisible()
  await expect(page.locator('.week-overview')).not.toHaveAttribute('open','')
+ const bounds=await page.evaluate(()=>({today:Math.round(document.querySelector('.plan-glance-row')!.getBoundingClientRect().bottom),tomorrow:Math.round(document.querySelectorAll('.plan-glance-row')[1]!.getBoundingClientRect().bottom),nav:Math.round(document.querySelector('.bottom-nav')!.getBoundingClientRect().top)}))
+ console.log('DINNER_GLANCE '+JSON.stringify({width,height:700,...bounds}))
+ expect(bounds.tomorrow).toBeLessThanOrEqual(bounds.nav)
  await glance.getByRole('button',{name:'明日の夕食を開く'}).click()
  await expect(page.getByRole('combobox',{name:'主菜・一皿料理'})).toHaveValue('tuna-rice')
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+ }
  await page.goto('/')
  await page.getByRole('navigation').getByRole('button',{name:'献立',exact:true}).click()
- await expect(glance).toHaveCount(0)
+ await expect(page.getByRole('region',{name:'今日と明日の献立'})).toHaveCount(0)
 })
