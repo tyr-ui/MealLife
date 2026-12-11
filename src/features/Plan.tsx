@@ -32,7 +32,7 @@ export function WeekNavigation({ week, shiftWeek, disabled = false }: { week: st
 }
 
 export function Home({ state, today, openPlan, openShopping, openStock, order, reviewDemo=false }: Pick<ScreenProps, 'state' | 'today'> & {
-  openPlan: (meal?: Meal, target?: 'recipe-instructions' | 'meal-record' | 'daily-plan') => void
+  openPlan: (meal?: Meal, target?: 'recipe-instructions' | 'meal-record' | 'daily-plan', day?:string) => void
   openShopping: (endingDate?:string) => void
   openStock: (target?: 'stock-expiry' | 'stock-expiry-upcoming') => void
   order?: HomeSection[]
@@ -40,6 +40,8 @@ export function Home({ state, today, openPlan, openShopping, openStock, order, r
 }) {
   const todayMeals = meals.map((meal) => getSlot(state, today, meal))
     .filter((slot) => portions(state, slot).total || portions(state, slot).reserve || Object.keys(slot.people).length)
+  const tomorrow=addDays(today,1),tomorrowDinner=getSlot(state,tomorrow,'dinner'),tomorrowPortions=portions(state,tomorrowDinner)
+  const tomorrowName=tomorrowPortions.total||tomorrowPortions.reserve?plannedRecipe(state,tomorrowDinner)?.name??(tomorrowPortions.total?'未選択':'未確定のみ'):'自宅分なし'
   const sections={
     hero:<section key="hero" className="hero home-hero">
       <p className="date-caption">{formatDay(today, true)}</p>
@@ -68,6 +70,7 @@ export function Home({ state, today, openPlan, openShopping, openStock, order, r
           </button>
         </li>
       })}</ul>
+      <button type="button" className="plan-glance-row" aria-label="明日の夕食の予定を開く" onClick={()=>openPlan('dinner','daily-plan',tomorrow)}><span>明日の夕食</span><strong>{tomorrowName}</strong></button>
     </section>,
     reminders:<HomeReminders key="reminders" state={state} today={today} openPlan={openPlan} openShopping={openShopping} openStock={openStock} />,
     notifications:<section key="notifications" className="panel home-notifications" aria-label="通知の設定">{reviewDemo?<p>通知設定はデモでは無効です。</p>:<CalendarReminders/>}</section>,
