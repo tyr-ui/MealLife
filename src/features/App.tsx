@@ -154,8 +154,8 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
     document.querySelector<HTMLElement>('#main')?.focus({ preventScroll: true })
   }
 
-  function openPlan(meal: Meal = 'dinner', target?: 'recipe-instructions' | 'meal-record' | 'daily-plan') {
-    setDate(today)
+  function openPlan(meal: Meal = 'dinner', target?: 'recipe-instructions' | 'meal-record' | 'daily-plan', day=today) {
+    setDate(day)
     setMeal(meal)
     navigate('plan',true)
     if(target)setJump(target)
@@ -175,7 +175,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
   const week = weekStarting(date)
   const shiftWeek = (delta: number) => setDate((previous) => addDays(previous, delta))
   const context = saved && { state: saved.state, commit, today, week, cloudMember }
-  const sharedReadOnly = Boolean(cloudMember && (offline || !cloudConnected))
+  const sharedReadOnly = !reviewDemo && Boolean(cloudMember && (offline || !cloudConnected))
   const cachedWeekTitle = sharedReadOnly ? (screen === 'shopping' ? '買い物リスト' : screen === 'nutrition' ? '栄養記録' : screen === 'plan' ? '献立' : null) : null
   return <>
     <header className="app-header">
@@ -187,7 +187,7 @@ function AppInterface({ controller, cloudMember, cloudConnected, logout, returnT
     </header>
     <main id="main" tabIndex={-1}>
       {reviewDemo&&<p className="notice" role="status">レビュー用デモ（架空データ・再読み込みで初期化）。本番・端末内データには接続しません。実データは入力しないでください。<span data-review-build> ／ ビルド元：{__APP_BUILD_SHA__||'開発・識別子なし'}</span></p>}
-      {cloudMember && <div className="top-row"><p>{reviewDemo?'世帯共有モードの画面試作':'世帯共有モード'}</p><button type="button" disabled={busy} onClick={()=>{if(allowLeavingDraft())logout?.()}}>{reviewDemo?'デモを終了':'ログアウト'}</button></div>}
+      {cloudMember && <div className="top-row"><p>{reviewDemo?'架空データで操作できます':'世帯共有モード'}</p><button type="button" disabled={busy} onClick={()=>{if(allowLeavingDraft())logout?.()}}>{reviewDemo?'デモを終了':'ログアウト'}</button></div>}
       {dailyCutoff&&<p className="notice">分割保存（試験版）：{dailyCutoff}以降の日常記録を操作できます。過去の記録は月別履歴から確認してください。集計・バックアップは全期間を含みません。</p>}
       {returnToBeta && <div className="top-row"><button type="button" disabled={busy} aria-describedby="shared-open-help" onClick={()=>{if(allowLeavingDraft())returnToBeta()}}>世帯共有を開く</button><p id="shared-open-help">開くだけで端末内の献立が相手に共有されることはありません。</p></div>}
       {sharedReadOnly && <p className="notice" role="status">接続を待っています。共有データは閲覧でき、編集は接続後に行えます。</p>}

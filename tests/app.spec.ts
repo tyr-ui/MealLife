@@ -716,3 +716,27 @@ test('架空デモは週間を開かず今日と明日の献立を確認して�
  await expect(page.locator('#daily-plan')).toBeFocused()
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
 })
+
+test('架空デモでは接続待ちを表示せず明日の夕食と在庫件数を確認できる',async({page,context})=>{
+ await page.setViewportSize({width:320,height:700})
+ await page.goto('/?demo=1')
+ await expect(page.getByText('架空データで操作できます',{exact:true})).toBeVisible()
+ await context.setOffline(true)
+ try{
+  await expect(page.getByText('接続を待っています。',{exact:false})).toHaveCount(0)
+  const tomorrow=page.getByRole('button',{name:'明日の夕食の予定を開く',exact:true})
+  await expect(tomorrow).toContainText('ツナときゅうりのごはん')
+  await expect(tomorrow).toBeEnabled()
+  await tomorrow.click()
+  await expect(page.getByRole('combobox',{name:'主菜・一皿料理'})).toHaveValue('tuna-rice')
+  await page.getByRole('navigation').getByRole('button',{name:'冷蔵庫',exact:true}).click()
+  const storage=page.getByRole('group',{name:'保存場所'})
+  await expect(storage.getByRole('button',{name:'冷蔵 0件',exact:true})).toHaveText('冷蔵 0')
+  await expect(storage.getByRole('button',{name:'冷凍 0件',exact:true})).toHaveText('冷凍 0')
+  const pantry=storage.getByRole('button',{name:'常温 1件',exact:true})
+  await expect(pantry).toHaveText('常温 1')
+  await pantry.click()
+  await expect(page.getByRole('button',{name:'＋ 在庫追加',exact:true})).toBeEnabled()
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+ }finally{await context.setOffline(false)}
+})

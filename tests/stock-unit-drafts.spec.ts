@@ -107,6 +107,6 @@ test('食材を選び直しても手動で決めた保存場所を保持する',
   await page.getByLabel('正味の数量（g）').fill('130')
   await page.getByRole('button', { name: '在庫を保存' }).click()
   await expect(page.getByRole('status').filter({hasText:'冷凍の在庫に保存しました'})).toBeVisible()
-  await expect(page.getByRole('button',{name:'冷凍',exact:true})).toHaveAttribute('aria-pressed','true')
+  await expect(page.getByRole('button',{name:/^冷凍 \d+件$/})).toHaveAttribute('aria-pressed','true')
   await expect(page.getByText('130 g（概算）',{exact:true})).toBeVisible()
 })

@@ -16,7 +16,7 @@ test('保存場所と検索に関係なく期限を集計し、在庫を保存�
  await page.getByLabel('在庫の食材名を検索',{exact:true}).fill('とまと')
  await expect(summary).toHaveText('期限別の内訳（1件）')
  await page.getByRole('button',{name:'在庫検索をクリア',exact:true}).click()
- await page.getByRole('button',{name:'冷凍',exact:true}).click()
+ await page.getByRole('button',{name:/^冷凍 \d+件$/}).click()
  await expect(summary).toHaveText('期限別の内訳（1件）')
  await summary.click()
  await expiry.getByRole('button',{name:'数量・期限を確認'}).click()
