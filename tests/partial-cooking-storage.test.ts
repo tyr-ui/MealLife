@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest'
-import {defaultState,getSlot,saveSlot,stateSchema,slotSchema,type State} from '../src/domain/state'
+import {defaultState,getSlot,saveSlot,stateSchema,slotSchema} from '../src/domain/state'
 import {cookingStockPreview,finishCooking,undoCooking} from '../src/domain/inventory'
 import {splitSharedState,encodeShared,decodeShared,joinShared} from '../src/data/sharedState'
 import {partitionSharedHistory,restoreSharedHistory} from '../src/data/historyPartition'
