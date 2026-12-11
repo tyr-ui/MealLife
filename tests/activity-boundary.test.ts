@@ -5,7 +5,7 @@ import {
   activityDaysSchema,
   activityTarget,
   periodTarget,
-} from '../src/domain/activity.ts';
+} from '../src/domain/activity';
 
 it('activityDaySchemaはextraKcalの0と1000を許容し、1001・負数・小数・不正kind・余分なキーを拒否する', () => {
   assert.deepEqual(activityDaySchema.parse({ date: '2026-04-01', kind: 'rest', extraKcal: 0 }), {
