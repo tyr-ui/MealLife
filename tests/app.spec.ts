@@ -664,3 +664,25 @@ test('別の料理を繰り返し提案すると未提示の料理を確認で�
  await page.getByRole('button',{name:'料理を固定',exact:true}).click();
  await expect(page.getByRole('button',{name:'別の料理を提案',exact:true})).toBeDisabled();
 });
+
+
+test('更新待ちの通知は編集中の画面を再読み込みしない',async({page})=>{
+ await page.addInitScript(()=>{
+  const worker=Object.assign(new EventTarget(),{state:'installing'})
+  const registration=Object.assign(new EventTarget(),{waiting:null as EventTarget|null,installing:worker})
+  const container=Object.assign(new EventTarget(),{ready:Promise.resolve(registration)})
+  Object.defineProperty(navigator,'serviceWorker',{configurable:true,value:container})
+  window.addEventListener('meallife-test-update',()=>{
+   registration.waiting=worker
+   worker.dispatchEvent(new Event('statechange'))
+  })
+ })
+ await page.reload()
+ await expect(page.getByRole('heading',{name:'今日の食卓'})).toBeVisible()
+ await page.getByRole('button',{name:'献立を開く'}).click()
+ await page.getByLabel('主菜・一皿料理').selectOption('natto-rice')
+ await expect(page.getByText('アプリの更新が準備できました。',{exact:false})).toHaveCount(0)
+ await page.evaluate(()=>window.dispatchEvent(new Event('meallife-test-update')))
+ await expect(page.getByText('アプリの更新が準備できました。',{exact:false})).toBeVisible()
+ await expect(page.getByLabel('主菜・一皿料理')).toHaveValue('natto-rice')
+});
