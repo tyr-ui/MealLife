@@ -710,5 +710,9 @@ test('架空デモは週間を開かず今日と明日の献立を確認して�
  }
  await page.goto('/')
  await page.getByRole('navigation').getByRole('button',{name:'献立',exact:true}).click()
- await expect(page.getByRole('region',{name:'今日と明日の献立'})).toHaveCount(0)
+ const liveGlance=page.getByRole('region',{name:'今日と明日の献立'})
+ await expect(liveGlance).toBeVisible()
+ await liveGlance.getByRole('button',{name:'明日の夕食を開く'}).click()
+ await expect(page.locator('#daily-plan')).toBeFocused()
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
 })

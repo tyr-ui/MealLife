@@ -169,14 +169,14 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, show
   }
 
   return <>
-    <header className="screen-title"><h1>献立</h1>{!reviewDemo&&<p>自宅で食べる人と、料理を決める</p>}</header>
-    {reviewDemo&&<section className="panel plan-glance" aria-label="今日と明日の献立">
+    <header className="screen-title"><h1>献立</h1></header>
+    <section className="panel plan-glance" aria-label="今日と明日の献立">
       <h2>今日と明日の夕食</h2>
       {[today,addDays(today,1)].map((day,index)=>{
         const item=getSlot(state,day,'dinner'),p=portions(state,item),label=index===0?'今日':'明日'
         return <button type="button" className="plan-glance-row" key={day} onClick={()=>{if(selectSlot(day,'dinner'))document.getElementById('daily-plan')?.focus()}} aria-label={label+'の夕食を開く'}><span>{label} {formatDay(day)}</span><strong>{p.total||p.reserve?plannedRecipe(state,item)?.name??(p.total?'未選択':'未確定のみ'):'自宅分なし'}</strong></button>
       })}
-    </section>}
+    </section>
     <section className="panel">
       {showWeekControls && <WeekNavigation week={week} shiftWeek={delta=>selectSlot(addDays(date,delta),meal)} />}
       {showWeekControls&&date!==today&&<button type="button" onClick={()=>selectSlot(today,meal)}>今日に戻る</button>}
