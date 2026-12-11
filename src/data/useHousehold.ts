@@ -29,9 +29,14 @@ export function useHousehold() {
     void openLocal().then((db) => {
       if (disposed) return db.close()
       database.current = db
-      if (typeof BroadcastChannel !== 'undefined') {
-        channel.current = new BroadcastChannel('meallife-local')
-        channel.current.onmessage = refresh
+      try {
+        if (typeof BroadcastChannel !== 'undefined') {
+          channel.current = new BroadcastChannel('meallife-local')
+          channel.current.onmessage = refresh
+        }
+      } catch {
+        // Notifications can be unavailable even when IndexedDB is usable.
+        // Initial loading and focus-based refresh do not need a channel.
       }
       window.addEventListener('focus', refresh)
       refresh()
