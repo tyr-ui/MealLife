@@ -4,7 +4,7 @@ import { collection, deleteDoc, disableNetwork, doc, enableNetwork, getDocFromSe
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
 import { cloudReferences, createCloudHousehold, readMembership, updateCloudHousehold } from '../src/data/cloud'
 import { decodePersonal, decodeShared } from '../src/data/sharedState'
-import { finishCooking, shoppingList, recordPurchase } from '../src/domain/inventory'
+import { cookingStockPreview, finishCooking, shoppingList, recordPurchase, undoCooking } from '../src/domain/inventory'
 import { defaultState, getSlot, saveSlot } from '../src/domain/state'
 
 const group = 'sample-test-household'
@@ -264,3 +264,63 @@ it('本番Rulesは管理者・相手を含む全クライアントから試験�
  await assertSucceeds(updateCloudHousehold(owner,{shared:1,personal:0},state=>({state:saveSlot(state,{...getSlot(state,today,'dinner'),recipeId:'natto-rice'})})))
  expect(getSlot(decodeShared((await getDocFromServer(cloudReferences(partner).shared)).data()),today,'dinner').recipeId).toBe('natto-rice')
 },90_000)
+
+it.each([true,false])('部分調理の共有保存と競合・取消・本人データの分離（登録在庫あり=%s）',async(withRice)=>{
+ const owner=await readMembership(client('sample-a'),group,'sample-a'),partner=await readMembership(client('sample-b'),group,'sample-b')
+ const initial=defaultState()
+ initial.members[0]!.nutritionTargets={salt:{kind:'max',max:6}}
+ let planned=saveSlot(initial,{...getSlot(initial,today,'dinner'),recipeId:'natto-rice'})
+ if(withRice){
+  const rice=shoppingList(planned,today,today).find(item=>item.foodId==='rice')!
+  planned=recordPurchase(planned,today,today,'rice',rice.grams,crypto.randomUUID(),at,rice.needed)
+ }
+ await createCloudHousehold(owner,planned)
+ const refs=cloudReferences(owner),partnerRefs=cloudReferences(partner)
+ const start=(await getDocFromServer(refs.shared)).data()!,privateBefore=(await getDocFromServer(refs.personal)).data()
+ const state=decodeShared(start),preview=cookingStockPreview(state,getSlot(state,today,'dinner'),today)!
+ expect(preview.shortages.length).toBeGreaterThan(0)
+ expect(preview.deductions.length>0).toBe(withRice)
+ const cook=(session:typeof owner,personal:number,shared=1)=>updateCloudHousehold(session,{shared,personal},latest=>({
+  state:finishCooking(latest,getSlot(latest,today,'dinner'),'natto-rice',2,today,crypto.randomUUID(),at,undefined,[],14,preview.token)
+ }))
+ const results=await Promise.allSettled([cook(owner,1),cook(partner,0)])
+ expect(results.filter(r=>r.status==='fulfilled')).toHaveLength(1)
+ const saved=(await getDocFromServer(partnerRefs.shared)).data()!,cooked=decodeShared(saved),slot=getSlot(cooked,today,'dinner')
+ expect(saved.revision).toBe(2)
+ expect(slot.preparation?.actualMinutes).toBe(14)
+ expect(Object.keys(slot.preparation?.untrackedGrams??{}).length).toBeGreaterThan(0)
+ expect(cooked.lots.map(l=>l.grams)).toEqual(withRice?[0]:[])
+ expect(slot.preparation?.uses.length>0).toBe(withRice)
+ // A stale tab must not overwrite the new record. The current client can retry safely.
+ await expect(updateCloudHousehold(owner,{shared:1,personal:1},()=>({state:defaultState()}))).rejects.toThrow('別の端末で更新')
+ await cook(partner,0,2)
+ expect((await getDocFromServer(refs.shared)).data()).toEqual(saved)
+ expect((await getDocFromServer(refs.personal)).data()).toEqual(privateBefore)
+ expect((await getDocFromServer(partnerRefs.personal)).exists()).toBe(false)
+ await assertFails(getDocFromServer(doc(partner.db,refs.personal.path)))
+ const undo=(session:typeof owner,personal:number)=>updateCloudHousehold(session,{shared:2,personal},latest=>({
+  state:undoCooking(latest,getSlot(latest,today,'dinner'),slot.preparation!.id)
+ }))
+ const cancelled=await Promise.allSettled([undo(owner,1),undo(partner,0)])
+ expect(cancelled.filter(r=>r.status==='fulfilled')).toHaveLength(1)
+ const final=(await getDocFromServer(refs.shared)).data()!
+ expect(final.revision).toBe(3)
+ const restored=decodeShared(final)
+ expect(restored.lots).toEqual(state.lots)
+ expect(getSlot(restored,today,'dinner').preparation).toBeNull()
+ expect((await getDocFromServer(refs.personal)).data()).toEqual(privateBefore)
+})
+
+it('部分調理の確認後に在庫が変わった場合は最新revisionでも古い確認を拒否する',async()=>{
+ const owner=await readMembership(client('sample-a'),group,'sample-a'),partner=await readMembership(client('sample-b'),group,'sample-b')
+ const planned=saveSlot(defaultState(),{...getSlot(defaultState(),today,'dinner'),recipeId:'natto-rice'})
+ await createCloudHousehold(owner,planned)
+ const refs=cloudReferences(owner),start=decodeShared((await getDocFromServer(refs.shared)).data())
+ const preview=cookingStockPreview(start,getSlot(start,today,'dinner'),today)!
+ await updateCloudHousehold(partner,{shared:1,personal:0},latest=>({state:recordPurchase(latest,today,today,'rice',100,crypto.randomUUID(),at)}))
+ const before=(await getDocFromServer(refs.shared)).data()
+ await expect(updateCloudHousehold(owner,{shared:2,personal:0},latest=>({
+  state:finishCooking(latest,getSlot(latest,today,'dinner'),'natto-rice',2,today,crypto.randomUUID(),at,undefined,[],14,preview.token)
+ }))).rejects.toThrow('在庫の使用量が変わりました')
+ expect((await getDocFromServer(refs.shared)).data()).toEqual(before)
+})
