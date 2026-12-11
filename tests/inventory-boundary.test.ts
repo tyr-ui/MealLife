@@ -5,7 +5,7 @@ import {
   shoppingListText,
   validPurchasedGrams,
   validPurchaseSpent,
-} from '../src/domain/inventory.ts'
+} from '../src/domain/inventory'
 
 it('validPurchasedGrams: 0.25g刻みと上下限の境界を判定する', () => {
   assert.equal(validPurchasedGrams(0.25), true)
