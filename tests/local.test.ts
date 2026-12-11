@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { expect, it } from 'vitest'
 import { openLocal, readLocal, updateLocal } from '../src/data/local'
-import { finishCooking, recordPurchase, shoppingList } from '../src/domain/inventory'
+import { cookingStockPreview, finishCooking, recordPurchase, shoppingList, undoCooking } from '../src/domain/inventory'
 import { defaultState, getSlot, saveSlot } from '../src/domain/state'
 import { loadBackup } from '../src/import/backup'
 
@@ -55,4 +55,25 @@ it('参照先に実行可能なスキームや認証情報、SVG画像を含むJ
     const data = { ...defaultState(), recipeLinks: [{ id: crypto.randomUUID(), title: 'サンプル', ...invalid }] }
     await expect(loadBackup(new Blob([JSON.stringify(data)]))).rejects.toThrow('無効')
   }
+})
+
+it('部分調理の端末内トランザクションは同時実行でも一度だけ減算し、取消後に復元する',async()=>{
+ const first=await openLocal('partial-cook-test'),second=await openLocal('partial-cook-test')
+ const day='2026-11-23',at=day+'T10:00:00.000Z'
+ try{
+  const seed=await updateLocal(first,state=>{
+   const planned=saveSlot(state,{...getSlot(state,day,'dinner'),recipeId:'natto-rice'})
+   const rice=shoppingList(planned,day,day).find(row=>row.foodId==='rice')!
+   return {state:recordPurchase(planned,day,day,'rice',rice.grams,crypto.randomUUID(),at)}
+  })
+  const preview=cookingStockPreview(seed.state,getSlot(seed.state,day,'dinner'),day)!
+  const results=await Promise.all([first,second].map(db=>updateLocal(db,state=>({state:finishCooking(state,getSlot(state,day,'dinner'),'natto-rice',2,day,crypto.randomUUID(),at,undefined,[],14,preview.token)}))))
+  expect(results.map(r=>r.revision)).toEqual([2,2])
+  const saved=await readLocal(second),slot=getSlot(saved.state,day,'dinner')
+  expect(slot.preparation?.untrackedGrams).toBeDefined()
+  expect(saved.state.lots[0]?.grams).toBe(0)
+  await expect(updateLocal(first,()=>({state:defaultState()}),1)).rejects.toThrow('更新されました')
+  await updateLocal(second,state=>({state:undoCooking(state,getSlot(state,day,'dinner'),slot.preparation!.id)}))
+  expect((await readLocal(first)).state.lots).toEqual(seed.state.lots)
+ }finally{first.close();second.close()}
 })

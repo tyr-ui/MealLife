@@ -88,7 +88,9 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, show
   onCookingDraftChange: (dirty: boolean) => void
 }) {
   const slot = getSlot(state, date, meal)
-  const partialStock=reviewDemo?cookingStockPreview(state,slot,today):null
+  // Shared clients must not write the new record shape until their rollout is verified.
+  const partialEnabled=reviewDemo||!cloudMember
+  const partialStock=partialEnabled?cookingStockPreview(state,slot,today):null
   const recipe = resolveSlotRecipe(slot)
   const candidates = availableRecipes(state, slot)
   const menu = recipe && combineMenu(recipe, slot.componentIds)
@@ -362,7 +364,7 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, show
               })
             }} />来客全員に食事制限を確認し、この料理の材料・調理条件を確認した</label>}
         {!slot.preparation && date === today && !reasons.length && (!slot.guests || slot.guestsApprovedFor === recipe.id) && <CookingCompletion key={date+meal+recipe.id+(slot.componentIds??[]).join(',')+total}
-          partial={partialStock?.shortages.length?{token:partialStock.token,shortages:partialStock.shortages,deductions:partialStock.deductions.map(use=>foods[use.foodId].name+' '+use.grams+' g')}:undefined}
+          reviewDemo={reviewDemo} shared={Boolean(cloudMember)} partial={partialStock?.shortages.length?{token:partialStock.token,shortages:partialStock.shortages,deductions:partialStock.deductions.map(use=>foods[use.foodId].name+' '+use.grams+' g')}:undefined}
           onDraftChange={onCookingDraftChange} onComplete={async (minutes,confirmedPartial) => {
             let validationIssue = '', saveFailure = ''
             const saved = await commit((latest) => {
@@ -371,8 +373,8 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, show
               if (current.preparation) return { state: latest, message: 'この食事はすでに調理済みです。在庫は変更していません。' }
               try {
                 return {
-                  state: finishCooking(latest, current, recipe.id, total, today, crypto.randomUUID(), new Date().toISOString(), people, slot.componentIds, minutes,reviewDemo?confirmedPartial:undefined),
-                  message: confirmedPartial&&reviewDemo?'調理済みとして記録しました。未登録・不足分は減らしていません。':'調理済みとして記録しました。',
+                  state: finishCooking(latest, current, recipe.id, total, today, crypto.randomUUID(), new Date().toISOString(), people, slot.componentIds, minutes,partialEnabled?confirmedPartial:undefined),
+                  message: confirmedPartial&&partialEnabled?'調理済みとして記録しました。未登録・不足分は減らしていません。':'調理済みとして記録しました。',
                 }
               } catch (error) {
                 if (error instanceof Error) validationIssue = error.message

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { validCookingMinutes } from '../planner/cookingTime'
 
 type PartialStock={token:string;shortages:string[];deductions:string[]}
-export function CookingCompletion({onComplete,onDraftChange,partial}:{onComplete:(minutes?:number,confirmedPartial?:string)=>Promise<string>;onDraftChange:(dirty:boolean)=>void;partial?:PartialStock}){
+export function CookingCompletion({onComplete,onDraftChange,partial,reviewDemo=false,shared=false}:{onComplete:(minutes?:number,confirmedPartial?:string)=>Promise<string>;onDraftChange:(dirty:boolean)=>void;partial?:PartialStock;reviewDemo?:boolean;shared?:boolean}){
  const [raw,setRaw]=useState('')
  const [badInput,setBadInput]=useState(false)
  const [saveIssue,setSaveIssue]=useState('')
@@ -36,11 +36,12 @@ export function CookingCompletion({onComplete,onDraftChange,partial}:{onComplete
    setSaveIssue('')
    onDraftChange(field.validity.badInput||Boolean(field.value.trim()))
   }} onChange={event=>setRaw(event.currentTarget.value)}/></label>
-  <p className="muted">献立全体の下ごしらえから完成まで。長い中断を除いた時間の目安で構いません。世帯内で共有されます。</p>
+  <p className="muted">献立全体の下ごしらえから完成まで。長い中断を除いた時間の目安で構いません。{shared?'世帯内で共有されます。':'この端末に保存されます。'}</p>
   {!valid&&<p role="alert">1〜480分の整数で入力してください。</p>}
   <button type="button" className="primary" disabled={!valid||saving} aria-busy={saving} onClick={()=>void save()}>調理完了・在庫を減らす</button>
   {partial&&<details className="panel">
-   <summary>不足がある場合の調理完了（デモ試作）</summary>
+   <summary>{reviewDemo?'不足がある場合の調理完了（デモ試作）':'不足がある場合の調理完了'}</summary>
+   {!reviewDemo&&<p className="muted">端末内モードの記録です。古いアプリではこの記録を読み込めないため、別タブで古い画面を開いている場合は再読み込みしてください。</p>}
    <p>登録済みの在庫から減らす量：{partial.deductions.length?partial.deductions.join('、'):'なし（在庫を変更しない）'}</p>
    <p>不足・未登録：{partial.shortages.join('、')}</p>
    <p className="muted">実際に調理した場合だけ記録してください。不足分を購入済み・在庫ありとは扱いません。取り消すと実際に減らした登録在庫だけを戻します。</p>
