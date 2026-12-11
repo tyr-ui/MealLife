@@ -5,9 +5,9 @@ import { stockGrams } from '../src/domain/units'
 import { targetDeviation, targetsSchema } from '../src/domain/targets'
 import { findRecipe, foodIds, recipes, safetyNotes, type FoodId } from "../src/domain/catalog"
 import { addDays, weekStarting } from '../src/domain/dates'
-import { finishCooking, recordPurchase, shoppingList, shoppingListText, undoCooking } from '../src/domain/inventory'
+import { cookingStockPreview, finishCooking, recordPurchase, shoppingList, shoppingListText, undoCooking } from '../src/domain/inventory'
 import { nutrientAmount, nutritionWeek, totalNutrient } from '../src/domain/nutrition'
-import { defaultState, getAttendance, getSlot, portions, saveSlot, stateSchema, type Lot, type State } from '../src/domain/state'
+import { defaultState, getAttendance, getSlot, portions, saveSlot, stateSchema, reviewStateSchema, type Lot, type State } from '../src/domain/state'
 import { availableRecipes, constraints, fillWeek, plannedRecipe, propose, proposeMenu } from '../src/planner/planner'
 
 const monday = '2026-11-23'
@@ -720,3 +720,44 @@ it('別の料理の提案は比較可能な未提示候補を優先し、一巡�
  expect(constraints(state,slot,restricted!)).toEqual([])
  expect(propose({...state,settings:{...state.settings,weekdayMinutes:1,tools:[]}},slot,false,monday,all)).toBeUndefined()
 })
+
+ it('明示確認した部分使用は既存の記録形式で保存し、実減算分だけ戻す',()=>{
+  const original=dinner();const item=shoppingList(original,monday,monday).find(row=>row.foodId==='rice')!;
+  const stocked=recordPurchase(original,monday,monday,'rice',item.grams,uuid(1),timestamp);
+  const slot=getSlot(stocked,monday,'dinner'),preview=cookingStockPreview(stocked,slot,monday)!;
+  expect(preview.shortages.length).toBeGreaterThan(0);expect(preview.deductions.length).toBeGreaterThan(0);
+  expect(()=>finishCooking(stocked,slot,'natto-rice',2,monday,uuid(2),timestamp)).toThrow('在庫不足');
+  expect(()=>finishCooking(original,getSlot(original,monday,'dinner'),'natto-rice',2,monday,uuid(2),timestamp,undefined,[],15,preview.token)).toThrow('在庫の使用量が変わりました');
+  const cooked=finishCooking(stocked,slot,'natto-rice',2,monday,uuid(2),timestamp,undefined,[],15,preview.token),prepared=getSlot(cooked,monday,'dinner');
+  expect(prepared.preparation?.uses).toHaveLength(1);expect(prepared.preparation?.actualMinutes).toBe(15);
+  expect(stateSchema.safeParse(cooked).success).toBe(false);
+  expect(reviewStateSchema.safeParse(cooked).success).toBe(true);
+  const excessive=saveSlot(cooked,{...prepared,preparation:{...prepared.preparation!,uses:prepared.preparation!.uses.map(use=>({...use,grams:use.grams+10000}))}});
+  expect(reviewStateSchema.safeParse(excessive).success).toBe(false);
+  expect(cooked.lots[0]?.grams).toBe(0);
+  expect(finishCooking(cooked,prepared,'natto-rice',2,monday,uuid(3),timestamp,undefined,[],15,preview.token)).toBe(cooked);
+  expect(undoCooking(cooked,prepared,uuid(2)).lots).toEqual(stocked.lots);
+ });
+
+ it('在庫ゼロは明示確認後にデモだけで記録でき、取消しても在庫を作らない',()=>{
+  const original=dinner(),slot=getSlot(original,monday,'dinner'),preview=cookingStockPreview(original,slot,monday)!;
+  expect(preview.deductions).toEqual([]);expect(preview.shortages.length).toBeGreaterThan(0);
+  expect(()=>finishCooking(original,slot,'natto-rice',2,monday,uuid(1),timestamp)).toThrow('在庫不足');
+  const done=finishCooking(original,slot,'natto-rice',2,monday,uuid(1),timestamp,undefined,[],12,preview.token);
+  const cooked=getSlot(done,monday,'dinner');
+  expect(cooked.preparation?.uses).toEqual([]);expect(done.lots).toEqual(original.lots);
+  expect(stateSchema.safeParse(done).success).toBe(false);
+  expect(reviewStateSchema.safeParse(done).success).toBe(true);
+  const undone=undoCooking(done,cooked,uuid(1));
+  expect(undone.lots).toEqual(original.lots);expect(getSlot(undone,monday,'dinner').preparation).toBeNull();
+ });
+ it('使用した在庫がない・数量補正済みなら取消は失敗し記録を維持する',()=>{
+  const original=dinner(),item=shoppingList(original,monday,monday).find(row=>row.foodId==='rice')!;
+  const stocked=recordPurchase(original,monday,monday,'rice',item.grams,uuid(1),timestamp);
+  const slot=getSlot(stocked,monday,'dinner'),preview=cookingStockPreview(stocked,slot,monday)!;
+  const cooked=finishCooking(stocked,slot,'natto-rice',2,monday,uuid(2),timestamp,undefined,[],15,preview.token);
+  const prepared=getSlot(cooked,monday,'dinner');
+  expect(()=>undoCooking({...cooked,lots:[]},prepared,uuid(2))).toThrow('在庫が確認できません');
+  expect(()=>undoCooking({...cooked,lots:cooked.lots.map(lot=>({...lot,countId:uuid(8)}))},prepared,uuid(2))).toThrow('在庫量が補正');
+  expect(prepared.preparation).not.toBeNull();
+ });

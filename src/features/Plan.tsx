@@ -2,7 +2,7 @@ import {useRef} from 'react'
 import {homeSections,normalizeOrder,type HomeSection} from './layoutPreferences'
 import { categoryLabels, combineMenu, componentCategories, findRecipe, foodIds, foods, foodSafetyReference, menuParts, meals, mealLabels, recipes, safetyNotes, type Meal, type Recipe } from '../domain/catalog'
 import { addDays, formatDay, weekDates } from '../domain/dates'
-import { finishCooking, shoppingList, undoCooking } from '../domain/inventory'
+import { cookingStockPreview, finishCooking, shoppingList, undoCooking } from '../domain/inventory'
 import { getAttendance, getSlot, membersOn, portions, recipeAmounts, saveSlot, statusLabels, statuses, type Slot, type State } from '../domain/state'
 import { availableRecipes, constraints, fillWeek, plannedRecipe, propose, proposeMenu } from '../planner/planner'
 import { RecipeLibrary } from './RecipeLibrary'
@@ -75,7 +75,8 @@ export function Home({ state, today, openPlan, openShopping, openStock, order, r
   return <>{normalizeOrder(order,Object.keys(homeSections) as HomeSection[]).map(key=>sections[key])}{reviewDemo&&<ReviewAIConsult state={state} today={today}/>}</>
 }
 
-export function Plan({ state, commit, today, week, cloudMember, date, meal, showWeekControls, selectSlot, openShopping, onRecipeDraftChange, onRecipeReferenceDraftChange, onExternalPlanDraftChange, onCookingDraftChange }: ScreenProps & {
+export function Plan({ state, commit, today, week, cloudMember, date, meal, showWeekControls, selectSlot, openShopping, onRecipeDraftChange, onRecipeReferenceDraftChange, onExternalPlanDraftChange, onCookingDraftChange, reviewDemo=false }: ScreenProps & {
+  reviewDemo?:boolean
   date: string
   meal: Meal
   selectSlot: (date: string, meal: Meal) => boolean
@@ -87,6 +88,7 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, show
   onCookingDraftChange: (dirty: boolean) => void
 }) {
   const slot = getSlot(state, date, meal)
+  const partialStock=reviewDemo?cookingStockPreview(state,slot,today):null
   const recipe = resolveSlotRecipe(slot)
   const candidates = availableRecipes(state, slot)
   const menu = recipe && combineMenu(recipe, slot.componentIds)
@@ -360,7 +362,8 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, show
               })
             }} />来客全員に食事制限を確認し、この料理の材料・調理条件を確認した</label>}
         {!slot.preparation && date === today && !reasons.length && (!slot.guests || slot.guestsApprovedFor === recipe.id) && <CookingCompletion key={date+meal+recipe.id+(slot.componentIds??[]).join(',')+total}
-          onDraftChange={onCookingDraftChange} onComplete={async minutes => {
+          partial={partialStock?.shortages.length?{token:partialStock.token,shortages:partialStock.shortages,deductions:partialStock.deductions.map(use=>foods[use.foodId].name+' '+use.grams+' g')}:undefined}
+          onDraftChange={onCookingDraftChange} onComplete={async (minutes,confirmedPartial) => {
             let validationIssue = '', saveFailure = ''
             const saved = await commit((latest) => {
               validationIssue = ''
@@ -368,8 +371,8 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, show
               if (current.preparation) return { state: latest, message: 'この食事はすでに調理済みです。在庫は変更していません。' }
               try {
                 return {
-                  state: finishCooking(latest, current, recipe.id, total, today, crypto.randomUUID(), new Date().toISOString(), people, slot.componentIds, minutes),
-                  message: '調理済みとして記録しました。',
+                  state: finishCooking(latest, current, recipe.id, total, today, crypto.randomUUID(), new Date().toISOString(), people, slot.componentIds, minutes,reviewDemo?confirmedPartial:undefined),
+                  message: confirmedPartial&&reviewDemo?'調理済みとして記録しました。未登録・不足分は減らしていません。':'調理済みとして記録しました。',
                 }
               } catch (error) {
                 if (error instanceof Error) validationIssue = error.message
@@ -382,6 +385,7 @@ export function Plan({ state, commit, today, week, cloudMember, date, meal, show
           const preparation = slot.preparation
           return <>
             <p id="meal-record" tabIndex={-1}><strong>調理済み</strong>{preparation.actualMinutes!==undefined&&` ／ 実際の調理時間 ${preparation.actualMinutes}分`}</p>
+            {reviewDemo&&<p className="muted">減らした登録済み在庫：{preparation.uses.length?preparation.uses.map(use=>{const lot=state.lots.find(l=>l.id===use.lotId);return (lot?foods[lot.foodId].name:'食材')+' '+use.grams+' g'}).join('、'):'なし（在庫を変更していません）'}</p>}
             {cloudMember && !preparation.locked && <div className="button-row">
               <button type="button" onClick={() => {
                 if (!window.confirm('調理を確定すると在庫の自動取消ができなくなります。続けますか？')) return

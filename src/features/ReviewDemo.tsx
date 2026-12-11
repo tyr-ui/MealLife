@@ -1,6 +1,6 @@
 import {useRef,useState,useCallback,useEffect} from 'react'
 import {App} from './App'
-import {defaultState,getSlot,saveSlot,stateSchema} from '../domain/state'
+import {defaultState,getSlot,saveSlot,reviewStateSchema} from '../domain/state'
 import {todayJst,addDays,weekStarting} from '../domain/dates'
 import {shoppingList} from '../domain/inventory'
 import {foods} from '../domain/catalog'
@@ -11,6 +11,7 @@ function seed(){
  const day=todayJst(),state=defaultState()
  state.members=state.members.map((member,i)=>({...member,name:'架空メンバー'+(i+1),sharingReady:true}))
  state.lots=[{id:'00000000-0000-4000-8000-000000000001',foodId:'rice',grams:450,measured:true,location:'常温',expiry:{kind:'目安',date:addDays(day,10)},opened:null,source:'manual',at:new Date().toISOString()}]
+ if(new URLSearchParams(location.search).get('stock')==='empty')state.lots=[]
  const first=saveSlot(state,{...getSlot(state,day,'dinner'),recipeId:'natto-rice',fixed:true})
  const seeded=saveSlot(first,{...getSlot(first,addDays(day,1),'dinner'),recipeId:'tuna-rice',fixed:true})
  // Fictional quotes only, generated from the same shortfall calculation as the shopping screen.
@@ -27,7 +28,7 @@ function seed(){
   foodId,storeId,packGrams:foods[foodId].pack,price:180+index*30-storeIndex*20,
   confirmed:true,available:true,checkedOn:day,until:addDays(day,7),source:null
  })))
- return stateSchema.parse(seeded)
+ return reviewStateSchema.parse(seeded)
 }
 export function ReviewDemo(){
  const [saved,setSaved]=useState(()=>({state:seed(),revision:0}))
@@ -42,7 +43,7 @@ export function ReviewDemo(){
    if(expectedRevision!==undefined&&expectedRevision!==current.current.revision)throw Error('別の操作でデータが更新されました。')
    const result=update(current.current.state)
    const changed=result.state!==current.current.state
-   const next={state:changed?stateSchema.parse(result.state):current.current.state,revision:current.current.revision+Number(changed)}
+   const next={state:changed?reviewStateSchema.parse(result.state):current.current.state,revision:current.current.revision+Number(changed)}
    current.current=next;setSaved(next);setMessage(result.message??'デモに保存しました。');return true
   }catch(e){(onFailure??setError)(e instanceof Error?e.message:'保存できませんでした。');return false}
  }
