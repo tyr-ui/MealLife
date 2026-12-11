@@ -318,7 +318,10 @@ it('部分調理の確認後に在庫が変わった場合は最新revisionで�
  await createCloudHousehold(owner,planned)
  const refs=cloudReferences(owner),start=decodeShared((await getDocFromServer(refs.shared)).data())
  const preview=cookingStockPreview(start,getSlot(start,today,'dinner'),today)!
- await updateCloudHousehold(partner,{shared:1,personal:0},latest=>({state:recordPurchase(latest,today,today,'rice',100,crypto.randomUUID(),at)}))
+ await updateCloudHousehold(partner,{shared:1,personal:0},latest=>{
+  const rice=shoppingList(latest,today,today).find(item=>item.foodId==='rice')!
+  return {state:recordPurchase(latest,today,today,'rice',rice.grams,crypto.randomUUID(),at,rice.needed)}
+ })
  const before=(await getDocFromServer(refs.shared)).data()
  await expect(updateCloudHousehold(owner,{shared:2,personal:0},latest=>({
   state:finishCooking(latest,getSlot(latest,today,'dinner'),'natto-rice',2,today,crypto.randomUUID(),at,undefined,[],14,preview.token)
