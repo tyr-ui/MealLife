@@ -1,5 +1,5 @@
-export function todayJst() {
-  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format()
+export function todayJst(now = new Date()) {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(now)
 }
 
 export function addDays(date: string, delta: number) {
