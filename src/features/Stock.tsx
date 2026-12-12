@@ -401,14 +401,14 @@ export function Stock({ state, commit, today, dirty, onDirtyChange, readOnly = f
   const firstUpcoming=forecast.find(({lot})=>lot.expiry!.date>today)?.lot.id
   const atRisk=forecast.filter(r=>!r.passed&&(r.left===null||r.left>0))
   return <>
-    <header className="screen-title"><h1>冷蔵庫</h1><p>食材を保存場所とロットで管理</p></header>
-    <section className="panel">
-      <div className="top-row">
+    <header className="screen-title stock-title"><h1>冷蔵庫</h1><p>食材を保存場所とロットで管理</p></header>
+    <section className="panel stock-list-panel">
+      <div className="top-row stock-location-row">
         {!query && <div className="segmented" role="group" aria-label="保存場所">{locations.map((place) =>
           <button type="button" key={place} aria-label={place+' '+(locationCounts.get(place)??0)+'件'} aria-pressed={place === location} onClick={() => {setLocation(place);setSavedNotice('')}}>{place} {locationCounts.get(place)??0}</button>)}</div>}
-        <button type="button" className="primary" disabled={readOnly} onClick={() => openEditor('new')}>＋ 在庫追加</button>
       </div>
-      {lots.length === 0 && <><p>{query ? '一致する在庫はありません。' : `${location}の在庫はありません。`}</p>{!query&&locations.some(place=>place!==location&&(locationCounts.get(place)??0)>0)&&<div className="button-row" role="group" aria-label="在庫のある保存場所">{locations.filter(place=>place!==location&&(locationCounts.get(place)??0)>0).map(place=><button type="button" key={place} onClick={()=>{setLocation(place);setSavedNotice('')}}>{place}に{locationCounts.get(place)}件あります ›</button>)}</div>}</>}
+      {lots.length === 0 && <div className="stock-empty-state"><p>{query ? '一致する在庫はありません。' : `${location}の在庫はありません。`}</p>{!query&&locations.some(place=>place!==location&&(locationCounts.get(place)??0)>0)&&<div className="button-row" role="group" aria-label="在庫のある保存場所">{locations.filter(place=>place!==location&&(locationCounts.get(place)??0)>0).map(place=><button type="button" key={place} onClick={()=>{setLocation(place);setSavedNotice('')}}>{place}に{locationCounts.get(place)}件あります ›</button>)}</div>}</div>}
+      <button type="button" className="primary" disabled={readOnly} onClick={() => openEditor('new')}>＋ 在庫追加</button>
       {savedNotice&&<p role="status">{savedNotice}</p>}
       <label>在庫の食材名を検索<input type="search" value={search} placeholder="すべての保存場所から探す"
         onChange={(event) => {setSearch(event.currentTarget.value);setSavedNotice('')}} /></label>
