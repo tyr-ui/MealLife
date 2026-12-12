@@ -369,9 +369,26 @@ export function Stock({ state, commit, today, dirty, onDirtyChange, readOnly = f
       else setQuickIssue({id:lot.id,message:failure||'現在の数量と同期状態を確認して再試行してください。'})
     }finally{quickLock.current=false;setQuickSaving(false)}
   }
-  function openEditor(next:'new'|Lot, place?:typeof locations[number]) {
+  const addButton=useRef<HTMLButtonElement>(null)
+  const saveResult=useRef<HTMLParagraphElement>(null)
+  const editButtons=useRef(new Map<string,HTMLButtonElement>())
+  const editorOrigin=useRef<HTMLButtonElement|null>(null)
+  const returnTarget=useRef<{kind:'cancel'}|{kind:'saved';id:string}|null>(null)
+  useLayoutEffect(()=>{
+    if(edit||!returnTarget.current)return
+    const request=returnTarget.current
+    returnTarget.current=null
+    const target=request.kind==='saved'
+      ? editButtons.current.get(request.id)??saveResult.current
+      : editorOrigin.current
+    const visibleTarget=target?.isConnected&&target.getClientRects().length?target:addButton.current
+    visibleTarget?.scrollIntoView({block:'center'})
+    visibleTarget?.focus({preventScroll:true})
+  },[edit])
+  function openEditor(next:'new'|Lot, trigger:HTMLButtonElement, place?:typeof locations[number]) {
     if(readOnly||quickLock.current||edit===next || (typeof edit==='object'&&edit&&typeof next==='object'&&edit.id===next.id))return
     if(dirty&&!window.confirm('未保存の在庫入力があります。破棄して編集対象を変更しますか？'))return
+    editorOrigin.current=trigger
     onDirtyChange(false);if(place)setLocation(place);setEdit(next)
   }
   function closeEditor(){onDirtyChange(false);setEdit(null)}
@@ -381,9 +398,14 @@ export function Stock({ state, commit, today, dirty, onDirtyChange, readOnly = f
     if(hiddenByQuery)setSearch('')
     if(!query||hiddenByQuery)setLocation(lot.location)
     setSavedNotice(`${foods[lot.foodId].name}を${lot.location}の在庫に保存しました。${lot.grams===0&&!showEmpty?'0 gのため通常の一覧には表示されません。':''}`)
+    returnTarget.current={kind:'saved',id:lot.id}
     closeEditor()
   }
-  function cancelEditor(){if(!dirty||window.confirm('未保存の在庫入力があります。破棄して閉じますか？'))closeEditor()}
+  function cancelEditor(){
+    if(dirty&&!window.confirm('未保存の在庫入力があります。破棄して閉じますか？'))return
+    returnTarget.current={kind:'cancel'}
+    closeEditor()
+  }
   const editPanel=useRef<HTMLElement>(null)
   useEffect(()=>{if(edit){editPanel.current?.scrollIntoView({block:'start'});editPanel.current?.focus({preventScroll:true})}},[edit])
   const query = useMemo(()=>search.normalize('NFKC').replace(/[\s・]/g, ''),[search])
@@ -408,8 +430,8 @@ export function Stock({ state, commit, today, dirty, onDirtyChange, readOnly = f
           <button type="button" key={place} aria-label={place+' '+(locationCounts.get(place)??0)+'件'} aria-pressed={place === location} onClick={() => {setLocation(place);setSavedNotice('')}}>{place} {locationCounts.get(place)??0}</button>)}</div>}
       </div>
       {lots.length === 0 && <div className="stock-empty-state"><p>{query ? '一致する在庫はありません。' : `${location}の在庫はありません。`}</p>{!query&&locations.some(place=>place!==location&&(locationCounts.get(place)??0)>0)&&<div className="button-row" role="group" aria-label="在庫のある保存場所">{locations.filter(place=>place!==location&&(locationCounts.get(place)??0)>0).map(place=><button type="button" key={place} onClick={()=>{setLocation(place);setSavedNotice('')}}>{place}に{locationCounts.get(place)}件あります ›</button>)}</div>}</div>}
-      <button type="button" className="primary" disabled={readOnly} onClick={() => openEditor('new')}>＋ 在庫追加</button>
-      {savedNotice&&<p role="status">{savedNotice}</p>}
+      <button type="button" className="primary" disabled={readOnly} ref={addButton} onClick={event => openEditor('new',event.currentTarget)}>＋ 在庫追加</button>
+      {savedNotice&&<p ref={saveResult} tabIndex={-1} role="status">{savedNotice}</p>}
       <label>在庫の食材名を検索<input type="search" value={search} placeholder="すべての保存場所から探す"
         onChange={(event) => {setSearch(event.currentTarget.value);setSavedNotice('')}} /></label>
       {query && <div className="button-row">
@@ -444,7 +466,10 @@ export function Stock({ state, commit, today, dirty, onDirtyChange, readOnly = f
           {lot.expiry && lot.expiry.date < today && <p className="notice">表示日を経過</p>}
           {lot.expiry?.date === today && <p className="notice">表示日は今日</p>}
         </div>
-        <button type="button" disabled={readOnly} onClick={() => openEditor(lot)} aria-label={foods[lot.foodId].name + 'の在庫を編集'}>編集</button>
+        <button type="button" disabled={readOnly} ref={button=>{
+          if(button)editButtons.current.set(lot.id,button)
+          else editButtons.current.delete(lot.id)
+        }} onClick={event => openEditor(lot,event.currentTarget)} aria-label={foods[lot.foodId].name + 'の在庫を編集'}>編集</button>
       </li>)}</ul>
     </section>
     <section className="panel">
@@ -456,7 +481,7 @@ export function Stock({ state, commit, today, dirty, onDirtyChange, readOnly = f
       <ul className="clean-list">{forecast.map(({lot,left,assigned,passed})=><li className="summary-row" key={lot.id} id={lot.id===firstUpcoming?'stock-expiry-upcoming':undefined} tabIndex={lot.id===firstUpcoming?-1:undefined}>
         <div><strong>{foods[lot.foodId].name}</strong><p>{lot.location} ／ {lot.expiry!.kind} {formatDay(lot.expiry!.date)}</p>
         {passed?<p className="notice">表示日経過・献立割当対象外</p>:left===null?<p>数量不明・要確認</p>:<p>予定割当 {assigned} g ／ 期限までの残り見込み {left} g{left===0?'（予定上は使い切り）':''}</p>}
-        </div><button type="button" disabled={readOnly} onClick={()=>openEditor(lot,lot.location)}>数量・期限を確認</button>
+        </div><button type="button" disabled={readOnly} onClick={event=>openEditor(lot,event.currentTarget,lot.location)}>数量・期限を確認</button>
       </li>)}</ul></details>
       <p className="muted">期限が近い食材は献立の「冷蔵庫・食材から料理を探す」で優先表示できます。消費期限を過ぎた食品の使用は勧めません。</p>
     </section>
