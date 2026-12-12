@@ -1,0 +1,57 @@
+import { expect, test } from '@playwright/test'
+
+test('週切替で対象外になるメンバーの未保存活動・体重入力を保護する',async({page})=>{
+  await page.clock.setFixedTime(new Date('2026-11-23T10:00:00Z'))
+  await page.goto('/')
+  await page.getByRole('button',{name:'設定',exact:true}).click()
+  await page.getByRole('combobox',{name:'人数',exact:true}).selectOption('1')
+  await page.getByRole('button',{name:'世帯設定を保存',exact:true}).click()
+  await expect(page.getByText('保存しました。',{exact:true})).toBeVisible()
+
+  await page.getByRole('button',{name:'栄養',exact:true}).click()
+  const member=page.getByRole('combobox',{name:'メンバー',exact:true})
+  const primary=await member.inputValue()
+  await expect(member.locator('option')).toHaveCount(1)
+  await page.getByRole('button',{name:'前の週',exact:true}).click()
+  await member.selectOption({label:'メンバー2'})
+  const secondary=await member.inputValue()
+  const activity=page.getByRole('combobox',{name:'活動区分',exact:true})
+  const amount=page.getByLabel('測定体重（kg）',{exact:true})
+  await activity.selectOption('training')
+  await amount.fill('65.2')
+
+  const prompts:string[]=[]
+  let accept=false
+  page.on('dialog',async dialog=>{
+    prompts.push(dialog.message())
+    if(accept)await dialog.accept()
+    else await dialog.dismiss()
+  })
+  const next=page.getByRole('button',{name:'次の週',exact:true})
+  await next.click()
+  expect(prompts).toHaveLength(1)
+  expect(prompts[0]).toContain('活動')
+  expect(prompts[0]).toContain('体重')
+  await expect(member).toHaveValue(secondary)
+  await expect(activity).toHaveValue('training')
+  await expect(amount).toHaveValue('65.2')
+
+  accept=true
+  await next.click()
+  await expect(member).toHaveValue(primary)
+  await expect(activity).toHaveValue('usual')
+  await expect(amount).toHaveValue('')
+  await page.getByRole('button',{name:'前の週',exact:true}).click()
+  expect(prompts).toHaveLength(2)
+  await expect(member).toHaveValue(secondary)
+  await expect(activity).toHaveValue('usual')
+  await expect(amount).toHaveValue('')
+  await member.selectOption(primary)
+  await activity.selectOption('active')
+  await amount.fill('63.5')
+  await next.click()
+  expect(prompts).toHaveLength(2)
+  await expect(member).toHaveValue(primary)
+  await expect(activity).toHaveValue('active')
+  await expect(amount).toHaveValue('63.5')
+})
