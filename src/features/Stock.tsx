@@ -430,7 +430,7 @@ export function Stock({ state, commit, today, dirty, onDirtyChange, readOnly = f
       </div>}
       <p className="muted">件数は表示対象の在庫ロット数です。期限は商品表示と保存状態を確認してください。日付を過ぎた在庫は献立に割り当てません。</p>
       <label className="check"><input type="checkbox" checked={showEmpty} onChange={(event) => setShowEmpty(event.currentTarget.checked)} /> 0 gのロットを表示</label>
-      {lots.length === 0 && <p>{query ? '一致する在庫はありません。' : `${location}の在庫はありません。`}</p>}
+      {lots.length === 0 && <><p>{query ? '一致する在庫はありません。' : `${location}の在庫はありません。`}</p>{!query&&locations.some(place=>place!==location&&(locationCounts.get(place)??0)>0)&&<div className="button-row" role="group" aria-label="在庫のある保存場所">{locations.filter(place=>place!==location&&(locationCounts.get(place)??0)>0).map(place=><button type="button" key={place} onClick={()=>{setLocation(place);setSavedNotice('')}}>{place}に{locationCounts.get(place)}件あります ›</button>)}</div>}</>}
       <ul className="clean-list">{lots.map((lot) => <li className="summary-row" key={lot.id}>
         <div>
           <strong>{foods[lot.foodId].name}</strong>
