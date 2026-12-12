@@ -176,3 +176,31 @@ test('補食の保存後に通知が失敗しても記録済みと分かり、�
  await page.getByRole('button',{name:'栄養',exact:true}).click()
  await expect(page.locator('article').filter({hasText:'ごはん（在庫から）'})).toHaveCount(1)
 })
+
+test('栄養の週切替を取り消すと補食の下書きが残り、切替を承認すると消える', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.goto('/')
+  await page.getByRole('button', { name: '栄養', exact: true }).click()
+  const summary = page.getByText('在庫から食べた補食を記録', { exact: true })
+  const food = page.getByLabel('補食の食材')
+  const grams = page.getByLabel('実際に食べた可食部（g）')
+  const previous = page.getByRole('button', { name: '前の週', exact: true })
+  await summary.click()
+  await food.selectOption('banana')
+  await grams.fill('50')
+  const prompts: string[] = []
+  let discard = false
+  page.on('dialog', async dialog => { prompts.push(dialog.message()); await (discard ? dialog.accept() : dialog.dismiss()) })
+  await previous.click()
+  expect(prompts).toEqual([expect.stringContaining('破棄して週を切り替えますか')])
+  await expect(food).toHaveValue('banana')
+  await expect(grams).toHaveValue('50')
+  discard = true
+  await previous.click()
+  if (!await grams.isVisible()) await summary.click()
+  await expect(food).toHaveValue('')
+  await expect(grams).toHaveValue('')
+  expect(prompts).toHaveLength(2)
+  await page.getByRole('button', { name: '次の週', exact: true }).click()
+  expect(prompts).toHaveLength(2)
+})
