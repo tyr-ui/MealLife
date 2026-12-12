@@ -17,7 +17,11 @@ import { snackPlanTotal } from '../domain/snackNutrition'
 function formatTotal(total: {value:number|null;missing:number}, key:Nutrient) {
   const {value,missing}=total
   if(value===null)return 'データなし'
-  return new Intl.NumberFormat('ja-JP',{maximumFractionDigits:2}).format(value)+' '+nutrientLabels[key][1]+(missing?'（一部）':'')
+  // Presentation only: retain full precision for totals, targets and alerts.
+  const digits=key==='kcal'?0:['protein','fat','carb'].includes(key)?1:2
+  const unit=nutrientLabels[key][1],minimum=10**(-digits)
+  const text=value>0&&value<minimum/2?minimum+' '+unit+'未満':new Intl.NumberFormat('ja-JP',{maximumFractionDigits:digits}).format(value)+' '+unit
+  return text+(missing?'（一部）':'')
 }
 export function Nutrition({ state, week, today, cloudMember, commit, shiftWeek, showWeekControls, externalDirty, onExternalDirtyChange, activityDirty, onActivityDirtyChange, wellnessDirty, onWellnessDirtyChange }: ScreenProps & { shiftWeek: (days: number) => void; showWeekControls:boolean; externalDirty:boolean; onExternalDirtyChange:(dirty:boolean)=>void; activityDirty:boolean; onActivityDirtyChange:(dirty:boolean)=>void; wellnessDirty:boolean; onWellnessDirtyChange:(dirty:boolean)=>void }) {
   const [person, setPerson] = useState('')
