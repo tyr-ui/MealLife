@@ -25,6 +25,7 @@ function formatTotal(total: {value:number|null;missing:number}, key:Nutrient) {
 }
 export function Nutrition({ state, week, today, cloudMember, commit, shiftWeek, showWeekControls, externalDirty, onExternalDirtyChange, activityDirty, onActivityDirtyChange, wellnessDirty, onWellnessDirtyChange }: ScreenProps & { shiftWeek: (days: number) => void; showWeekControls:boolean; externalDirty:boolean; onExternalDirtyChange:(dirty:boolean)=>void; activityDirty:boolean; onActivityDirtyChange:(dirty:boolean)=>void; wellnessDirty:boolean; onWellnessDirtyChange:(dirty:boolean)=>void }) {
   const [person, setPerson] = useState('')
+  const [snackDraftReset, setSnackDraftReset] = useState(0)
   const dirtyDrafts = useRef({ external: false, snack: false })
   const markExternalDraft = useCallback((dirty: boolean) => {
     dirtyDrafts.current.external = dirty
@@ -70,7 +71,11 @@ export function Nutrition({ state, week, today, cloudMember, commit, shiftWeek, 
     <header className="screen-title"><h1>栄養</h1><p>メンバーごとの週間記録</p></header>
     <section className="panel">
       {showWeekControls && <WeekNavigation week={week} shiftWeek={delta=>{
-        if(dirtyDrafts.current.external&&!window.confirm('未保存の外食・間食入力があります。破棄して週を切り替えますか？'))return
+        if((dirtyDrafts.current.external||dirtyDrafts.current.snack)&&!window.confirm('未保存の外食・間食入力があります。破棄して週を切り替えますか？'))return
+        if(dirtyDrafts.current.snack){
+          markSnackDraft(false)
+          setSnackDraftReset(reset=>reset+1)
+        }
         markExternalDraft(false)
         shiftWeek(delta)
       }} />}
@@ -95,7 +100,7 @@ export function Nutrition({ state, week, today, cloudMember, commit, shiftWeek, 
         </tr>)}</tbody>
       </table></div>
       <p className="muted">「一部」は欠損や微量値を除いて算出した合計です。記録合計には記録した自宅の料理と外食・間食が含まれます。外食・間食の記録件数は上の食事カバー率とは別に表示します。未入力は0ではありません。</p>
-      <StockSnack key={'stock-snack-'+member.id} state={state} member={member} today={today} commit={commit} onDraftChange={markSnackDraft} />
+      <StockSnack key={'stock-snack-'+member.id+':'+snackDraftReset} state={state} member={member} today={today} commit={commit} onDraftChange={markSnackDraft} />
       <ExternalMeals key={member.id+':'+week} member={member} today={today} week={week} commit={commit} onDraftChange={markExternalDraft} />
       <Activity key={'activity-'+member.id} member={member} today={today} week={week} commit={commit} onDraftChange={onActivityDirtyChange}/>
       <WellnessSettings key={'wellness-'+member.id} member={member} today={today} commit={commit} onDraftChange={onWellnessDirtyChange}/>
