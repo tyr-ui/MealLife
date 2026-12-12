@@ -23,6 +23,13 @@ function formatTotal(total: {value:number|null;missing:number}, key:Nutrient) {
   const text=value>0&&value<minimum/2?minimum+' '+unit+'未満':new Intl.NumberFormat('ja-JP',{maximumFractionDigits:digits}).format(value)+' '+unit
   return text+(missing?'（一部）':'')
 }
+function nutritionMembers(state:ScreenProps['state'],week:string,cloudMember:ScreenProps['cloudMember']) {
+  const period = [week, addDays(week, 6), ...(state.settings.roster ?? []).map(({ from }) => from)
+    .filter((from) => from >= week && from <= addDays(week, 6))]
+  return state.members.filter((member) => cloudMember ? member.id === cloudMember :
+    (period.some((day) => membersOn(state, day).includes(member)) ||
+    state.slots.some((slot) => slot.date >= week && slot.date <= addDays(week, 6) && slot.preparation?.expected?.includes(member.id))))
+}
 export function Nutrition({ state, week, today, cloudMember, commit, shiftWeek, showWeekControls, externalDirty, onExternalDirtyChange, activityDirty, onActivityDirtyChange, wellnessDirty, onWellnessDirtyChange }: ScreenProps & { shiftWeek: (days: number) => void; showWeekControls:boolean; externalDirty:boolean; onExternalDirtyChange:(dirty:boolean)=>void; activityDirty:boolean; onActivityDirtyChange:(dirty:boolean)=>void; wellnessDirty:boolean; onWellnessDirtyChange:(dirty:boolean)=>void }) {
   const [person, setPerson] = useState('')
   const [snackDraftReset, setSnackDraftReset] = useState(0)
@@ -35,11 +42,7 @@ export function Nutrition({ state, week, today, cloudMember, commit, shiftWeek, 
     dirtyDrafts.current.snack = dirty
     onExternalDirtyChange(dirty || dirtyDrafts.current.external)
   }, [onExternalDirtyChange])
-  const period = [week, addDays(week, 6), ...(state.settings.roster ?? []).map(({ from }) => from)
-    .filter((from) => from >= week && from <= addDays(week, 6))]
-  const members = state.members.filter((member) => cloudMember ? member.id === cloudMember :
-    (period.some((day) => membersOn(state, day).includes(member)) ||
-    state.slots.some((slot) => slot.date >= week && slot.date <= addDays(week, 6) && slot.preparation?.expected?.includes(member.id))))
+  const members = nutritionMembers(state,week,cloudMember)
   const member = members.find((item) => item.id === person) ?? members[0]!
   const { summary, focus, dailyRows, weeklyRows } = useMemo(() => {
     const summary = nutritionWeek(state, week, today, member)
@@ -71,12 +74,25 @@ export function Nutrition({ state, week, today, cloudMember, commit, shiftWeek, 
     <header className="screen-title"><h1>栄養</h1><p>メンバーごとの週間記録</p></header>
     <section className="panel">
       {showWeekControls && <WeekNavigation week={week} shiftWeek={delta=>{
-        if((dirtyDrafts.current.external||dirtyDrafts.current.snack)&&!window.confirm('未保存の外食・間食入力があります。破棄して週を切り替えますか？'))return
+        const nextMembers=nutritionMembers(state,addDays(week,delta),cloudMember)
+        const nextMember=nextMembers.find(item=>item.id===person)??nextMembers[0]
+        const changesMember=nextMember?.id!==member.id
+        const lostDrafts=[
+          dirtyDrafts.current.external&&'外食・間食入力',
+          dirtyDrafts.current.snack&&'在庫からの補食入力',
+          changesMember&&activityDirty&&'活動入力',
+          changesMember&&wellnessDirty&&'体重・生活目標の入力',
+        ].filter(Boolean)
+        if(lostDrafts.length&&!window.confirm('未保存の'+lostDrafts.join('、')+'があります。'+(changesMember?'週を変えると表示メンバーが変わります。':'')+'破棄して週を切り替えますか？'))return
         if(dirtyDrafts.current.snack){
           markSnackDraft(false)
           setSnackDraftReset(reset=>reset+1)
         }
         markExternalDraft(false)
+        if(changesMember){
+          onActivityDirtyChange(false)
+          onWellnessDirtyChange(false)
+        }
         shiftWeek(delta)
       }} />}
       <label>メンバー<select aria-label="メンバー" value={member.id} onChange={(event) => {const next=event.currentTarget.value;if(next===member.id)return;if((externalDirty||activityDirty||wellnessDirty)&&!window.confirm((wellnessDirty?'未保存の体重・生活目標があります。':externalDirty?'未保存の食事入力があります。':'未保存の活動入力があります。')+'破棄してメンバーを切り替えますか？')){event.currentTarget.value=member.id;return}dirtyDrafts.current={external:false,snack:false};onExternalDirtyChange(false);onActivityDirtyChange(false);onWellnessDirtyChange(false);setPerson(next)}}>
