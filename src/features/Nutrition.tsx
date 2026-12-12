@@ -18,7 +18,7 @@ function formatTotal(total: {value:number|null;missing:number}, key:Nutrient) {
   const {value,missing}=total
   if(value===null)return 'データなし'
   // Presentation only: retain full precision for totals, targets and alerts.
-  const digits=key==='kcal'?0:['protein','fat','carb'].includes(key)?1:2
+  const digits=key==='kcal'?0:1
   const unit=nutrientLabels[key][1],minimum=10**(-digits)
   const text=value>0&&value<minimum/2?minimum+' '+unit+'未満':new Intl.NumberFormat('ja-JP',{maximumFractionDigits:digits}).format(value)+' '+unit
   return text+(missing?'（一部）':'')
