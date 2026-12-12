@@ -5,7 +5,7 @@ test('空の保存場所から在庫のある場所を直接開ける',async({pa
  const places=page.getByRole('group',{name:'保存場所'})
  await places.getByRole('button',{name:'冷蔵 0件',exact:true}).click()
  const shortcut=page.getByRole('group',{name:'在庫のある保存場所'}).getByRole('button',{name:'常温に1件あります ›',exact:true})
- await expect(shortcut).toBeVisible();await shortcut.click()
+ await expect(shortcut).toBeVisible();await expect(shortcut).toBeInViewport();await shortcut.click()
  await expect(places.getByRole('button',{name:'常温 1件',exact:true})).toHaveAttribute('aria-pressed','true')
  await expect(shortcut).toHaveCount(0)
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)

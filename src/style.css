@@ -205,3 +205,10 @@ label:has(> input[type="checkbox"]) { min-height: 44px; }
 .plan-glance-row{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:.5rem;text-align:left;min-height:44px;padding:.35rem .5rem;width:100%;overflow-wrap:anywhere}
 .plan-glance-row span{font-size:.75rem;line-height:1.35}
 .plan-glance-row strong{font-size:.86rem;line-height:1.35}
+
+/* Keep the location switch and empty-state action together before secondary controls. */
+.stock-location-row .segmented{width:100%;margin-bottom:.25rem}
+.stock-empty-state p{margin:.25rem 0}
+.stock-empty-state .button-row{margin:.25rem 0 .55rem}
+.stock-list-panel>label{margin-top:.65rem}
+@media(max-width:420px){.stock-title{margin-block:.2rem .5rem}.stock-location-row .segmented>button{flex:1 1 0;min-width:0;padding-inline:.25rem}.stock-list-panel{padding:.65rem}}

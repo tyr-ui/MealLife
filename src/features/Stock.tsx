@@ -401,26 +401,14 @@ export function Stock({ state, commit, today, dirty, onDirtyChange, readOnly = f
   const firstUpcoming=forecast.find(({lot})=>lot.expiry!.date>today)?.lot.id
   const atRisk=forecast.filter(r=>!r.passed&&(r.left===null||r.left>0))
   return <>
-    <header className="screen-title"><h1>冷蔵庫</h1><p>食材を保存場所とロットで管理</p></header>
-    <section className="panel">
-      <h2>期限と使い切りの確認</h2>
-      <p>今後7日以内に表示期限を迎え、予定後も残る可能性：{atRisk.length} ロット ／ 表示日経過：{forecast.filter(r=>r.passed).length} ロット</p>
-      <p className="muted">全保存場所を対象に、登録済みの未調理献立・追加購入予定へ期限順に割り当てた試算です。実際の在庫は変更しません。期限未登録の食材は対象外です。開封・保存状態によっては表示日より前でも食べられない場合があります。</p>
-      {forecast.length===0&&<p>この期間に表示期限のある残存在庫はありません。</p>}
-      <details id="stock-expiry"><summary>期限別の内訳（{forecast.length}件）</summary>
-      <ul className="clean-list">{forecast.map(({lot,left,assigned,passed})=><li className="summary-row" key={lot.id} id={lot.id===firstUpcoming?'stock-expiry-upcoming':undefined} tabIndex={lot.id===firstUpcoming?-1:undefined}>
-        <div><strong>{foods[lot.foodId].name}</strong><p>{lot.location} ／ {lot.expiry!.kind} {formatDay(lot.expiry!.date)}</p>
-        {passed?<p className="notice">表示日経過・献立割当対象外</p>:left===null?<p>数量不明・要確認</p>:<p>予定割当 {assigned} g ／ 期限までの残り見込み {left} g{left===0?'（予定上は使い切り）':''}</p>}
-        </div><button type="button" disabled={readOnly} onClick={()=>openEditor(lot,lot.location)}>数量・期限を確認</button>
-      </li>)}</ul></details>
-      <p className="muted">期限が近い食材は献立の「冷蔵庫・食材から料理を探す」で優先表示できます。消費期限を過ぎた食品の使用は勧めません。</p>
-    </section>
-    <section className="panel">
-      <div className="top-row">
+    <header className="screen-title stock-title"><h1>冷蔵庫</h1><p>食材を保存場所とロットで管理</p></header>
+    <section className="panel stock-list-panel">
+      <div className="top-row stock-location-row">
         {!query && <div className="segmented" role="group" aria-label="保存場所">{locations.map((place) =>
           <button type="button" key={place} aria-label={place+' '+(locationCounts.get(place)??0)+'件'} aria-pressed={place === location} onClick={() => {setLocation(place);setSavedNotice('')}}>{place} {locationCounts.get(place)??0}</button>)}</div>}
-        <button type="button" className="primary" disabled={readOnly} onClick={() => openEditor('new')}>＋ 在庫追加</button>
       </div>
+      {lots.length === 0 && <div className="stock-empty-state"><p>{query ? '一致する在庫はありません。' : `${location}の在庫はありません。`}</p>{!query&&locations.some(place=>place!==location&&(locationCounts.get(place)??0)>0)&&<div className="button-row" role="group" aria-label="在庫のある保存場所">{locations.filter(place=>place!==location&&(locationCounts.get(place)??0)>0).map(place=><button type="button" key={place} onClick={()=>{setLocation(place);setSavedNotice('')}}>{place}に{locationCounts.get(place)}件あります ›</button>)}</div>}</div>}
+      <button type="button" className="primary" disabled={readOnly} onClick={() => openEditor('new')}>＋ 在庫追加</button>
       {savedNotice&&<p role="status">{savedNotice}</p>}
       <label>在庫の食材名を検索<input type="search" value={search} placeholder="すべての保存場所から探す"
         onChange={(event) => {setSearch(event.currentTarget.value);setSavedNotice('')}} /></label>
@@ -430,7 +418,6 @@ export function Stock({ state, commit, today, dirty, onDirtyChange, readOnly = f
       </div>}
       <p className="muted">件数は表示対象の在庫ロット数です。期限は商品表示と保存状態を確認してください。日付を過ぎた在庫は献立に割り当てません。</p>
       <label className="check"><input type="checkbox" checked={showEmpty} onChange={(event) => setShowEmpty(event.currentTarget.checked)} /> 0 gのロットを表示</label>
-      {lots.length === 0 && <><p>{query ? '一致する在庫はありません。' : `${location}の在庫はありません。`}</p>{!query&&locations.some(place=>place!==location&&(locationCounts.get(place)??0)>0)&&<div className="button-row" role="group" aria-label="在庫のある保存場所">{locations.filter(place=>place!==location&&(locationCounts.get(place)??0)>0).map(place=><button type="button" key={place} onClick={()=>{setLocation(place);setSavedNotice('')}}>{place}に{locationCounts.get(place)}件あります ›</button>)}</div>}</>}
       <ul className="clean-list">{lots.map((lot) => <li className="summary-row" key={lot.id}>
         <div>
           <strong>{foods[lot.foodId].name}</strong>
@@ -459,6 +446,19 @@ export function Stock({ state, commit, today, dirty, onDirtyChange, readOnly = f
         </div>
         <button type="button" disabled={readOnly} onClick={() => openEditor(lot)} aria-label={foods[lot.foodId].name + 'の在庫を編集'}>編集</button>
       </li>)}</ul>
+    </section>
+    <section className="panel">
+      <h2>期限と使い切りの確認</h2>
+      <p>今後7日以内に表示期限を迎え、予定後も残る可能性：{atRisk.length} ロット ／ 表示日経過：{forecast.filter(r=>r.passed).length} ロット</p>
+      <p className="muted">全保存場所を対象に、登録済みの未調理献立・追加購入予定へ期限順に割り当てた試算です。実際の在庫は変更しません。期限未登録の食材は対象外です。開封・保存状態によっては表示日より前でも食べられない場合があります。</p>
+      {forecast.length===0&&<p>この期間に表示期限のある残存在庫はありません。</p>}
+      <details id="stock-expiry"><summary>期限別の内訳（{forecast.length}件）</summary>
+      <ul className="clean-list">{forecast.map(({lot,left,assigned,passed})=><li className="summary-row" key={lot.id} id={lot.id===firstUpcoming?'stock-expiry-upcoming':undefined} tabIndex={lot.id===firstUpcoming?-1:undefined}>
+        <div><strong>{foods[lot.foodId].name}</strong><p>{lot.location} ／ {lot.expiry!.kind} {formatDay(lot.expiry!.date)}</p>
+        {passed?<p className="notice">表示日経過・献立割当対象外</p>:left===null?<p>数量不明・要確認</p>:<p>予定割当 {assigned} g ／ 期限までの残り見込み {left} g{left===0?'（予定上は使い切り）':''}</p>}
+        </div><button type="button" disabled={readOnly} onClick={()=>openEditor(lot,lot.location)}>数量・期限を確認</button>
+      </li>)}</ul></details>
+      <p className="muted">期限が近い食材は献立の「冷蔵庫・食材から料理を探す」で優先表示できます。消費期限を過ぎた食品の使用は勧めません。</p>
     </section>
     {edit && <section className="panel" ref={editPanel} tabIndex={-1}>
       <h2>{edit === 'new' ? '在庫を追加' : '在庫を編集'}</h2>
