@@ -200,7 +200,7 @@ function ActualPurchase({item,missing,week,today,commit,onDraftChange,onRetain}:
   </>
 }
 
-function LotForm({ initial, packs, commit, done, cancel, dirty, stale, onDirtyChange }: { initial?: Lot; stale:boolean; packs: ScreenProps['state']['settings']['packs']; commit: ScreenProps['commit']; done: (lot:Lot) => void; cancel: () => void; dirty: boolean; onDirtyChange: (dirty:boolean)=>void }) {
+function LotForm({ initial, packs, commit, done, cancel, dirty, stale, readOnly, onDirtyChange }: { initial?: Lot; stale:boolean; readOnly:boolean; packs: ScreenProps['state']['settings']['packs']; commit: ScreenProps['commit']; done: (lot:Lot) => void; cancel: () => void; dirty: boolean; onDirtyChange: (dirty:boolean)=>void }) {
   const [issue, setIssue] = useState('')
   const [foodId, setFood] = useState(initial?.foodId ?? 'rice')
   const [foodSearch,setFoodSearch]=useState('')
@@ -217,7 +217,7 @@ function LotForm({ initial, packs, commit, done, cancel, dirty, stale, onDirtyCh
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if(stale)return
+    if(readOnly||stale)return
     setIssue('')
     const fields = new FormData(event.currentTarget)
     const rawGrams = String(fields.get('grams') ?? '').trim()
@@ -264,6 +264,7 @@ function LotForm({ initial, packs, commit, done, cancel, dirty, stale, onDirtyCh
 
   return <form className="stacked-form" onChangeCapture={event=>{if(!(event.target instanceof HTMLInputElement&&event.target.name==='foodSearch'))onDirtyChange(true)}} onSubmit={(event) => void save(event)}>
     {dirty&&<p className="muted" role="status">未保存の在庫入力があります。</p>}
+    <fieldset className="stacked-form stock-editor-controls" disabled={readOnly}>
     {!initial&&<>
       <label>追加する食材を検索<input type="search" name="foodSearch" value={foodSearch} placeholder="例：とうふ、たまご"
         onChange={event=>setFoodSearch(event.currentTarget.value)}
@@ -322,9 +323,10 @@ function LotForm({ initial, packs, commit, done, cancel, dirty, stale, onDirtyCh
       <label>期限<input type="date" name="expiry" defaultValue={initial?.expiry?.date} /></label>
     </div>
     <label>開封日<input type="date" name="opened" defaultValue={initial?.opened ?? ''} /></label>
+    </fieldset>
     {issue && <p role="alert">{issue}</p>}
     <div className="button-row">
-      <button type="submit" className="primary" disabled={stale}>在庫を保存</button>
+      <button type="submit" className="primary" disabled={readOnly||stale}>在庫を保存</button>
       <button type="button" onClick={cancel}>閉じる</button>
     </div>
   </form>
@@ -369,6 +371,7 @@ export function Stock({ state, commit, today, dirty, onDirtyChange, readOnly = f
       else setQuickIssue({id:lot.id,message:failure||'現在の数量と同期状態を確認して再試行してください。'})
     }finally{quickLock.current=false;setQuickSaving(false)}
   }
+  const stockTitle=useRef<HTMLHeadingElement>(null)
   const addButton=useRef<HTMLButtonElement>(null)
   const saveResult=useRef<HTMLParagraphElement>(null)
   const editButtons=useRef(new Map<string,HTMLButtonElement>())
@@ -381,7 +384,8 @@ export function Stock({ state, commit, today, dirty, onDirtyChange, readOnly = f
     const target=request.kind==='saved'
       ? editButtons.current.get(request.id)??saveResult.current
       : editorOrigin.current
-    const visibleTarget=target?.isConnected&&target.getClientRects().length?target:addButton.current
+    const visibleTarget=target?.isConnected&&target.getClientRects().length&&!target.matches(':disabled')
+      ? target : addButton.current?.disabled ? stockTitle.current : addButton.current
     visibleTarget?.scrollIntoView({block:'center'})
     visibleTarget?.focus({preventScroll:true})
   },[edit])
@@ -423,7 +427,7 @@ export function Stock({ state, commit, today, dirty, onDirtyChange, readOnly = f
   const firstUpcoming=forecast.find(({lot})=>lot.expiry!.date>today)?.lot.id
   const atRisk=forecast.filter(r=>!r.passed&&(r.left===null||r.left>0))
   return <>
-    <header className="screen-title stock-title"><h1>冷蔵庫</h1><p>食材を保存場所とロットで管理</p></header>
+    <header className="screen-title stock-title"><h1 ref={stockTitle} tabIndex={-1}>冷蔵庫</h1><p>食材を保存場所とロットで管理</p></header>
     <section className="panel stock-list-panel">
       <div className="top-row stock-location-row">
         {!query && <div className="segmented" role="group" aria-label="保存場所">{locations.map((place) =>
@@ -487,13 +491,11 @@ export function Stock({ state, commit, today, dirty, onDirtyChange, readOnly = f
     </section>
     {edit && <section className="panel" ref={editPanel} tabIndex={-1}>
       <h2>{edit === 'new' ? '在庫を追加' : '在庫を編集'}</h2>
-      {readOnly&&<p role="status">接続が回復するまで在庫は保存できません。編集中の内容は保持しています。</p>}
-      <fieldset className="stock-editor-controls" disabled={readOnly}>
+      {readOnly&&<p role="status">接続が回復するまで在庫は保存できません。画面を閉じない限り編集中の内容は保持します。</p>}
       {staleEdit&&<div className="notice"><p role="alert">{latestEdit?'共有データの在庫が更新されました。入力内容は保持しています。':'編集中の在庫が見つかりません。入力内容を控えて閉じてください。'}</p>
-        {latestEdit&&<button type="button" onClick={reloadEdit}>最新の在庫を読み込む</button>}</div>}
-      <LotForm key={(edit === 'new' ? edit : edit.id)+':'+editGeneration} initial={edit === 'new' ? undefined : edit} stale={staleEdit}
+        {latestEdit&&<button type="button" disabled={readOnly} onClick={reloadEdit}>最新の在庫を読み込む</button>}</div>}
+      <LotForm key={(edit === 'new' ? edit : edit.id)+':'+editGeneration} initial={edit === 'new' ? undefined : edit} stale={staleEdit} readOnly={readOnly}
         packs={state.settings.packs} commit={commit} dirty={dirty} onDirtyChange={onDirtyChange} done={finishEditor} cancel={cancelEditor} />
-      </fieldset>
     </section>}
   </>
 }
