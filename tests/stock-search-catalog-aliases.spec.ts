@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 test('冷蔵庫は食材名の別名と半角カナで保存場所をまたいで検索できる', async ({ page }) => {
+  await page.setViewportSize({width:390,height:844})
   await page.goto('/')
   await page.getByRole('button', { name: '冷蔵庫', exact: true }).click()
   const add = page.getByRole('button', { name: '＋ 在庫追加', exact: true })
@@ -36,6 +37,9 @@ test('冷蔵庫は食材名の別名と半角カナで保存場所をまたい�
   await expect(refrigerated).toBeVisible()
   await expect(frozen).toBeVisible()
   await page.getByRole('button', { name: '在庫検索をクリア' }).click()
+  const selected=page.getByRole('group',{name:'保存場所'}).getByRole('button',{name:'冷凍 1件'})
+  await expect(selected).toBeFocused()
+  await expect(selected).toBeInViewport()
   await expect(frozen).toBeVisible()
   await expect(refrigerated).toHaveCount(0)
 })
