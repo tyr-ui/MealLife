@@ -345,13 +345,13 @@ export function Stock({ state, commit, today, dirty, onDirtyChange, readOnly = f
   }
   const [showEmpty, setShowEmpty] = useState(false)
   const [search, setSearch] = useState('')
-  const [savedNotice,setSavedNotice]=useState('')
+  const [savedNotice,setSavedNotice]=useState<{text:string;quickZero?:boolean}|null>(null)
   const [quickSaving,setQuickSaving]=useState(false)
   const [quickIssue,setQuickIssue]=useState<{id:string;message:string}|null>(null)
   const quickLock=useRef(false)
   async function adjustStock(lot:Lot,fraction:number|null){
     if(readOnly||quickLock.current||(edit&&edit!=='new'&&edit.id===lot.id))return
-    quickLock.current=true;setQuickSaving(true);setSavedNotice('');setQuickIssue(null)
+    quickLock.current=true;setQuickSaving(true);setSavedNotice(null);setQuickIssue(null)
     const shownPack=state.settings.packs[lot.foodId]??foods[lot.foodId].pack
     const grams=fraction===null?null:shownPack*fraction
     let failure=''
@@ -367,13 +367,22 @@ export function Stock({ state, commit, today, dirty, onDirtyChange, readOnly = f
         return {state:{...latest,lots:latest.lots.map(item=>item.id!==lot.id?item:
           {...item,grams,measured:false,measurement:undefined,countId:crypto.randomUUID()})}}
       },undefined,message=>{failure=message})
-      if(saved)setSavedNotice(foods[lot.foodId].name+'（'+lot.location+'）の在庫を'+(grams===null?'数量不明':grams+' g（概算）')+'に更新しました。'+(grams===0?'一覧で確認するには「0 gのロットを表示」を選んでください。':''))
+      if(saved)setSavedNotice({
+        text:foods[lot.foodId].name+'（'+lot.location+'）の在庫を'+(grams===null?'数量不明':grams+' g（概算）')+'に更新しました。',
+        quickZero:grams===0,
+      })
       else setQuickIssue({id:lot.id,message:failure||'現在の数量と同期状態を確認して再試行してください。'})
     }finally{quickLock.current=false;setQuickSaving(false)}
   }
   const stockTitle=useRef<HTMLHeadingElement>(null)
   const addButton=useRef<HTMLButtonElement>(null)
   const saveResult=useRef<HTMLParagraphElement>(null)
+  useLayoutEffect(()=>{
+    // The quick action disappears with its row. Do not take focus from another control during a slow save.
+    if(!savedNotice?.quickZero||showEmpty||document.activeElement!==document.body)return
+    saveResult.current?.scrollIntoView({block:'center'})
+    saveResult.current?.focus({preventScroll:true})
+  },[savedNotice,showEmpty])
   const editButtons=useRef(new Map<string,HTMLButtonElement>())
   const editorOrigin=useRef<HTMLButtonElement|null>(null)
   const returnTarget=useRef<{kind:'cancel'}|{kind:'saved';id:string}|null>(null)
@@ -401,7 +410,7 @@ export function Stock({ state, commit, today, dirty, onDirtyChange, readOnly = f
     const hiddenByQuery=Boolean(query)&&!foodNameMatches(lot.foodId,query)
     if(hiddenByQuery)setSearch('')
     if(!query||hiddenByQuery)setLocation(lot.location)
-    setSavedNotice(`${foods[lot.foodId].name}を${lot.location}の在庫に保存しました。${lot.grams===0&&!showEmpty?'0 gのため通常の一覧には表示されません。':''}`)
+    setSavedNotice({text:`${foods[lot.foodId].name}を${lot.location}の在庫に保存しました。${lot.grams===0&&!showEmpty?'0 gのため通常の一覧には表示されません。':''}`})
     returnTarget.current={kind:'saved',id:lot.id}
     closeEditor()
   }
@@ -413,6 +422,21 @@ export function Stock({ state, commit, today, dirty, onDirtyChange, readOnly = f
   const editPanel=useRef<HTMLElement>(null)
   useEffect(()=>{if(edit){editPanel.current?.scrollIntoView({block:'start'});editPanel.current?.focus({preventScroll:true})}},[edit])
   const query = useMemo(()=>search.normalize('NFKC').replace(/[\s・]/g, ''),[search])
+  const selectedPlace=useRef<HTMLButtonElement>(null)
+  const focusPlace=useRef(false)
+  // Both controls disappear on activation. Typing and saves keep their own focus.
+  function revealPlace(place:typeof locations[number]){
+    focusPlace.current=true
+    setSearch('')
+    setSavedNotice(null)
+    setLocation(place)
+  }
+  useLayoutEffect(()=>{
+    if(!focusPlace.current)return
+    focusPlace.current=false
+    selectedPlace.current?.focus({preventScroll:true})
+    selectedPlace.current?.scrollIntoView({block:'nearest'})
+  },[location,query])
   const matchingFoods = useMemo(()=>{
     const result=new Map<FoodId,boolean>()
     if(query)for(const {foodId} of state.lots){
@@ -431,19 +455,19 @@ export function Stock({ state, commit, today, dirty, onDirtyChange, readOnly = f
     <section className="panel stock-list-panel">
       <div className="top-row stock-location-row">
         {!query && <div className="segmented" role="group" aria-label="保存場所">{locations.map((place) =>
-          <button type="button" key={place} aria-label={place+' '+(locationCounts.get(place)??0)+'件'} aria-pressed={place === location} onClick={() => {setLocation(place);setSavedNotice('')}}>{place} {locationCounts.get(place)??0}</button>)}</div>}
+          <button type="button" key={place} ref={place===location?selectedPlace:undefined} aria-label={place+' '+(locationCounts.get(place)??0)+'件'} aria-pressed={place === location} onClick={() => {setLocation(place);setSavedNotice(null)}}>{place} {locationCounts.get(place)??0}</button>)}</div>}
       </div>
-      {lots.length === 0 && <div className="stock-empty-state"><p>{query ? '一致する在庫はありません。' : `${location}の在庫はありません。`}</p>{!query&&locations.some(place=>place!==location&&(locationCounts.get(place)??0)>0)&&<div className="button-row" role="group" aria-label="在庫のある保存場所">{locations.filter(place=>place!==location&&(locationCounts.get(place)??0)>0).map(place=><button type="button" key={place} onClick={()=>{setLocation(place);setSavedNotice('')}}>{place}に{locationCounts.get(place)}件あります ›</button>)}</div>}</div>}
+      {lots.length === 0 && <div className="stock-empty-state"><p>{query ? '一致する在庫はありません。' : `${location}の在庫はありません。`}</p>{!query&&locations.some(place=>place!==location&&(locationCounts.get(place)??0)>0)&&<div className="button-row" role="group" aria-label="在庫のある保存場所">{locations.filter(place=>place!==location&&(locationCounts.get(place)??0)>0).map(place=><button type="button" key={place} onClick={()=>revealPlace(place)}>{place}に{locationCounts.get(place)}件あります ›</button>)}</div>}</div>}
       <button type="button" className="primary" disabled={readOnly} ref={addButton} onClick={event => openEditor('new',event.currentTarget)}>＋ 在庫追加</button>
-      {savedNotice&&<p ref={saveResult} tabIndex={-1} role="status">{savedNotice}</p>}
+      {savedNotice&&<p ref={saveResult} tabIndex={-1} role="status">{savedNotice.text}{savedNotice.quickZero&&!showEmpty&&'一覧で確認するには「0 gのロットを表示」を選んでください。'}</p>}
       <label>在庫の食材名を検索<input type="search" value={search} placeholder="すべての保存場所から探す"
-        onChange={(event) => {setSearch(event.currentTarget.value);setSavedNotice('')}} /></label>
+        onChange={(event) => {setSearch(event.currentTarget.value);setSavedNotice(null)}} /></label>
       {query && <div className="button-row">
         <p role="status">すべての保存場所で {lots.length} 件</p>
-        <button type="button" onClick={() => {setSearch('');setSavedNotice('')}}>在庫検索をクリア</button>
+        <button type="button" onClick={() => revealPlace(location)}>在庫検索をクリア</button>
       </div>}
       <p className="muted">件数は表示対象の在庫ロット数です。期限は商品表示と保存状態を確認してください。日付を過ぎた在庫は献立に割り当てません。</p>
-      <label className="check"><input type="checkbox" checked={showEmpty} onChange={(event) => setShowEmpty(event.currentTarget.checked)} /> 0 gのロットを表示</label>
+      <label className="check"><input type="checkbox" checked={showEmpty} onChange={(event) => {setShowEmpty(event.currentTarget.checked);setSavedNotice(null)}} /> 0 gのロットを表示</label>
       <ul className="clean-list">{lots.map((lot) => <li className="summary-row" key={lot.id}>
         <div>
           <strong>{foods[lot.foodId].name}</strong>
